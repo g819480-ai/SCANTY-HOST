@@ -73,15 +73,34 @@ export async function createUser(
   };
 }
 
-export async function authenticateUser(
-  email: string,
-  password: string
-) {
+export async function findUserByEmail(email: string) {
   const db = await getDatabase();
 
   const user = await db.collection("users").findOne({
     email: normalizeEmail(email),
   });
+
+  if (!user) {
+    return null;
+  }
+
+  return {
+    id: String(user._id),
+    email: String(user.email),
+    name: user.name
+      ? String(user.name)
+      : undefined,
+    role: (user.role || "customer") as UserRole,
+    passwordHash: String(user.passwordHash),
+    createdAt: user.createdAt,
+  };
+}
+
+export async function authenticateUser(
+  email: string,
+  password: string
+) {
+  const user = await findUserByEmail(email);
 
   if (!user) {
     return null;
@@ -97,10 +116,10 @@ export async function authenticateUser(
   }
 
   return {
-    id: String(user._id),
+    id: user.id,
     email: user.email,
     name: user.name,
-    role: (user.role || "customer") as UserRole,
+    role: user.role,
   };
 }
 
