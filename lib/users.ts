@@ -111,12 +111,12 @@ export async function authenticateUser(
     return null;
   }
 
-  const passwordValid = await verifyUserPassword(
+  const valid = await verifyUserPassword(
     password,
     user.passwordHash
   );
 
-  if (!passwordValid) {
+  if (!valid) {
     return null;
   }
 
