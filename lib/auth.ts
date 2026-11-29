@@ -1,58 +1,51 @@
-
 import { SignJWT, jwtVerify } from "jose";
 
-export type UserRole = "customer" | "admin";
-
 export type SessionPayload = {
-  userId: string;
+  sub: string;
   email: string;
-  role: UserRole;
+  role: "customer" | "admin";
 };
+
+const SESSION_COOKIE = "scanty_session";
 
 function getSecret() {
   const secret = process.env.AUTH_SECRET;
 
   if (!secret || secret.length < 32) {
-    throw new Error("AUTH_SECRET must be at least 32 characters long");
+    throw new Error("AUTH_SECRET must be at least 32 characters");
   }
 
   return new TextEncoder().encode(secret);
 }
 
-export async function createSessionToken(
-  user: SessionPayload
-): Promise<string> {
-  return new SignJWT({
-    email: user.email,
-    role: user.role
-  })
+export async function createSession(payload: SessionPayload) {
+  return new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
-    .setSubject(user.userId)
     .setIssuedAt()
     .setExpirationTime("7d")
     .sign(getSecret());
 }
 
-export async function verifySessionToken(
+export async function verifySession(
   token: string
-): Promise<SessionPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, getSecret());
+): Promise<SessionPayload> {
+  const { payload } = await jwtVerify(token, getSecret(), {
+    algorithms: ["HS256"],
+  });
 
-    if (
-      typeof payload.sub !== "string" ||
-      typeof payload.email !== "string" ||
-      (payload.role !== "customer" && payload.role !== "admin")
-    ) {
-      return null;
-    }
-
-    return {
-      userId: payload.sub,
-      email: payload.email,
-      role: payload.role
-    };
-  } catch {
-    return null;
+  if (
+    typeof payload.sub !== "string" ||
+    typeof payload.email !== "string" ||
+    (payload.role !== "customer" && payload.role !== "admin")
+  ) {
+    throw new Error("Invalid session payload");
   }
+
+  return {
+    sub: payload.sub,
+    email: payload.email,
+    role: payload.role,
+  };
 }
+
+export { SESSION_COOKIE };
