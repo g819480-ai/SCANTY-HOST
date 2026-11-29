@@ -1,9 +1,9 @@
-
 import type { NextConfig } from "next";
 
-const config: NextConfig = {
-  poweredByHeader: false,
-  reactStrictMode: true
+const nextConfig: NextConfig = {
+  typescript: {
+    ignoreBuildErrors: false,
+  },
 };
 
-export default config;
+export default nextConfig;
