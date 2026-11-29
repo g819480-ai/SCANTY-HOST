@@ -36,7 +36,7 @@ export async function createSession(
   return createSessionToken(payload);
 }
 
-export async function verifySession(
+export async function verifySessionToken(
   token: string
 ): Promise<SessionPayload> {
   const { payload } = await jwtVerify(
@@ -61,4 +61,10 @@ export async function verifySession(
     email: payload.email,
     role: payload.role,
   };
+}
+
+export async function verifySession(
+  token: string
+): Promise<SessionPayload> {
+  return verifySessionToken(token);
 }
