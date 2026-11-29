@@ -1166,3 +1166,123 @@ footer span {
   }
 }
 
+
+/* WhatsApp connection methods */
+.deploy-connection-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  margin-bottom: 13px;
+}
+
+.deploy-connection-option {
+  display: grid;
+  gap: 7px;
+  justify-items: start;
+  padding: 15px;
+  border: 1px solid #29384f;
+  border-radius: 10px;
+  background: #0a1220;
+  color: #edf2ff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.deploy-connection-option.selected {
+  border-color: #6389e9;
+  background: #142443;
+}
+
+.deploy-connection-option > span {
+  font-size: 22px;
+}
+
+.deploy-connection-option strong {
+  font-size: 11px;
+}
+
+.deploy-connection-option small {
+  color: #8997ad;
+  font-size: 9px;
+}
+
+.deploy-pairing-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  margin-bottom: 19px;
+  padding: 16px;
+  border: 1px solid #2b4165;
+  border-radius: 11px;
+  background: #101d32;
+}
+
+.deploy-pairing-card-icon {
+  width: 39px;
+  height: 39px;
+  flex: 0 0 39px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #1c3153;
+  color: #9bb8ff;
+  font-size: 20px;
+}
+
+.deploy-pairing-card-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.deploy-pairing-card-copy strong {
+  display: block;
+  color: #e9efff;
+  font-size: 12px;
+}
+
+.deploy-pairing-card-copy p {
+  margin: 8px 0;
+  color: #91a0b8;
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+.deploy-pairing-card-copy a {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 10px 13px;
+  border-radius: 7px;
+  background: #426fe0;
+  color: #fff;
+  text-decoration: none;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.deploy-pairing-card-copy a:hover {
+  background: #5b83ee;
+}
+
+.deploy-pairing-card-copy small {
+  display: block;
+  margin-top: 9px;
+  color: #d5b875;
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.deploy-pairing-card-copy .deploy-pairing-hint {
+  margin-bottom: 0;
+  color: #8294b0;
+}
+
+@media (max-width: 420px) {
+  .deploy-connection-options {
+    grid-template-columns: 1fr;
+  }
+
+  .deploy-pairing-card {
+    padding: 13px;
+  }
+}
+
