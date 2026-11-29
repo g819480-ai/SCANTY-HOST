@@ -412,3 +412,29 @@ footer span {
     margin-top: 7px;
   }
 }
+
+.deploy-link {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  padding: 11px;
+  border-radius: 7px;
+  background: #5143a5;
+  color: white;
+  text-align: center;
+  text-decoration: none;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.deploy-link:hover {
+  background: #725be0;
+}
+
+.empty a {
+  margin-top: 8px;
+  color: #a99aff;
+  text-decoration: none;
+  font-weight: 700;
+}
+
