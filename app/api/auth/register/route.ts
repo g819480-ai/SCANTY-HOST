@@ -1,11 +1,7 @@
+
 import { NextRequest, NextResponse } from "next/server";
-import {
-  createUser,
-} from "@/lib/users";
-import {
-  createSessionToken,
-  SESSION_COOKIE,
-} from "@/lib/auth";
+import { createUser } from "@/lib/users";
+import { createSessionToken, SESSION_COOKIE } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,29 +13,19 @@ export async function POST(request: NextRequest) {
 
     if (!email || !password) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Email and password are required",
-        },
+        { success: false, error: "Email and password are required" },
         { status: 400 }
       );
     }
 
     if (password.length < 6) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Password must be at least 6 characters",
-        },
+        { success: false, error: "Password must be at least 6 characters" },
         { status: 400 }
       );
     }
 
-    const user = await createUser(
-      email,
-      password,
-      name || undefined
-    );
+    const user = await createUser(email, password, name || undefined);
 
     const token = await createSessionToken({
       sub: user.id,
@@ -69,28 +55,63 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Registration error:", error);
 
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Registration failed";
+    const err = error as { message?: string; code?: number; name?: string };
+    const message = String(err?.message ?? "");
+    const errorName = String(err?.name ?? "");
 
     if (
-      message.includes("already exists") ||
-      message.includes("duplicate")
+      err.code === 11000 ||
+      message.toLowerCase().includes("already exists") ||
+      message.toLowerCase().includes("duplicate")
     ) {
       return NextResponse.json(
         {
           success: false,
           error: "An account with this email already exists",
+          diagnostic: "DUPLICATE_EMAIL",
         },
         { status: 409 }
+      );
+    }
+
+    if (message.includes("AUTH_SECRET must be at least 32 characters")) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Session creation failed. AUTH_SECRET must contain at least 32 characters.",
+          diagnostic: "AUTH_SECRET_INVALID",
+        },
+        { status: 500 }
+      );
+    }
+
+    if (message.includes("MONGODB_URI is missing")) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "MONGODB_URI is missing.",
+          diagnostic: "MONGODB_URI_MISSING",
+        },
+        { status: 500 }
+      );
+    }
+
+    if (errorName.includes("Mongo") || message.toLowerCase().includes("mongo")) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Database connection failed. Check MongoDB network access.",
+          diagnostic: errorName || "MONGODB_ERROR",
+        },
+        { status: 500 }
       );
     }
 
     return NextResponse.json(
       {
         success: false,
-        error: "Registration failed",
+        error: "Registration failed due to an internal server error.",
+        diagnostic: errorName || "UNKNOWN_ERROR",
       },
       { status: 500 }
     );
