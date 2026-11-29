@@ -1,166 +1,322 @@
-
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { bots } from "@/lib/bots";
-import { verifySessionToken } from "@/lib/auth";
-import { findUserByEmail } from "@/lib/users";
+import { verifySession } from "@/lib/auth";
+import { getUserById } from "@/lib/users";
 
-export default async function Home() {
+export default async function DashboardPage() {
   const cookieStore = await cookies();
-  const token = cookieStore.get("scanty_session")?.value;
+  const session = cookieStore.get("scanty_session")?.value;
 
-  if (!token) redirect("/login");
-
-  const session = await verifySessionToken(token);
-
-  if (!session) redirect("/login");
-
-  const user = await findUserByEmail(session.email);
-
-  if (!user || user._id.toString() !== session.userId) {
+  if (!session) {
     redirect("/login");
   }
 
+  let payload;
+
+  try {
+    payload = await verifySession(session);
+  } catch {
+    redirect("/login");
+  }
+
+  const userId = payload.sub;
+
+  if (!userId) {
+    redirect("/login");
+  }
+
+  const user = await getUserById(userId);
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const displayName =
+    user.name?.trim() ||
+    user.email?.split("@")[0] ||
+    "User";
+
   return (
-    <main className="layout">
-      <aside className="sidebar">
-        <div className="brand">
-          <b>S</b> SCANTY<span>HOST</span>
+    <main className="min-h-screen bg-[#070b16] text-white">
+      {/* Header */}
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#070b16]/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-xl"
+              aria-label="Open menu"
+            >
+              ☰
+            </button>
+
+            <div>
+              <div className="text-lg font-extrabold tracking-tight">
+                SCANTY <span className="text-blue-500">HOST</span>
+              </div>
+              <div className="text-[10px] uppercase tracking-[0.25em] text-slate-500">
+                Bot Hosting Platform
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="hidden text-right sm:block">
+              <p className="text-sm font-semibold">{displayName}</p>
+              <p className="text-xs text-slate-500">{user.email}</p>
+            </div>
+
+            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-500/30 bg-blue-500/10 font-bold text-blue-400">
+              {displayName.charAt(0).toUpperCase()}
+            </div>
+          </div>
         </div>
+      </header>
 
-        <small className="side-label">WORKSPACE</small>
+      {/* Dashboard */}
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+        {/* Welcome */}
+        <section className="relative overflow-hidden rounded-2xl border border-blue-500/20 bg-gradient-to-br from-[#101a35] via-[#0d1428] to-[#090e1c] p-6 shadow-2xl">
+          <div className="absolute -right-24 -top-24 h-48 w-48 rounded-full bg-blue-500/10 blur-3xl" />
 
-        <nav>
-          <a className="active" href="#overview">⌂ Overview</a>
-          <a href="#deploy">＋ Deploy a bot</a>
-          <a href="#instances">▣ My bots</a>
-          <a href="#wallet">◈ Wallet</a>
-        </nav>
+          <div className="relative">
+            <p className="mb-2 text-sm font-medium text-blue-400">
+              Welcome back
+            </p>
 
-        <div className="side-bottom">
-          <span>● SCANTY HOST</span>
-          <small>Bot hosting control panel</small>
-        </div>
-      </aside>
+            <h1 className="text-2xl font-extrabold sm:text-3xl">
+              Hello, {displayName} 👋
+            </h1>
 
-      <section className="content">
-        <header>
-          <div>
-            <small>CONTROL PANEL</small>
-            <h1>Overview</h1>
-          </div>
-
-          <div>
-            <span className="system-status">● Platform online</span>
-            <p>{user.name}</p>
-            <form action="/api/auth/logout" method="POST">
-              <button type="submit">Sign out</button>
-            </form>
-          </div>
-        </header>
-
-        <section className="hero" id="overview">
-          <small>YOUR BOT INFRASTRUCTURE</small>
-          <h2>
-            Welcome to <span>SCANTY HOST</span>
-          </h2>
-          <p>
-            Deploy, connect and manage your WhatsApp bots
-            from one control panel.
-          </p>
-          <a href="#deploy">Explore bot catalog →</a>
-        </section>
-
-        <section className="stats">
-          <article>
-            <small>BOT TEMPLATES</small>
-            <strong>{bots.length}</strong>
-            <span>Catalog entries</span>
-          </article>
-
-          <article>
-            <small>AVAILABLE TEMPLATES</small>
-            <strong>
-              {bots.filter(bot => bot.status === "available").length}
-            </strong>
-            <span>Currently enabled</span>
-          </article>
-
-          <article>
-            <small>RUNNING BOTS</small>
-            <strong>—</strong>
-            <span>Live provider data pending</span>
-          </article>
-
-          <article id="wallet">
-            <small>WALLET BALANCE</small>
-            <strong>—</strong>
-            <span>Wallet setup pending</span>
-          </article>
-        </section>
-
-        <section id="deploy">
-          <small className="section-label">GET STARTED</small>
-          <h2>Deploy a bot</h2>
-          <p className="sub">
-            Select a bot from the hosting catalog.
-          </p>
-
-          <div className="bot-grid">
-            {bots.map(bot => (
-              <article className="bot-card" key={bot.id}>
-                <div className="bot-top">
-                  <b className="bot-logo">
-                    {bot.name.charAt(0)}
-                  </b>
-
-                  <span
-                    className={
-                      bot.status === "available"
-                        ? "available"
-                        : "coming"
-                    }
-                  >
-                    {bot.status === "available"
-                      ? "Available"
-                      : "Coming soon"}
-                  </span>
-                </div>
-
-                <h3>{bot.name}</h3>
-                <p>{bot.description}</p>
-
-                <div className="bot-requirements">
-                  <small>WHATSAPP BOT</small>
-                  <span>Session ID required</span>
-                </div>
-
-                <button disabled>
-                  Deployment setup pending →
-                </button>
-              </article>
-            ))}
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+              Manage your WhatsApp bots, deployments and hosting services from
+              your SCANTY HOST dashboard.
+            </p>
           </div>
         </section>
 
-        <section className="instances" id="instances">
-          <small className="section-label">YOUR INFRASTRUCTURE</small>
-          <h2>My bots</h2>
+        {/* Wallet + deployment stats */}
+        <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="rounded-2xl border border-white/10 bg-[#0d1324] p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
+                  Wallet Balance
+                </p>
+                <p className="mt-3 text-3xl font-extrabold">
+                  GHS 0.00
+                </p>
+              </div>
 
-          <div className="empty">
-            <b>No deployed bots yet</b>
-            <span>
-              Your actual hosted services will appear here
-              after deployment integration is complete.
-            </span>
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500/10 text-xl">
+                💳
+              </div>
+            </div>
+
+            <a
+              href="#wallet"
+              className="mt-5 inline-flex rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-500"
+            >
+              Top Up Wallet
+            </a>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-[#0d1324] p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
+                  My Bots
+                </p>
+                <p className="mt-3 text-3xl font-extrabold">0</p>
+              </div>
+
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/10 text-xl">
+                🤖
+              </div>
+            </div>
+
+            <a
+              href="#my-bots"
+              className="mt-5 inline-flex rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/10"
+            >
+              View My Bots
+            </a>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-[#0d1324] p-5 sm:col-span-2 lg:col-span-1">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
+                  Account
+                </p>
+                <p className="mt-3 text-lg font-bold text-emerald-400">
+                  Active
+                </p>
+              </div>
+
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/10 text-xl">
+                ✓
+              </div>
+            </div>
+
+            <p className="mt-4 truncate text-xs text-slate-500">
+              {user.email}
+            </p>
           </div>
         </section>
 
-        <footer>
-          © 2026 SCANTY HOST
-          <span>WhatsApp Bot Hosting Platform</span>
+        {/* Quick actions */}
+        <section className="mt-8">
+          <div className="mb-4">
+            <h2 className="text-xl font-extrabold">Quick Actions</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Manage your SCANTY HOST services.
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <a
+              href="#deploy-bot"
+              className="group rounded-2xl border border-blue-500/20 bg-[#0d1324] p-5 transition hover:-translate-y-0.5 hover:border-blue-500/50 hover:bg-[#101932]"
+            >
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600/15 text-2xl">
+                🚀
+              </div>
+
+              <h3 className="font-bold">Deploy Bot</h3>
+
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                Deploy a supported WhatsApp bot using your Session ID.
+              </p>
+
+              <span className="mt-4 inline-block text-xs font-bold text-blue-400">
+                Deploy now →
+              </span>
+            </a>
+
+            <a
+              href="#my-bots"
+              className="group rounded-2xl border border-white/10 bg-[#0d1324] p-5 transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-[#101932]"
+            >
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-purple-500/10 text-2xl">
+                🤖
+              </div>
+
+              <h3 className="font-bold">My Bots</h3>
+
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                View and manage your deployed WhatsApp bots.
+              </p>
+
+              <span className="mt-4 inline-block text-xs font-bold text-purple-400">
+                Manage bots →
+              </span>
+            </a>
+
+            <a
+              href="#wallet"
+              className="group rounded-2xl border border-white/10 bg-[#0d1324] p-5 transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-[#101932]"
+            >
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/10 text-2xl">
+                💰
+              </div>
+
+              <h3 className="font-bold">Top Up Wallet</h3>
+
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                Add funds to your SCANTY HOST wallet.
+              </p>
+
+              <span className="mt-4 inline-block text-xs font-bold text-amber-400">
+                Add funds →
+              </span>
+            </a>
+
+            <a
+              href="#account"
+              className="group rounded-2xl border border-white/10 bg-[#0d1324] p-5 transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-[#101932]"
+            >
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-cyan-500/10 text-2xl">
+                👤
+              </div>
+
+              <h3 className="font-bold">My Account</h3>
+
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                View your account information and settings.
+              </p>
+
+              <span className="mt-4 inline-block text-xs font-bold text-cyan-400">
+                Account →
+              </span>
+            </a>
+          </div>
+        </section>
+
+        {/* Deploy section */}
+        <section id="deploy-bot" className="mt-8">
+          <div className="rounded-2xl border border-blue-500/20 bg-[#0d1324] p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-400">
+                  Bot Hosting
+                </p>
+
+                <h2 className="mt-2 text-xl font-extrabold">
+                  Deploy a WhatsApp Bot
+                </h2>
+
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+                  Choose a supported bot and deploy it to your own isolated
+                  hosting service.
+                </p>
+              </div>
+
+              <a
+                href="#deploy-bot"
+                className="inline-flex shrink-0 items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold transition hover:bg-blue-500"
+              >
+                Start Deployment
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {/* My bots */}
+        <section id="my-bots" className="mt-8">
+          <div className="mb-4">
+            <h2 className="text-xl font-extrabold">My Bots</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Your deployed bots will appear here.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-dashed border-white/10 bg-[#0b1120] p-8 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/5 text-2xl">
+              🤖
+            </div>
+
+            <h3 className="mt-4 font-bold">No deployed bots yet</h3>
+
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
+              Once you deploy your first bot, its real service status and
+              management controls will appear here.
+            </p>
+
+            <a
+              href="#deploy-bot"
+              className="mt-5 inline-flex rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold hover:bg-blue-500"
+            >
+              Deploy Your First Bot
+            </a>
+          </div>
+        </section>
+
+        {/* Footer */}
+        <footer className="mt-12 border-t border-white/10 py-6 text-center text-xs text-slate-600">
+          © {new Date().getFullYear()} SCANTY HOST. All rights reserved.
         </footer>
-      </section>
+      </div>
     </main>
   );
 }
