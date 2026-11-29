@@ -1,7 +1,26 @@
 
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { bots } from "@/lib/bots";
+import { verifySessionToken } from "@/lib/auth";
+import { findUserByEmail } from "@/lib/users";
 
-export default function Home() {
+export default async function Home() {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("scanty_session")?.value;
+
+  if (!token) redirect("/login");
+
+  const session = await verifySessionToken(token);
+
+  if (!session) redirect("/login");
+
+  const user = await findUserByEmail(session.email);
+
+  if (!user || user._id.toString() !== session.userId) {
+    redirect("/login");
+  }
+
   return (
     <main className="layout">
       <aside className="sidebar">
@@ -30,7 +49,14 @@ export default function Home() {
             <small>CONTROL PANEL</small>
             <h1>Overview</h1>
           </div>
-          <span className="system-status">● Platform online</span>
+
+          <div>
+            <span className="system-status">● Platform online</span>
+            <p>{user.name}</p>
+            <form action="/api/auth/logout" method="POST">
+              <button type="submit">Sign out</button>
+            </form>
+          </div>
         </header>
 
         <section className="hero" id="overview">
