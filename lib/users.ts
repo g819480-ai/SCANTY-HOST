@@ -70,7 +70,7 @@ export async function createUser(
     createdAt: new Date(),
   };
 
-  await db.collection("users").insertOne(document);
+  await db.collection<MongoUser>("users").insertOne(document);
 
   return toPublicUser(document);
 }
@@ -78,9 +78,11 @@ export async function createUser(
 export async function findUserByEmail(email: string) {
   const db = await getDatabase();
 
-  const user = await db.collection("users").findOne({
-    email: normalizeEmail(email),
-  });
+  const user = await db
+    .collection<MongoUser>("users")
+    .findOne({
+      email: normalizeEmail(email),
+    });
 
   if (!user) {
     return null;
@@ -89,8 +91,8 @@ export async function findUserByEmail(email: string) {
   return {
     id: String(user._id),
     email: String(user.email),
-    name: user.name ? String(user.name) : undefined,
-    role: (user.role || "customer") as UserRole,
+    name: user.name,
+    role: user.role,
     passwordHash: String(user.passwordHash),
     createdAt: user.createdAt,
   };
@@ -135,9 +137,11 @@ export async function getUserById(
 ): Promise<UserRecord | null> {
   const db = await getDatabase();
 
-  const user = await db.collection("users").findOne({
-    _id: userId,
-  });
+  const user = await db
+    .collection<MongoUser>("users")
+    .findOne({
+      _id: userId,
+    });
 
   if (!user) {
     return null;
@@ -146,8 +150,8 @@ export async function getUserById(
   return {
     id: String(user._id),
     email: String(user.email),
-    name: user.name ? String(user.name) : undefined,
-    role: (user.role || "customer") as UserRole,
+    name: user.name,
+    role: user.role,
     createdAt: user.createdAt,
   };
 }
