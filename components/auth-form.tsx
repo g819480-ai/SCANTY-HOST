@@ -29,10 +29,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
         `/api/auth/${isRegister ? "register" : "login"}`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json"
+          },
           body: JSON.stringify({
             ...(isRegister ? { name } : {}),
-            email,
+            email: email.trim(),
             password
           })
         }
@@ -41,13 +43,18 @@ export default function AuthForm({ mode }: AuthFormProps) {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.message || "Authentication failed.");
+        setMessage(
+          data.error ||
+          data.message ||
+          "Authentication failed."
+        );
         return;
       }
 
       router.replace("/");
       router.refresh();
-    } catch {
+    } catch (error) {
+      console.error("Authentication request failed:", error);
       setMessage("Unable to connect. Please try again.");
     } finally {
       setLoading(false);
@@ -63,7 +70,11 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
         <div className="auth-heading">
           <small>SCANTY HOST ACCOUNT</small>
-          <h1>{isRegister ? "Create your account" : "Welcome back"}</h1>
+
+          <h1>
+            {isRegister ? "Create your account" : "Welcome back"}
+          </h1>
+
           <p>
             {isRegister
               ? "Create an account to manage your WhatsApp bot hosting."
@@ -75,10 +86,11 @@ export default function AuthForm({ mode }: AuthFormProps) {
           {isRegister && (
             <label>
               Full name
+
               <input
                 type="text"
                 value={name}
-                onChange={event => setName(event.target.value)}
+                onChange={(event) => setName(event.target.value)}
                 placeholder="Your name"
                 minLength={2}
                 maxLength={60}
@@ -90,10 +102,11 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
           <label>
             Email address
+
             <input
               type="email"
               value={email}
-              onChange={event => setEmail(event.target.value)}
+              onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com"
               autoComplete="email"
               required
@@ -102,19 +115,30 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
           <label>
             Password
+
             <input
               type="password"
               value={password}
-              onChange={event => setPassword(event.target.value)}
-              placeholder={isRegister ? "At least 12 characters" : "Your password"}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={
+                isRegister
+                  ? "At least 12 characters"
+                  : "Your password"
+              }
               minLength={isRegister ? 12 : 1}
               maxLength={128}
-              autoComplete={isRegister ? "new-password" : "current-password"}
+              autoComplete={
+                isRegister ? "new-password" : "current-password"
+              }
               required
             />
           </label>
 
-          {message && <div className="auth-error">{message}</div>}
+          {message && (
+            <div className="auth-error">
+              {message}
+            </div>
+          )}
 
           <button type="submit" disabled={loading}>
             {loading
@@ -126,7 +150,10 @@ export default function AuthForm({ mode }: AuthFormProps) {
         </form>
 
         <div className="auth-switch">
-          {isRegister ? "Already have an account?" : "New to SCANTY HOST?"}{" "}
+          {isRegister
+            ? "Already have an account?"
+            : "New to SCANTY HOST?"}{" "}
+
           <Link href={isRegister ? "/login" : "/register"}>
             {isRegister ? "Sign in" : "Create account"}
           </Link>
