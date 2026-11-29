@@ -1,55 +1,95 @@
+const NORTHFLANK_API = "https://api.northflank.com/v1";
 
-const API_BASE = "https://api.northflank.com/v1";
-
-export function getProjectPath(suffix = "") {
-  const projectId = process.env.NORTHFLANK_PROJECT_ID;
-  const teamId = process.env.NORTHFLANK_TEAM_ID;
-
-  if (!projectId) {
-    throw new Error("NORTHFLANK_PROJECT_ID is missing");
-  }
-
-  const prefix = teamId
-    ? `/teams/${encodeURIComponent(teamId)}/projects`
-    : "/projects";
-
-  return `${prefix}/${encodeURIComponent(projectId)}${suffix}`;
-}
-
-export async function northflankRequest<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
+function getToken() {
   const token = process.env.NORTHFLANK_API_TOKEN;
 
   if (!token) {
-    throw new Error("NORTHFLANK_API_TOKEN is missing");
+    throw new Error("NORTHFLANK_API_TOKEN is not configured");
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
+  return token;
+}
+
+async function northflankRequest(
+  path: string,
+  options: RequestInit = {}
+) {
+  const response = await fetch(`${NORTHFLANK_API}${path}`, {
     ...options,
-    cache: "no-store",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-      ...options.headers
-    }
+      Authorization: `Bearer ${getToken()}`,
+      ...(options.headers || {}),
+    },
+    cache: "no-store",
   });
 
-  const result = await response.json().catch(() => ({}));
+  const text = await response.text();
+
+  let data: unknown;
+
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = {
+      raw: text,
+    };
+  }
 
   if (!response.ok) {
     throw new Error(
-      result.message || `Northflank API error: ${response.status}`
+      `Northflank API ${response.status}: ${JSON.stringify(data)}`
     );
   }
 
-  return result as T;
+  return data;
 }
 
-export function isNorthflankConfigured() {
-  return Boolean(
-    process.env.NORTHFLANK_API_TOKEN &&
-    process.env.NORTHFLANK_PROJECT_ID
+export async function listNorthflankProjects() {
+  return northflankRequest("/projects");
+}
+
+export async function findNorthflankProject(
+  projectName = "My Harnesses"
+) {
+  const result = (await listNorthflankProjects()) as {
+    data?: {
+      projects?: Array<{
+        id: string;
+        uid: string;
+        name: string;
+      }>;
+    };
+  };
+
+  const projects = result.data?.projects || [];
+
+  const project = projects.find(
+    (item) =>
+      item.name.trim().toLowerCase() ===
+      projectName.trim().toLowerCase()
   );
+
+  if (!project) {
+    throw new Error(
+      `Northflank project "${projectName}" was not found`
+    );
+  }
+
+  return project;
+}
+
+export async function getNorthflankProject() {
+  const configuredProjectId =
+    process.env.NORTHFLANK_PROJECT_ID?.trim();
+
+  if (configuredProjectId) {
+    return {
+      id: configuredProjectId,
+      uid: "",
+      name: "Configured Project",
+    };
+  }
+
+  return findNorthflankProject("My Harnesses");
 }
