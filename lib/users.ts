@@ -11,6 +11,13 @@ export type UserRecord = {
   createdAt?: Date;
 };
 
+export type PublicUser = {
+  id: string;
+  email: string;
+  name?: string;
+  role: UserRole;
+};
+
 type MongoUser = {
   _id: string;
   email: string;
@@ -65,12 +72,7 @@ export async function createUser(
 
   await db.collection("users").insertOne(document);
 
-  return {
-    id: document._id,
-    email: document.email,
-    name: document.name,
-    role: document.role,
-  };
+  return toPublicUser(document);
 }
 
 export async function findUserByEmail(email: string) {
@@ -147,5 +149,21 @@ export async function getUserById(
     name: user.name ? String(user.name) : undefined,
     role: (user.role || "customer") as UserRole,
     createdAt: user.createdAt,
+  };
+}
+
+export function toPublicUser(user: {
+  _id?: string;
+  id?: string;
+  email: string;
+  name?: string;
+  role?: UserRole;
+  createdAt?: Date;
+}): PublicUser {
+  return {
+    id: String(user.id ?? user._id ?? ""),
+    email: String(user.email),
+    name: user.name,
+    role: user.role ?? "customer",
   };
 }
