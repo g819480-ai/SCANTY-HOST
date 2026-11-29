@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { verifySession } from "@/lib/auth";
 import { getUserById } from "@/lib/users";
+import { getDashboardData } from "@/lib/dashboard";
 
 export default async function DashboardPage() {
   const cookieStore = await cookies();
@@ -31,10 +32,19 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
+  const dashboard = await getDashboardData(userId);
+
   const displayName =
     user.name?.trim() ||
     user.email?.split("@")[0] ||
     "User";
+
+  const activeBots = dashboard.bots.filter(
+    (bot) =>
+      bot.status === "running" ||
+      bot.status === "online" ||
+      bot.status === "active"
+  ).length;
 
   return (
     <main className="min-h-screen bg-[#070b16] text-white">
@@ -54,6 +64,7 @@ export default async function DashboardPage() {
               <div className="text-lg font-extrabold tracking-tight">
                 SCANTY <span className="text-blue-500">HOST</span>
               </div>
+
               <div className="text-[10px] uppercase tracking-[0.25em] text-slate-500">
                 Bot Hosting Platform
               </div>
@@ -73,7 +84,6 @@ export default async function DashboardPage() {
         </div>
       </header>
 
-      {/* Dashboard */}
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
         {/* Welcome */}
         <section className="relative overflow-hidden rounded-2xl border border-blue-500/20 bg-gradient-to-br from-[#101a35] via-[#0d1428] to-[#090e1c] p-6 shadow-2xl">
@@ -95,7 +105,7 @@ export default async function DashboardPage() {
           </div>
         </section>
 
-        {/* Wallet + deployment stats */}
+        {/* Stats */}
         <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="rounded-2xl border border-white/10 bg-[#0d1324] p-5">
             <div className="flex items-center justify-between">
@@ -103,8 +113,9 @@ export default async function DashboardPage() {
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
                   Wallet Balance
                 </p>
+
                 <p className="mt-3 text-3xl font-extrabold">
-                  GHS 0.00
+                  GHS {dashboard.walletBalance.toFixed(2)}
                 </p>
               </div>
 
@@ -127,10 +138,13 @@ export default async function DashboardPage() {
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
                   My Bots
                 </p>
-                <p className="mt-3 text-3xl font-extrabold">0</p>
+
+                <p className="mt-3 text-3xl font-extrabold">
+                  {dashboard.bots.length}
+                </p>
               </div>
 
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/10 text-xl">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-purple-500/10 text-xl">
                 🤖
               </div>
             </div>
@@ -147,10 +161,11 @@ export default async function DashboardPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-                  Account
+                  Active Bots
                 </p>
-                <p className="mt-3 text-lg font-bold text-emerald-400">
-                  Active
+
+                <p className="mt-3 text-3xl font-extrabold">
+                  {activeBots}
                 </p>
               </div>
 
@@ -159,16 +174,17 @@ export default async function DashboardPage() {
               </div>
             </div>
 
-            <p className="mt-4 truncate text-xs text-slate-500">
-              {user.email}
+            <p className="mt-5 text-xs text-slate-500">
+              Currently running services
             </p>
           </div>
         </section>
 
-        {/* Quick actions */}
+        {/* Quick Actions */}
         <section className="mt-8">
           <div className="mb-4">
             <h2 className="text-xl font-extrabold">Quick Actions</h2>
+
             <p className="mt-1 text-sm text-slate-500">
               Manage your SCANTY HOST services.
             </p>
@@ -253,7 +269,7 @@ export default async function DashboardPage() {
           </div>
         </section>
 
-        {/* Deploy section */}
+        {/* Deploy */}
         <section id="deploy-bot" className="mt-8">
           <div className="rounded-2xl border border-blue-500/20 bg-[#0d1324] p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -282,34 +298,74 @@ export default async function DashboardPage() {
           </div>
         </section>
 
-        {/* My bots */}
+        {/* My Bots */}
         <section id="my-bots" className="mt-8">
           <div className="mb-4">
             <h2 className="text-xl font-extrabold">My Bots</h2>
+
             <p className="mt-1 text-sm text-slate-500">
-              Your deployed bots will appear here.
+              Your real deployed bots will appear here.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-dashed border-white/10 bg-[#0b1120] p-8 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/5 text-2xl">
-              🤖
+          {dashboard.bots.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-white/10 bg-[#0b1120] p-8 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/5 text-2xl">
+                🤖
+              </div>
+
+              <h3 className="mt-4 font-bold">No deployed bots yet</h3>
+
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
+                Once you deploy your first bot, its real service status and
+                management controls will appear here.
+              </p>
+
+              <a
+                href="#deploy-bot"
+                className="mt-5 inline-flex rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold hover:bg-blue-500"
+              >
+                Deploy Your First Bot
+              </a>
             </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {dashboard.bots.map((bot) => (
+                <div
+                  key={bot.id}
+                  className="rounded-2xl border border-white/10 bg-[#0d1324] p-5"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h3 className="font-bold">{bot.name}</h3>
 
-            <h3 className="mt-4 font-bold">No deployed bots yet</h3>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {bot.type}
+                      </p>
+                    </div>
 
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-              Once you deploy your first bot, its real service status and
-              management controls will appear here.
-            </p>
+                    <span
+                      className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase ${
+                        bot.status === "running" ||
+                        bot.status === "online" ||
+                        bot.status === "active"
+                          ? "bg-emerald-500/10 text-emerald-400"
+                          : "bg-white/5 text-slate-400"
+                      }`}
+                    >
+                      {bot.status}
+                    </span>
+                  </div>
 
-            <a
-              href="#deploy-bot"
-              className="mt-5 inline-flex rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold hover:bg-blue-500"
-            >
-              Deploy Your First Bot
-            </a>
-          </div>
+                  {bot.serviceId && (
+                    <p className="mt-4 truncate text-xs text-slate-600">
+                      Service: {bot.serviceId}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Footer */}
