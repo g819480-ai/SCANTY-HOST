@@ -6,7 +6,7 @@ export type SessionPayload = {
   role: "customer" | "admin";
 };
 
-const SESSION_COOKIE = "scanty_session";
+export const SESSION_COOKIE = "scanty_session";
 
 function getSecret() {
   const secret = process.env.AUTH_SECRET;
@@ -18,25 +18,40 @@ function getSecret() {
   return new TextEncoder().encode(secret);
 }
 
-export async function createSession(payload: SessionPayload) {
+export async function createSessionToken(
+  payload: SessionPayload
+) {
   return new SignJWT(payload)
-    .setProtectedHeader({ alg: "HS256" })
+    .setProtectedHeader({
+      alg: "HS256",
+    })
     .setIssuedAt()
     .setExpirationTime("7d")
     .sign(getSecret());
 }
 
+export async function createSession(
+  payload: SessionPayload
+) {
+  return createSessionToken(payload);
+}
+
 export async function verifySession(
   token: string
 ): Promise<SessionPayload> {
-  const { payload } = await jwtVerify(token, getSecret(), {
-    algorithms: ["HS256"],
-  });
+  const { payload } = await jwtVerify(
+    token,
+    getSecret(),
+    {
+      algorithms: ["HS256"],
+    }
+  );
 
   if (
     typeof payload.sub !== "string" ||
     typeof payload.email !== "string" ||
-    (payload.role !== "customer" && payload.role !== "admin")
+    (payload.role !== "customer" &&
+      payload.role !== "admin")
   ) {
     throw new Error("Invalid session payload");
   }
@@ -47,5 +62,3 @@ export async function verifySession(
     role: payload.role,
   };
 }
-
-export { SESSION_COOKIE };
