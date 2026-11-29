@@ -87,13 +87,18 @@ export async function findUserByEmail(email: string) {
   return {
     id: String(user._id),
     email: String(user.email),
-    name: user.name
-      ? String(user.name)
-      : undefined,
+    name: user.name ? String(user.name) : undefined,
     role: (user.role || "customer") as UserRole,
     passwordHash: String(user.passwordHash),
     createdAt: user.createdAt,
   };
+}
+
+export async function verifyUserPassword(
+  password: string,
+  passwordHash: string
+) {
+  return bcrypt.compare(password, passwordHash);
 }
 
 export async function authenticateUser(
@@ -106,7 +111,7 @@ export async function authenticateUser(
     return null;
   }
 
-  const passwordValid = await bcrypt.compare(
+  const passwordValid = await verifyUserPassword(
     password,
     user.passwordHash
   );
@@ -139,9 +144,7 @@ export async function getUserById(
   return {
     id: String(user._id),
     email: String(user.email),
-    name: user.name
-      ? String(user.name)
-      : undefined,
+    name: user.name ? String(user.name) : undefined,
     role: (user.role || "customer") as UserRole,
     createdAt: user.createdAt,
   };
