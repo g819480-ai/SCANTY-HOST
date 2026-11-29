@@ -2,11 +2,13 @@
   "name": "scanty-host",
   "version": "1.0.0",
   "private": true,
+{
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start -p ${PORT:-3000}"
-  },
+  }
+}
   "dependencies": {
     "bcryptjs": "3.0.2",
     "jose": "6.1.0",
