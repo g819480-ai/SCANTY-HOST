@@ -1,47 +1,56 @@
-
 import { NextRequest, NextResponse } from "next/server";
-import { verifySessionToken } from "@/lib/auth";
-import { findUserByEmail, toPublicUser } from "@/lib/users";
+import { getUserById } from "@/lib/users";
+import {
+  SESSION_COOKIE,
+  verifySessionToken,
+} from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.cookies.get("scanty_session")?.value;
+    const token = request.cookies.get(SESSION_COOKIE)?.value;
 
     if (!token) {
       return NextResponse.json(
-        { success: false, user: null },
+        {
+          success: false,
+          error: "Not authenticated",
+        },
         { status: 401 }
       );
     }
 
     const session = await verifySessionToken(token);
 
-    if (!session) {
-      return NextResponse.json(
-        { success: false, user: null },
-        { status: 401 }
-      );
-    }
+    const user = await getUserById(session.sub);
 
-    const user = await findUserByEmail(session.email);
-
-    if (!user || user._id.toString() !== session.userId) {
+    if (!user) {
       return NextResponse.json(
-        { success: false, user: null },
-        { status: 401 }
+        {
+          success: false,
+          error: "User not found",
+        },
+        { status: 404 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      user: toPublicUser(user)
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      },
     });
   } catch (error) {
-    console.error("Session check failed:", error);
+    console.error("Auth me error:", error);
 
     return NextResponse.json(
-      { success: false, message: "Unable to verify session." },
-      { status: 500 }
+      {
+        success: false,
+        error: "Invalid or expired session",
+      },
+      { status: 401 }
     );
   }
 }
