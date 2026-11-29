@@ -1,85 +1,129 @@
-
 import bcrypt from "bcryptjs";
-import { ObjectId } from "mongodb";
-import { getDatabase } from "@/lib/mongodb";
+import { getDatabase } from "./mongodb";
 
 export type UserRole = "customer" | "admin";
 
 export type UserRecord = {
-  _id: ObjectId;
-  name: string;
+  id: string;
   email: string;
+  name?: string;
+  role: UserRole;
+  createdAt?: Date;
+};
+
+type MongoUser = {
+  _id: string;
+  email: string;
+  name?: string;
   passwordHash: string;
   role: UserRole;
-  createdAt: Date;
+  createdAt?: Date;
 };
 
-export type PublicUser = {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-};
+function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
 
-async function getUsersCollection() {
+export async function ensureUsersIndexes() {
   const db = await getDatabase();
-  const users = db.collection<UserRecord>("users");
 
-  await users.createIndex({ email: 1 }, { unique: true });
-
-  return users;
+  await db.collection("users").createIndex(
+    { email: 1 },
+    { unique: true }
+  );
 }
 
 export async function createUser(
-  name: string,
   email: string,
-  password: string
-): Promise<PublicUser> {
-  const users = await getUsersCollection();
+  password: string,
+  name?: string
+) {
+  const db = await getDatabase();
 
-  const normalizedEmail = email.trim().toLowerCase();
+  await ensureUsersIndexes();
+
+  const normalizedEmail = normalizeEmail(email);
+
+  const existing = await db.collection("users").findOne({
+    email: normalizedEmail,
+  });
+
+  if (existing) {
+    throw new Error("An account with this email already exists");
+  }
+
   const passwordHash = await bcrypt.hash(password, 12);
 
-  const user: Omit<UserRecord, "_id"> = {
-    name: name.trim(),
+  const document: MongoUser = {
+    _id: crypto.randomUUID(),
     email: normalizedEmail,
+    name: name?.trim() || undefined,
     passwordHash,
     role: "customer",
-    createdAt: new Date()
+    createdAt: new Date(),
   };
 
-  const result = await users.insertOne(user as UserRecord);
+  await db.collection("users").insertOne(document);
 
   return {
-    id: result.insertedId.toString(),
-    name: user.name,
-    email: user.email,
-    role: user.role
+    id: document._id,
+    email: document.email,
+    name: document.name,
+    role: document.role,
   };
 }
 
-export async function findUserByEmail(
-  email: string
-): Promise<UserRecord | null> {
-  const users = await getUsersCollection();
+export async function authenticateUser(
+  email: string,
+  password: string
+) {
+  const db = await getDatabase();
 
-  return users.findOne({
-    email: email.trim().toLowerCase()
+  const user = await db.collection("users").findOne({
+    email: normalizeEmail(email),
   });
-}
 
-export async function verifyUserPassword(
-  password: string,
-  passwordHash: string
-): Promise<boolean> {
-  return bcrypt.compare(password, passwordHash);
-}
+  if (!user) {
+    return null;
+  }
 
-export function toPublicUser(user: UserRecord): PublicUser {
+  const passwordValid = await bcrypt.compare(
+    password,
+    user.passwordHash
+  );
+
+  if (!passwordValid) {
+    return null;
+  }
+
   return {
-    id: user._id.toString(),
-    name: user.name,
+    id: String(user._id),
     email: user.email,
-    role: user.role
+    name: user.name,
+    role: (user.role || "customer") as UserRole,
+  };
+}
+
+export async function getUserById(
+  userId: string
+): Promise<UserRecord | null> {
+  const db = await getDatabase();
+
+  const user = await db.collection("users").findOne({
+    _id: userId,
+  });
+
+  if (!user) {
+    return null;
+  }
+
+  return {
+    id: String(user._id),
+    email: String(user.email),
+    name: user.name
+      ? String(user.name)
+      : undefined,
+    role: (user.role || "customer") as UserRole,
+    createdAt: user.createdAt,
   };
 }
