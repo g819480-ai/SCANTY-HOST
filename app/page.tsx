@@ -5,6 +5,7 @@ import Link from "next/link";
 import { verifySession } from "@/lib/auth";
 import { getUserById } from "@/lib/users";
 import { getDashboardData } from "@/lib/dashboard";
+import { BOTS } from "@/lib/bots";
 
 export default async function DashboardPage() {
   const cookieStore = await cookies();
@@ -21,7 +22,6 @@ export default async function DashboardPage() {
   }
 
   const user = await getUserById(session.sub);
-
   if (!user) redirect("/login");
 
   const dashboard = await getDashboardData(session.sub);
@@ -32,12 +32,18 @@ export default async function DashboardPage() {
     "User";
 
   const activeBots = dashboard.bots.filter((bot) =>
-    ["running", "online", "active"].includes(
-      bot.status.toLowerCase()
-    )
+    ["running", "online", "active"].includes(bot.status.toLowerCase())
   ).length;
 
   const stoppedBots = dashboard.bots.length - activeBots;
+
+  function getBotImage(botName: string) {
+    const bot = BOTS.find(
+      (item) => item.name.toLowerCase() === botName.toLowerCase()
+    );
+
+    return bot?.image || "/bots/default-bot.jpg";
+  }
 
   return (
     <div className="layout">
@@ -91,9 +97,7 @@ export default async function DashboardPage() {
         <section className="stats" id="wallet">
           <article>
             <small>WALLET BALANCE</small>
-            <strong>
-              GHS {dashboard.walletBalance.toFixed(2)}
-            </strong>
+            <strong>GHS {dashboard.walletBalance.toFixed(2)}</strong>
             <span>Current account balance</span>
           </article>
 
@@ -117,79 +121,56 @@ export default async function DashboardPage() {
         </section>
 
         <section>
-          <h2>Deploy a WhatsApp Bot</h2>
+          <h2>Bot Marketplace</h2>
           <p className="sub">
-            Select a supported bot and configure your hosting service.
+            Explore the WhatsApp bots available on SCANTY HOST.
           </p>
 
           <div className="bot-grid">
-            <article className="bot-card">
-              <div className="bot-top">
-                <div className="bot-logo">S</div>
-                <span className="available">AVAILABLE</span>
-              </div>
+            {BOTS.map((bot) => {
+              const available = bot.status === "available";
 
-              <h3>SCANTY MD BOT</h3>
-              <p>
-                WhatsApp automation with commands, utilities and
-                messaging features.
-              </p>
+              return (
+                <article className="bot-card" key={bot.id}>
+                  <div className="bot-image-wrap">
+                    <img
+                      src={bot.image}
+                      alt={`${bot.name} logo`}
+                      className="bot-image"
+                    />
 
-              <div className="bot-requirements">
-                <small>DEPLOYMENT</small>
-                <span>WhatsApp Session ID required</span>
-                <span>Isolated hosting service</span>
-              </div>
+                    <span className={available ? "available" : "coming"}>
+                      {available
+                        ? "AVAILABLE"
+                        : bot.status === "coming-soon"
+                          ? "COMING SOON"
+                          : "MAINTENANCE"}
+                    </span>
+                  </div>
 
-              <Link href="/deploy" className="deploy-link">
-                Configure Deployment →
-              </Link>
-            </article>
+                  <h3>{bot.name}</h3>
+                  <p>{bot.description}</p>
 
-            <article className="bot-card">
-              <div className="bot-top">
-                <div className="bot-logo">B</div>
-                <span className="available">AVAILABLE</span>
-              </div>
+                  <div className="bot-requirements">
+                    <small>BOT INFORMATION</small>
+                    <span>Developer: {bot.developer}</span>
+                    <span>
+                      Price: {bot.priceXmd} XMD / {bot.durationDays} days
+                    </span>
+                  </div>
 
-              <h3>BWM-XMD</h3>
-              <p>
-                Feature-rich WhatsApp bot with automation, media
-                and utility commands.
-              </p>
-
-              <div className="bot-requirements">
-                <small>DEPLOYMENT</small>
-                <span>WhatsApp Session ID required</span>
-                <span>Isolated hosting service</span>
-              </div>
-
-              <Link href="/deploy" className="deploy-link">
-                Configure Deployment →
-              </Link>
-            </article>
-
-            <article className="bot-card">
-              <div className="bot-top">
-                <div className="bot-logo">K</div>
-                <span className="coming">COMING SOON</span>
-              </div>
-
-              <h3>KEITH-MD</h3>
-              <p>
-                WhatsApp automation bot planned for the SCANTY HOST
-                platform.
-              </p>
-
-              <div className="bot-requirements">
-                <small>DEPLOYMENT</small>
-                <span>Not yet available</span>
-              </div>
-
-              <button type="button" disabled>
-                Not Available Yet
-              </button>
-            </article>
+                  {available ? (
+                    <Link href="/deploy" className="deploy-link">
+                      Configure Deployment →
+                    </Link>
+                  ) : (
+                    <button type="button" disabled>
+                      Not Available Yet
+                    </button>
+                  )}
+                </article>
+              );
+            })}
           </div>
         </section>
 
@@ -212,8 +193,13 @@ export default async function DashboardPage() {
             <div className="bot-grid">
               {dashboard.bots.map((bot) => (
                 <article className="bot-card" key={bot.id}>
-                  <div className="bot-top">
-                    <div className="bot-logo">🤖</div>
+                  <div className="bot-image-wrap">
+                    <img
+                      src={getBotImage(bot.type || bot.name)}
+                      alt={`${bot.name} logo`}
+                      className="bot-image"
+                    />
+
                     <span
                       className={
                         ["running", "online", "active"].includes(
