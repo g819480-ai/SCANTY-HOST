@@ -66,7 +66,8 @@ export const BOTS: Bot[] = [
     status: "available",
 
     branch: "main",
-
+    
+   pairingUrl: "https://keithsite.top/keithpair",
     enzonic: {
       installCommand: "npm install --no-audit --no-fund",
       startCommand: "npm start",
