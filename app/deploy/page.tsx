@@ -1,312 +1,154 @@
-
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-
-const BWM_PAIR_URL = "https://pro.bwmxmd.co.ke/pair";
-
-const bots = [
-  {
-    id: "scanty-md",
-    name: "SCANTY MD BOT",
-    version: "Latest",
-    description:
-      "WhatsApp automation with commands, media tools and utility features.",
-    icon: "🤖",
-    available: true,
-  },
-  {
-    id: "bwm-xmd",
-    name: "BWM-XMD",
-    version: "V2",
-    description:
-      "WhatsApp bot with automation, media and utility commands.",
-    icon: "⚡",
-    available: true,
-  },
-  {
-    id: "keith-md",
-    name: "KEITH-MD",
-    version: "Latest",
-    description: "This bot is not yet available for deployment.",
-    icon: "🚀",
-    available: false,
-  },
-];
+import { useMemo, useState } from "react";
+import { BOTS } from "@/lib/bots";
 
 type MessageType = "error" | "success" | "info";
 
 export default function DeployBotPage() {
-  const [selectedBot, setSelectedBot] = useState("scanty-md");
-
-  const [phoneNumber, setPhoneNumber] = useState("");
+  const [selectedBot, setSelectedBot] = useState("bwm-xmd");
   const [sessionId, setSessionId] = useState("");
   const [botName, setBotName] = useState("");
-
   const [showSession, setShowSession] = useState(false);
-  const [qrImage, setQrImage] = useState("");
-  const [pairingCode, setPairingCode] = useState("");
-  const [connectionStatus, setConnectionStatus] =
-    useState("Not connected");
-
-  const [connecting, setConnecting] = useState(false);
+  const [deploying, setDeploying] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] =
     useState<MessageType>("info");
 
   const selected = useMemo(
-    () => bots.find((bot) => bot.id === selectedBot),
+    () => BOTS.find((bot) => bot.id === selectedBot),
     [selectedBot]
   );
 
-  // Create one WhatsApp session and reuse it for QR or pairing.
-  async function startWhatsAppConnection(): Promise<string | null> {
-    if (sessionId) return sessionId;
-
-    setConnecting(true);
+  function changeBot(botId: string) {
+    setSelectedBot(botId);
+    setSessionId("");
+    setBotName("");
     setMessage("");
-    setQrImage("");
-    setPairingCode("");
-    setConnectionStatus("Starting WhatsApp connection");
-
-    try {
-      const response = await fetch("/api/whatsapp/session", {
-        method: "POST",
-        credentials: "include",
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.error || "Could not start WhatsApp session"
-        );
-      }
-
-      if (!data.sessionId) {
-        throw new Error("The server did not return a Session ID.");
-      }
-
-      setSessionId(data.sessionId);
-      setConnectionStatus(data.status || "Starting");
-      setMessageType("info");
-      setMessage(
-        "WhatsApp session created. Waiting for QR code or pairing."
-      );
-
-      return data.sessionId;
-    } catch (error) {
-      setMessageType("error");
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "WhatsApp connection failed"
-      );
-      setConnecting(false);
-      return null;
-    }
+    setShowSession(false);
   }
-
-  // Generate a genuine WhatsApp pairing code.
-  async function generatePairingCode() {
-    if (!phoneNumber.trim()) {
-      setMessageType("error");
-      setMessage("Enter your WhatsApp number with country code.");
-      return;
-    }
-
-    setConnecting(true);
-    setMessage("");
-
-    try {
-      let activeSessionId = sessionId;
-
-      if (!activeSessionId) {
-        activeSessionId =
-          (await startWhatsAppConnection()) || "";
-      }
-
-      if (!activeSessionId) {
-        throw new Error("Could not create WhatsApp session.");
-      }
-
-      const response = await fetch(
-        `/api/whatsapp/session/${encodeURIComponent(
-          activeSessionId
-        )}/pairing-code`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            phoneNumber: phoneNumber.trim(),
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.error || "Could not generate pairing code"
-        );
-      }
-
-      setPairingCode(data.pairingCode || "");
-      setConnectionStatus("Waiting for WhatsApp confirmation");
-      setMessageType("success");
-      setMessage(
-        "Open WhatsApp Linked Devices and enter the pairing code."
-      );
-    } catch (error) {
-      setMessageType("error");
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Pairing code generation failed"
-      );
-    } finally {
-      setConnecting(false);
-    }
-  }
-
-  // Poll the existing session for its QR, pairing code and status.
-  useEffect(() => {
-    if (!sessionId || selectedBot !== "scanty-md") return;
-
-    let active = true;
-
-    async function checkWhatsAppStatus() {
-      try {
-        const response = await fetch(
-          `/api/whatsapp/session/${encodeURIComponent(sessionId)}`,
-          {
-            method: "GET",
-            credentials: "include",
-            cache: "no-store",
-          }
-        );
-
-        const data = await response.json();
-
-        if (!active || !response.ok) return;
-
-        if (data.status) {
-          setConnectionStatus(data.status);
-        }
-
-        if (data.qr) {
-          setQrImage(data.qr);
-          setConnecting(false);
-        }
-
-        if (data.pairingCode) {
-          setPairingCode(data.pairingCode);
-        }
-
-        const status = String(data.status || "").toLowerCase();
-
-        if (status === "open" || status === "connected") {
-          setConnecting(false);
-          setMessageType("success");
-          setMessage("WhatsApp connected successfully.");
-        }
-
-        if (status === "error") {
-          setConnecting(false);
-          setMessageType("error");
-          setMessage(
-            "WhatsApp reported a connection error. Check the service logs."
-          );
-        }
-      } catch {
-        // Keep polling while the WhatsApp service initializes.
-      }
-    }
-
-    checkWhatsAppStatus();
-
-    const timer = window.setInterval(
-      checkWhatsAppStatus,
-      2500
-    );
-
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [sessionId, selectedBot]);
 
   function validateConfiguration() {
     setMessage("");
 
-    if (!selected?.available) {
+    if (!selected || selected.status !== "available") {
       setMessageType("error");
-      setMessage("Please select an available bot.");
-      return;
+      setMessage("This bot is not currently available for deployment.");
+      return false;
+    }
+
+    if (!selected.repository) {
+      setMessageType("error");
+      setMessage(
+        "This bot does not have a verified deployment repository yet."
+      );
+      return false;
     }
 
     if (!sessionId.trim()) {
       setMessageType("error");
       setMessage(
-        selectedBot === "bwm-xmd"
-          ? "Generate your BWM-XMD Session ID using its official pairing website."
-          : "Connect WhatsApp first to generate your Session ID."
+        selected.pairingUrl
+          ? "Generate your Session ID using the bot's pairing website and paste it here."
+          : "Enter your WhatsApp Session ID."
       );
-      return;
-    }
-
-    if (sessionId.trim().length < 20) {
-      setMessageType("error");
-      setMessage(
-        "The Session ID looks too short. Check it and try again."
-      );
-      return;
+      return false;
     }
 
     if (!botName.trim()) {
       setMessageType("error");
-      setMessage("Enter a name for your bot.");
-      return;
+      setMessage("Enter a name for your bot service.");
+      return false;
     }
 
     if (botName.trim().length > 40) {
       setMessageType("error");
-      setMessage(
-        "Your bot name must be 40 characters or fewer."
-      );
+      setMessage("Your service name must be 40 characters or fewer.");
+      return false;
+    }
+
+    return true;
+  }
+
+  async function deployBot() {
+    if (!validateConfiguration() || !selected) {
       return;
     }
 
-    setMessageType("success");
-    setMessage(
-      "Your configuration passed the basic checks. The live deployment workflow is not connected yet."
-    );
+    setDeploying(true);
+    setMessage("");
+    setMessageType("info");
+
+    try {
+      const response = await fetch("/api/deploy", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          installation_id:
+            selected.enzonic?.installationId ||
+            process.env.NEXT_PUBLIC_ENZONIC_INSTALLATION_ID,
+
+          repo_full_name: selected.repository,
+
+          branch: selected.branch || "main",
+
+          project_name: botName.trim(),
+
+          install_command:
+            selected.enzonic?.installCommand ||
+            "npm install --no-audit --no-fund",
+
+          build_command:
+            selected.enzonic?.buildCommand,
+
+          start_command:
+            selected.enzonic?.startCommand ||
+            "npm start",
+
+          output_directory:
+            selected.enzonic?.outputDirectory,
+
+          env_vars: {
+            ...(selected.enzonic?.envVars || {}),
+            SESSION_ID: sessionId.trim(),
+          },
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.error || "Enzonic deployment failed."
+        );
+      }
+
+      setMessageType("success");
+      setMessage(
+        "Deployment request submitted successfully. Your Enzonic service is being created."
+      );
+    } catch (error) {
+      setMessageType("error");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Deployment failed."
+      );
+    } finally {
+      setDeploying(false);
+    }
   }
 
   function resetForm() {
     setSessionId("");
     setBotName("");
-    setPhoneNumber("");
-    setQrImage("");
-    setPairingCode("");
-    setConnectionStatus("Not connected");
-    setConnecting(false);
     setShowSession(false);
     setMessage("");
-  }
-
-  function changeBot(botId: string) {
-    setSelectedBot(botId);
-    setSessionId("");
-    setQrImage("");
-    setPairingCode("");
-    setPhoneNumber("");
-    setConnectionStatus("Not connected");
-    setConnecting(false);
-    setMessage("");
+    setMessageType("info");
+    setDeploying(false);
   }
 
   return (
@@ -314,10 +156,12 @@ export default function DeployBotPage() {
       <header className="deploy-header">
         <a href="/" className="deploy-brand">
           <span className="deploy-brand-icon">S</span>
+
           <span>
             <strong>
               SCANTY <b>HOST</b>
             </strong>
+
             <small>BOT CONTROL PANEL</small>
           </span>
         </a>
@@ -326,6 +170,7 @@ export default function DeployBotPage() {
           <span className="deploy-header-status">
             <i /> Control panel
           </span>
+
           <a href="/" className="deploy-back-link">
             ← Dashboard
           </a>
@@ -338,58 +183,91 @@ export default function DeployBotPage() {
             <div className="deploy-eyebrow">
               SERVICE MANAGEMENT / DEPLOYMENT
             </div>
+
             <h1>Deploy a WhatsApp bot</h1>
+
             <p>
-              Select your bot, connect WhatsApp and configure your
-              hosting service.
+              Select your bot, connect its WhatsApp session and
+              configure your isolated hosting service.
             </p>
           </div>
+
           <div className="deploy-heading-icon">↗</div>
         </div>
 
         <div className="deploy-layout">
           <div className="deploy-main">
-            {/* STEP 01: SELECT BOT */}
+            {/* STEP 01 */}
+
             <section className="deploy-panel">
               <div className="deploy-panel-heading">
-                <div className="deploy-step-number">01</div>
+                <div className="deploy-step-number">
+                  01
+                </div>
+
                 <div>
                   <h2>Select a bot</h2>
-                  <p>Choose the bot you want to host.</p>
+
+                  <p>
+                    Choose the bot you want to host.
+                  </p>
                 </div>
               </div>
 
               <div className="deploy-bot-list">
-                {bots.map((bot) => {
-                  const active = selectedBot === bot.id;
+                {BOTS.map((bot) => {
+                  const active =
+                    selectedBot === bot.id;
+
+                  const available =
+                    bot.status === "available";
 
                   return (
                     <button
                       type="button"
                       key={bot.id}
-                      disabled={!bot.available}
-                      onClick={() => changeBot(bot.id)}
+                      disabled={!available}
+                      onClick={() =>
+                        changeBot(bot.id)
+                      }
                       className={`deploy-bot-option ${
                         active ? "selected" : ""
                       } ${
-                        !bot.available ? "unavailable" : ""
+                        !available
+                          ? "unavailable"
+                          : ""
                       }`}
                     >
                       <span className="deploy-bot-icon">
-                        {bot.icon}
+                        {bot.name ===
+                        "BWM-XMD"
+                          ? "⚡"
+                          : bot.name ===
+                              "KEITH-MD"
+                            ? "🚀"
+                            : bot.name ===
+                                "CypherX"
+                              ? "◈"
+                              : bot.name ===
+                                  "Toxic-MD"
+                                ? "☠"
+                                : "🤖"}
                       </span>
 
                       <span className="deploy-bot-info">
                         <span className="deploy-bot-title">
-                          <strong>{bot.name}</strong>
+                          <strong>
+                            {bot.name}
+                          </strong>
+
                           <small
                             className={
-                              bot.available
+                              available
                                 ? "bot-tag-active"
                                 : "bot-tag-soon"
                             }
                           >
-                            {bot.available
+                            {available
                               ? "AVAILABLE"
                               : "COMING SOON"}
                           </small>
@@ -402,10 +280,14 @@ export default function DeployBotPage() {
 
                       <span
                         className={`deploy-radio ${
-                          active ? "checked" : ""
+                          active
+                            ? "checked"
+                            : ""
                         }`}
                       >
-                        {active ? "✓" : ""}
+                        {active
+                          ? "✓"
+                          : ""}
                       </span>
                     </button>
                   );
@@ -413,174 +295,77 @@ export default function DeployBotPage() {
               </div>
             </section>
 
-            {/* STEP 02: WHATSAPP CONNECTION */}
+            {/* STEP 02 */}
+
             <section className="deploy-panel">
               <div className="deploy-panel-heading">
-                <div className="deploy-step-number">02</div>
+                <div className="deploy-step-number">
+                  02
+                </div>
+
                 <div>
                   <h2>Connect WhatsApp</h2>
+
                   <p>
-                    {selectedBot === "bwm-xmd"
-                      ? "Generate your BWM-XMD session using its existing pairing website."
-                      : "Connect using a genuine QR code or phone-number pairing."}
+                    Use the bot's existing
+                    pairing system to obtain
+                    your Session ID.
                   </p>
                 </div>
               </div>
 
-              {selectedBot === "bwm-xmd" ? (
+              {selected?.pairingUrl ? (
                 <div className="deploy-pairing-card">
                   <div className="deploy-pairing-card-icon">
-                    ⚡
+                    🔗
                   </div>
+
                   <div className="deploy-pairing-card-copy">
-                    <strong>BWM-XMD Session Generator</strong>
+                    <strong>
+                      Official pairing website
+                    </strong>
+
                     <p>
-                      Open the official BWM-XMD pairing website,
-                      connect your WhatsApp account and copy the
-                      generated Session ID.
+                      Connect your WhatsApp
+                      account using the bot's
+                      existing pairing service.
                     </p>
+
                     <a
-                      href={BWM_PAIR_URL}
+                      href={
+                        selected.pairingUrl
+                      }
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Get BWM-XMD Session ID ↗
+                      Open pairing website ↗
                     </a>
+
                     <p className="deploy-pairing-hint">
-                      Return here after generating your Session ID
-                      and paste it below.
+                      After pairing, copy your
+                      Session ID and paste it
+                      below.
                     </p>
                   </div>
                 </div>
               ) : (
-                <>
-                  <p
-                    style={{
-                      color: "#8997ad",
-                      fontSize: 12,
-                      marginBottom: 16,
-                    }}
-                  >
-                    Both connection methods use the same WhatsApp
-                    session.
-                  </p>
-
-                  {/* QR CODE */}
-                  <div className="deploy-pairing-card">
-                    <div className="deploy-pairing-card-icon">
-                      ▦
-                    </div>
-                    <div className="deploy-pairing-card-copy">
-                      <strong>Live WhatsApp QR Code</strong>
-                      <p>
-                        Scan using WhatsApp Linked Devices.
-                      </p>
-
-                      {qrImage ? (
-                        <img
-                          src={qrImage}
-                          alt="WhatsApp connection QR code"
-                          style={{
-                            display: "block",
-                            width: 260,
-                            maxWidth: "100%",
-                            height: "auto",
-                            padding: 12,
-                            marginTop: 12,
-                            background: "#ffffff",
-                            borderRadius: 12,
-                          }}
-                        />
-                      ) : (
-                        <p>{connectionStatus}</p>
-                      )}
-
-                      <button
-                        type="button"
-                        className="deploy-validate-button"
-                        onClick={startWhatsAppConnection}
-                        disabled={
-                          connecting || Boolean(sessionId)
-                        }
-                      >
-                        {sessionId
-                          ? "Session Active"
-                          : connecting
-                            ? "Starting..."
-                            : "Generate QR Code"}
-                      </button>
-                    </div>
+                <div className="deploy-pairing-card">
+                  <div className="deploy-pairing-card-icon">
+                    🔐
                   </div>
 
-                  {/* PHONE NUMBER PAIRING */}
-                  <div className="deploy-pairing-card">
-                    <div className="deploy-pairing-card-icon">
-                      📱
-                    </div>
-                    <div className="deploy-pairing-card-copy">
-                      <strong>
-                        Connect using phone number
-                      </strong>
-                      <p>
-                        Enter your WhatsApp number with country
-                        code. Example: 233XXXXXXXXX
-                      </p>
+                  <div className="deploy-pairing-card-copy">
+                    <strong>
+                      Session ID required
+                    </strong>
 
-                      <input
-                        className="deploy-input"
-                        type="tel"
-                        value={phoneNumber}
-                        onChange={(event) =>
-                          setPhoneNumber(event.target.value)
-                        }
-                        placeholder="233XXXXXXXXX"
-                        autoComplete="tel"
-                      />
-
-                      <button
-                        type="button"
-                        className="deploy-validate-button"
-                        onClick={generatePairingCode}
-                        disabled={
-                          connecting || !phoneNumber.trim()
-                        }
-                      >
-                        {connecting
-                          ? "Generating..."
-                          : "Generate Pairing Code"}
-                      </button>
-
-                      {pairingCode && (
-                        <div
-                          style={{
-                            marginTop: 18,
-                            padding: 15,
-                            borderRadius: 10,
-                            background: "#080f1c",
-                            border: "1px solid #34476a",
-                            textAlign: "center",
-                          }}
-                        >
-                          <small>
-                            YOUR WHATSAPP PAIRING CODE
-                          </small>
-                          <h2
-                            style={{
-                              letterSpacing: 5,
-                              margin: "12px 0",
-                            }}
-                          >
-                            {pairingCode}
-                          </h2>
-                        </div>
-                      )}
-
-                      <p>
-                        Connection status: {connectionStatus}
-                      </p>
-                    </div>
+                    <p>
+                      This bot does not have a
+                      verified external pairing
+                      URL configured yet.
+                    </p>
                   </div>
-                </>
+                </div>
               )}
 
               <label
@@ -595,10 +380,12 @@ export default function DeployBotPage() {
                   id="session-id"
                   value={sessionId}
                   onChange={(event) => {
-                    setSessionId(event.target.value);
+                    setSessionId(
+                      event.target.value
+                    );
                     setMessage("");
                   }}
-                  placeholder="Your generated WhatsApp Session ID will appear here"
+                  placeholder="Paste your WhatsApp Session ID here"
                   rows={5}
                   autoComplete="off"
                   spellCheck={false}
@@ -609,10 +396,14 @@ export default function DeployBotPage() {
                   type="button"
                   className="deploy-show-session"
                   onClick={() =>
-                    setShowSession(!showSession)
+                    setShowSession(
+                      !showSession
+                    )
                   }
                 >
-                  {showSession ? "Hide" : "Show"}
+                  {showSession
+                    ? "Hide"
+                    : "Show"}
                 </button>
 
                 {showSession && (
@@ -625,34 +416,31 @@ export default function DeployBotPage() {
 
               <div className="deploy-security-note">
                 <span>♢</span>
+
                 <p>
-                  Your Session ID is sensitive. Never share it in
-                  screenshots or public messages.
+                  Your Session ID is sensitive.
+                  Never share it in screenshots
+                  or public messages.
                 </p>
               </div>
-
-              {selectedBot === "scanty-md" && (
-                <p
-                  style={{
-                    color: "#8997ad",
-                    fontSize: 10,
-                    marginTop: 12,
-                  }}
-                >
-                  WhatsApp status:{" "}
-                  <strong>{connectionStatus}</strong>
-                </p>
-              )}
             </section>
 
-            {/* STEP 03: SERVICE CONFIGURATION */}
+            {/* STEP 03 */}
+
             <section className="deploy-panel">
               <div className="deploy-panel-heading">
-                <div className="deploy-step-number">03</div>
+                <div className="deploy-step-number">
+                  03
+                </div>
+
                 <div>
-                  <h2>Configure your service</h2>
+                  <h2>
+                    Configure your service
+                  </h2>
+
                   <p>
-                    Choose a name for your bot instance.
+                    Choose a name for your
+                    isolated bot instance.
                   </p>
                 </div>
               </div>
@@ -669,7 +457,9 @@ export default function DeployBotPage() {
                 type="text"
                 value={botName}
                 onChange={(event) => {
-                  setBotName(event.target.value);
+                  setBotName(
+                    event.target.value
+                  );
                   setMessage("");
                 }}
                 placeholder="e.g. My WhatsApp Bot"
@@ -679,9 +469,13 @@ export default function DeployBotPage() {
 
               <div className="deploy-input-footer">
                 <span>
-                  Use a name you can recognize later.
+                  Use a name you can
+                  recognize later.
                 </span>
-                <span>{botName.length}/40</span>
+
+                <span>
+                  {botName.length}/40
+                </span>
               </div>
             </section>
 
@@ -690,8 +484,12 @@ export default function DeployBotPage() {
                 className={`deploy-message ${messageType}`}
               >
                 <span className="deploy-message-icon">
-                  {messageType === "error" ? "!" : "i"}
+                  {messageType ===
+                  "error"
+                    ? "!"
+                    : "i"}
                 </span>
+
                 <p>{message}</p>
               </div>
             )}
@@ -701,6 +499,7 @@ export default function DeployBotPage() {
                 type="button"
                 className="deploy-reset-button"
                 onClick={resetForm}
+                disabled={deploying}
               >
                 Reset form
               </button>
@@ -708,99 +507,151 @@ export default function DeployBotPage() {
               <button
                 type="button"
                 className="deploy-validate-button"
-                onClick={validateConfiguration}
+                onClick={deployBot}
+                disabled={deploying}
               >
-                Validate configuration <span>→</span>
+                {deploying
+                  ? "Deploying..."
+                  : "Deploy bot"}
+                {!deploying && (
+                  <span>→</span>
+                )}
               </button>
             </div>
           </div>
 
           {/* SIDEBAR */}
+
           <aside className="deploy-sidebar">
             <section className="deploy-summary-card">
               <div className="deploy-summary-top">
-                <span>CONFIGURATION SUMMARY</span>
+                <span>
+                  CONFIGURATION SUMMARY
+                </span>
+
                 <span className="deploy-summary-live">
-                  PREVIEW
+                  LIVE
                 </span>
               </div>
 
               <div className="deploy-selected-bot">
                 <div className="deploy-selected-icon">
-                  {selected?.icon}
+                  {selected?.name ===
+                  "BWM-XMD"
+                    ? "⚡"
+                    : selected?.name ===
+                        "KEITH-MD"
+                      ? "🚀"
+                      : "🤖"}
                 </div>
+
                 <div>
-                  <strong>{selected?.name}</strong>
-                  <small>{selected?.version} release</small>
+                  <strong>
+                    {selected?.name}
+                  </strong>
+
+                  <small>
+                    {selected?.branch ||
+                      "main"}{" "}
+                    branch
+                  </small>
                 </div>
               </div>
 
               <div className="deploy-summary-divider" />
 
               <div className="deploy-summary-row">
-                <span>Selected bot</span>
-                <strong>{selected?.name}</strong>
-              </div>
+                <span>
+                  Selected bot
+                </span>
 
-              <div className="deploy-summary-row">
-                <span>Service name</span>
                 <strong>
-                  {botName.trim() || "Not set"}
+                  {selected?.name}
                 </strong>
               </div>
 
               <div className="deploy-summary-row">
-                <span>Session ID</span>
+                <span>
+                  Service name
+                </span>
+
+                <strong>
+                  {botName.trim() ||
+                    "Not set"}
+                </strong>
+              </div>
+
+              <div className="deploy-summary-row">
+                <span>
+                  Session ID
+                </span>
+
                 <strong>
                   {sessionId.trim()
-                    ? "Generated / Provided"
+                    ? "Provided"
                     : "Not provided"}
                 </strong>
               </div>
 
               <div className="deploy-summary-row">
-                <span>Connection</span>
+                <span>
+                  Pairing
+                </span>
+
                 <strong>
-                  {selectedBot === "bwm-xmd"
-                    ? "BWM-XMD Pairing"
-                    : "QR + Pairing Code"}
+                  {selected?.pairingUrl
+                    ? "External pairing"
+                    : "Not configured"}
                 </strong>
               </div>
 
               <div className="deploy-summary-row">
-                <span>WhatsApp status</span>
-                <strong>{connectionStatus}</strong>
-              </div>
+                <span>
+                  Hosting
+                </span>
 
-              <div className="deploy-summary-row">
-                <span>Hosting model</span>
-                <strong>Isolated service</strong>
+                <strong>
+                  Enzonic
+                </strong>
               </div>
 
               <div className="deploy-engine-status">
                 <span className="deploy-status-dot" />
+
                 <div>
-                  <strong>Deployment engine</strong>
+                  <strong>
+                    Deployment engine
+                  </strong>
+
                   <small>
-                    Northflank deployment integration pending
+                    Enzonic
                   </small>
                 </div>
               </div>
 
               <p className="deploy-summary-footnote">
-                WhatsApp connection is being integrated. Actual
-                bot deployment still needs to be connected to
-                the hosting engine.
+                After deployment is accepted,
+                Enzonic creates the isolated bot
+                service from the configured
+                repository.
               </p>
             </section>
 
             <section className="deploy-help-card">
-              <div className="deploy-help-icon">?</div>
+              <div className="deploy-help-icon">
+                ?
+              </div>
+
               <div>
-                <strong>Need help?</strong>
+                <strong>
+                  Need help?
+                </strong>
+
                 <p>
-                  Connect WhatsApp first, then use your generated
-                  Session ID when configuring your bot.
+                  Open the bot's pairing
+                  website, connect WhatsApp,
+                  copy the Session ID and
+                  paste it above.
                 </p>
               </div>
             </section>
@@ -816,9 +667,13 @@ export default function DeployBotPage() {
 
         <footer className="deploy-footer">
           <span>
-            © {new Date().getFullYear()} SCANTY HOST
+            © {new Date().getFullYear()}{" "}
+            SCANTY HOST
           </span>
-          <span>WhatsApp Bot Hosting Platform</span>
+
+          <span>
+            WhatsApp Bot Hosting Platform
+          </span>
         </footer>
       </div>
     </main>
