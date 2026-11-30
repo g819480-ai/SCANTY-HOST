@@ -41,6 +41,7 @@ async function getRuntime(): Promise<WhatsAppRuntime> {
         lockProvider: mongoLock({ db }),
         pairing: { enabled: true },
         qr: { print: false },
+        driverLogLevel: "warn",
         load: { autoStart: true }
       });
 
@@ -53,6 +54,8 @@ async function getRuntime(): Promise<WhatsAppRuntime> {
           status: "awaiting_scan",
           expiresAt
         });
+
+        console.info("WhatsApp QR generated:", sessionId);
       });
 
       client.on("pairing.code", ({ code, expiresAt }, { sessionId }) => {
@@ -62,12 +65,20 @@ async function getRuntime(): Promise<WhatsAppRuntime> {
           status: "awaiting_pairing",
           expiresAt
         });
+
+        console.info("WhatsApp pairing code generated:", sessionId);
       });
 
-      client.on("session.state", ({ to }, { sessionId }) => {
+      client.on("session.state", ({ from, to, reason }, { sessionId }) => {
         states.set(sessionId, {
           ...states.get(sessionId),
           status: to
+        });
+
+        console.info("WhatsApp session state:", sessionId, {
+          from,
+          to,
+          reason
         });
 
         void db.collection<SessionRecord>("whatsapp_sessions").updateOne(
@@ -76,12 +87,27 @@ async function getRuntime(): Promise<WhatsAppRuntime> {
         );
       });
 
-      client.on("session.error", ({ message }, { sessionId }) => {
+      client.on(
+        "session.reconnecting",
+        ({ attempt, delayMs, cause }, { sessionId }) => {
+          console.warn("WhatsApp session reconnecting:", sessionId, {
+            attempt,
+            delayMs,
+            cause
+          });
+        }
+      );
+
+      client.on("session.error", ({ code, message }, { sessionId }) => {
         states.set(sessionId, {
           ...states.get(sessionId),
           status: "error"
         });
-        console.error("WhatsApp session error:", sessionId, message);
+
+        console.error("WhatsApp session error:", sessionId, {
+          code,
+          message
+        });
       });
 
       return { client, db, states };
@@ -158,10 +184,12 @@ export async function requestWhatsAppPairingCode(
   await client.start(sessionId);
 
   const startedAt = Date.now();
+
   while (!states.get(sessionId)?.qr) {
     if (Date.now() - startedAt > 30000) {
       throw new Error("WhatsApp is not ready for pairing yet");
     }
+
     await new Promise(resolve => setTimeout(resolve, 300));
   }
 
