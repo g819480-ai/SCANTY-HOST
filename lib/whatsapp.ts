@@ -39,7 +39,7 @@ async function getRuntime(): Promise<WhatsAppRuntime> {
       const client = new WhatsMulti({
         storage: mongoStorage({ db }),
         lockProvider: mongoLock({ db }),
-        pairing: { enabled: false },
+        pairing: { enabled: true },
         qr: { print: false },
         load: { autoStart: true }
       });
