@@ -1,4 +1,4 @@
-export type BotStatus =
+pexport type BotStatus =
   | "available"
   | "coming-soon"
   | "maintenance";
@@ -59,7 +59,7 @@ export const BOTS: Bot[] = [
     developer: "KEITH",
     description:
       "WhatsApp multi-device bot with external pairing support.",
-    image: "/bots/keith-md.jpg",
+    image: "https://i.ibb.co/PsZnb9NH/0d81ac6b1fb1.jpg",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
@@ -124,7 +124,7 @@ export const BOTS: Bot[] = [
     developer: "Toxic",
     description:
       "WhatsApp multi-device bot with web pairing support.",
-    image: "/bots/toxic-md.jpg",
+    image: "https://raw.githubusercontent.com/xhclintohn/Toxic-MD/main/toxic.jpg",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
