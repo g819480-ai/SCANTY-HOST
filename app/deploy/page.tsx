@@ -403,197 +403,121 @@ export default function DeployBotPage() {
                 </div>
               </div>
 
-              {selectedBot === "bwm-xmd" ? (
-                <div className="deploy-pairing-card">
-                  <div className="deploy-pairing-card-icon">⚡</div>
-
-                  <div className="deploy-pairing-card-copy">
-                    <strong>BWM-XMD Session Generator</strong>
-                    <p>
-                      Open the official BWM-XMD pairing website, connect your
-                      WhatsApp account and copy the generated Session ID.
-                    </p>
-
-                    <a
-                      href={BWM_PAIR_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Get BWM-XMD Session ID ↗
-                    </a>
-
-                    <p className="deploy-pairing-hint">
-                      Return here after generating your Session ID and paste it below.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <p style={{ color: "#8997ad", fontSize: 12, marginBottom: 16 }}>
-  Both connection methods are available for the same WhatsApp session.
-  You can request either method without creating another session.
-</p>
-
-<div className="deploy-pairing-card">
-  <div className="deploy-pairing-card-icon">▦</div>
-
-  <div className="deploy-pairing-card-copy">
-    <strong>Live WhatsApp QR Code</strong>
-
-    <p>
-      Scan this genuine QR code using WhatsApp Linked Devices.
-    </p>
-
-    {qrImage ? (
-      <img
-        src={qrImage}
-        alt="WhatsApp connection QR code"
-        style={{
-          display: "block",
-          width: 260,
-          maxWidth: "100%",
-          height: "auto",
-          padding: 12,
-          marginTop: 12,
-          background: "#ffffff",
-          borderRadius: 12,
-        }}
-      />
-    ) : (
-      <p>{connectionStatus}</p>
-    )}
-
-    <button
-      type="button"
-      className="deploy-validate-button"
-      onClick={startWhatsAppConnection}
-      disabled={connecting || Boolean(sessionId)}
-    >
-      {sessionId ? "Session Active" : "Generate QR Code"}
-    </button>
-  </div>
-</div>
-
-<div className="deploy-pairing-card">
-  <div className="deploy-pairing-card-icon">📱</div>
-
-  <div className="deploy-pairing-card-copy">
-    <strong>Connect using phone number</strong>
-
-    <p>
-      Enter your WhatsApp number with country code.
-      Example: 233XXXXXXXXX
-    </p>
-
-    <input
-      className="deploy-input"
-      type="tel"
-      value={phoneNumber}
-      onChange={(event) => setPhoneNumber(event.target.value)}
-      placeholder="233XXXXXXXXX"
-      autoComplete="tel"
-    />
-
-    <button
-      type="button"
-      className="deploy-validate-button"
-      onClick={generatePairingCode}
-      disabled={connecting || !phoneNumber.trim()}
-    >
-      {connecting ? "Generating..." : "Generate Pairing Code"}
-    </button>
-
-    {pairingCode && (
-      <div
-        style={{
-          marginTop: 18,
-          padding: 15,
-          borderRadius: 10,
-          background: "#080f1c",
-          border: "1px solid #34476a",
-          textAlign: "center",
-        }}
+{selectedBot === "bwm-xmd" ? (
+  <div className="deploy-pairing-card">
+    <div className="deploy-pairing-card-icon">⚡</div>
+    <div className="deploy-pairing-card-copy">
+      <strong>BWM-XMD Session Generator</strong>
+      <p>
+        Open the official BWM-XMD pairing website, connect your
+        WhatsApp account and copy the generated Session ID.
+      </p>
+      <a
+        href={BWM_PAIR_URL}
+        target="_blank"
+        rel="noopener noreferrer"
       >
-        <small>YOUR WHATSAPP PAIRING CODE</small>
-
-        <h2 style={{ letterSpacing: 5, margin: "12px 0" }}>
-          {pairingCode}
-        </h2>
-      </div>
-    )}
-
-    <p>Connection status: {connectionStatus}</p>
+        Get BWM-XMD Session ID ↗
+      </a>
+      <p className="deploy-pairing-hint">
+        Return here after generating your Session ID and paste it below.
+      </p>
+    </div>
   </div>
-</div>
-                          <p>{connectionStatus}</p>
-                        )}
+) : (
+  <>
+    <p style={{ color: "#8997ad", fontSize: 12, marginBottom: 16 }}>
+      Both connection methods are available for the same WhatsApp session.
+    </p>
 
-                        <button
-                          type="button"
-                          className="deploy-validate-button"
-                          onClick={startWhatsAppConnection}
-                          disabled={connecting}
-                        >
-                          {connecting ? "Connecting..." : "Generate QR Code"}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="deploy-pairing-card">
-                      <div className="deploy-pairing-card-icon">📱</div>
+    <div className="deploy-pairing-card">
+      <div className="deploy-pairing-card-icon">▦</div>
+      <div className="deploy-pairing-card-copy">
+        <strong>Live WhatsApp QR Code</strong>
+        <p>Scan using WhatsApp Linked Devices.</p>
 
-                      <div className="deploy-pairing-card-copy">
-                        <strong>Connect using phone number</strong>
+        {qrImage ? (
+          <img
+            src={qrImage}
+            alt="WhatsApp connection QR code"
+            style={{
+              display: "block",
+              width: 260,
+              maxWidth: "100%",
+              height: "auto",
+              padding: 12,
+              marginTop: 12,
+              background: "#ffffff",
+              borderRadius: 12,
+            }}
+          />
+        ) : (
+          <p>{connectionStatus}</p>
+        )}
 
-                        <p>
-                          Enter your WhatsApp number with country code.
-                          Example: 233XXXXXXXXX
-                        </p>
+        <button
+          type="button"
+          className="deploy-validate-button"
+          onClick={startWhatsAppConnection}
+          disabled={connecting || Boolean(sessionId)}
+        >
+          {sessionId ? "Session Active" : "Generate QR Code"}
+        </button>
+      </div>
+    </div>
 
-                        <input
-                          className="deploy-input"
-                          type="tel"
-                          value={phoneNumber}
-                          onChange={(event) => setPhoneNumber(event.target.value)}
-                          placeholder="233XXXXXXXXX"
-                          autoComplete="tel"
-                        />
+    <div className="deploy-pairing-card">
+      <div className="deploy-pairing-card-icon">📱</div>
+      <div className="deploy-pairing-card-copy">
+        <strong>Connect using phone number</strong>
+        <p>
+          Enter your WhatsApp number with country code.
+          Example: 233XXXXXXXXX
+        </p>
 
-                        <button
-                          type="button"
-                          className="deploy-validate-button"
-                          onClick={generatePairingCode}
-                          disabled={connecting || !phoneNumber.trim()}
-                        >
-                          {connecting ? "Generating..." : "Generate Pairing Code"}
-                        </button>
+        <input
+          className="deploy-input"
+          type="tel"
+          value={phoneNumber}
+          onChange={(event) => setPhoneNumber(event.target.value)}
+          placeholder="233XXXXXXXXX"
+          autoComplete="tel"
+        />
 
-                        {pairingCode && (
-                          <div
-                            style={{
-                              marginTop: 18,
-                              padding: 15,
-                              borderRadius: 10,
-                              background: "#080f1c",
-                              border: "1px solid #34476a",
-                              textAlign: "center",
-                            }}
-                          >
-                            <small>YOUR WHATSAPP PAIRING CODE</small>
-                            <h2 style={{ letterSpacing: 5, margin: "12px 0" }}>
-                              {pairingCode}
-                            </h2>
-                          </div>
-                        )}
+        <button
+          type="button"
+          className="deploy-validate-button"
+          onClick={generatePairingCode}
+          disabled={connecting || !phoneNumber.trim()}
+        >
+          {connecting ? "Generating..." : "Generate Pairing Code"}
+        </button>
 
-                        <p>Connection status: {connectionStatus}</p>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
+        {pairingCode && (
+          <div
+            style={{
+              marginTop: 18,
+              padding: 15,
+              borderRadius: 10,
+              background: "#080f1c",
+              border: "1px solid #34476a",
+              textAlign: "center",
+            }}
+          >
+            <small>YOUR WHATSAPP PAIRING CODE</small>
+            <h2 style={{ letterSpacing: 5, margin: "12px 0" }}>
+              {pairingCode}
+            </h2>
+          </div>
+        )}
 
-              <label className="deploy-label" htmlFor="session-id">
+        <p>Connection status: {connectionStatus}</p>
+      </div>
+    </div>
+  </>
+)}
+
+                    <label className="deploy-label" htmlFor="session-id">
                 WHATSAPP SESSION ID
               </label>
 
