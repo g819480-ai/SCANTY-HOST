@@ -1,40 +1,269 @@
+export type BotStatus =
+  | "available"
+  | "coming-soon"
+  | "maintenance";
 
-export type BotTemplate = {
+export type Bot = {
   id: string;
   name: string;
+  developer: string;
   description: string;
-  repository: string;
-  branch: string;
-  startCommand: string;
-  status: "available" | "coming-soon";
+  image: string;
+  priceXmd: number;
+  durationDays: number;
+  deployedCount: number;
+  status: BotStatus;
+
+  repository?: string;
+  branch?: string;
+
+  pairingUrl?: string;
+
+  enzonic?: {
+    installationId?: string;
+    buildCommand?: string;
+    installCommand?: string;
+    startCommand?: string;
+    outputDirectory?: string;
+    envVars?: Record<string, string>;
+  };
 };
 
-export const bots: BotTemplate[] = [
-  {
-    id: "scanty-md",
-    name: "SCANTY MD BOT",
-    description: "SCANTY WhatsApp automation bot.",
-    repository: "https://github.com/g819480-ai/Mizuki",
-    branch: "master",
-    startCommand: "npm start",
-    status: "available"
-  },
+export const BOTS: Bot[] = [
   {
     id: "bwm-xmd",
     name: "BWM-XMD",
-    description: "BWM WhatsApp automation bot.",
-    repository: "https://github.com/Bwmxmdgo/BWM-XMD-GO-V2",
+    developer: "BWM-XMD",
+    description:
+      "WhatsApp multi-device bot with its own pairing system.",
+    image: "/bots/bwm-xmd.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "available",
+
+    repository: "bwmxmd/bwm-xmd",
     branch: "main",
-    startCommand: "npm start",
-    status: "coming-soon"
+
+    pairingUrl: "https://pro.bwmxmd.co.ke/pair",
+
+    enzonic: {
+      installCommand: "npm install --no-audit --no-fund",
+      startCommand: "npm start",
+    },
   },
+
   {
     id: "keith-md",
     name: "KEITH-MD",
-    description: "KEITH WhatsApp automation bot.",
-    repository: "",
+    developer: "KEITH",
+    description:
+      "WhatsApp multi-device bot with external pairing support.",
+    image: "/bots/keith-md.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "available",
+
     branch: "main",
-    startCommand: "npm start",
-    status: "coming-soon"
-  }
+
+    enzonic: {
+      installCommand: "npm install --no-audit --no-fund",
+      startCommand: "npm start",
+    },
+  },
+
+  {
+    id: "ianenigma-md",
+    name: "IanEnigma MD",
+    developer: "IanEnigma",
+    description:
+      "WhatsApp multi-device bot with web pairing and session support.",
+    image: "/bots/ianenigma-md.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "available",
+
+    branch: "main",
+
+    pairingUrl: "https://davex254-sessions.onrender.com/pair",
+
+    enzonic: {
+      installCommand: "npm install --no-audit --no-fund",
+      startCommand: "npm start",
+    },
+  },
+
+  {
+    id: "cypherx",
+    name: "CypherX",
+    developer: "CypherX",
+    description:
+      "WhatsApp multi-device bot with dedicated pairing service.",
+    image: "/bots/cypherx.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "available",
+
+    branch: "main",
+
+    pairingUrl: "https://pair.cypherxbot.space",
+
+    enzonic: {
+      installCommand: "npm install --no-audit --no-fund",
+      startCommand: "npm start",
+    },
+  },
+
+  {
+    id: "toxic-md",
+    name: "Toxic-MD",
+    developer: "Toxic",
+    description:
+      "WhatsApp multi-device bot with web pairing support.",
+    image: "/bots/toxic-md.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "available",
+
+    branch: "main",
+
+    pairingUrl: "https://toxicx.tech/pair",
+
+    enzonic: {
+      installCommand: "npm install --no-audit --no-fund",
+      startCommand: "npm start",
+    },
+  },
+
+  {
+    id: "shehbaz-md",
+    name: "Shehbaz-MD",
+    developer: "Shehbaz",
+    description:
+      "WhatsApp multi-device bot with QR-less pairing.",
+    image: "/bots/shehbaz-md.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "available",
+
+    branch: "main",
+
+    enzonic: {
+      installCommand: "npm install --no-audit --no-fund",
+      startCommand: "npm start",
+    },
+  },
+
+  {
+    id: "nox-free-mini",
+    name: "NOX FREE MINI BOT",
+    developer: "NOX",
+    description:
+      "Lightweight WhatsApp multi-device bot with persistent sessions.",
+    image: "/bots/nox-free-mini.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "available",
+
+    branch: "main",
+
+    enzonic: {
+      installCommand: "npm install --no-audit --no-fund",
+      startCommand: "npm start",
+    },
+  },
+
+  {
+    id: "atassa-md",
+    name: "ATASSA-MD",
+    developer: "Maurice Gift",
+    description:
+      "WhatsApp multi-device bot with pairing code and QR support.",
+    image: "/bots/atassa-md.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "available",
+
+    repository: "mauricegift/atassa",
+    branch: "main",
+
+    enzonic: {
+      installCommand: "npm install --no-audit --no-fund",
+      startCommand: "npm start",
+    },
+  },
+
+  {
+    id: "mega-md",
+    name: "MEGA-MD",
+    developer: "MEGA",
+    description:
+      "WhatsApp multi-device bot with pairing code and QR support.",
+    image: "/bots/mega-md.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "available",
+
+    branch: "main",
+
+    pairingUrl: "https://mega-pairing.onrender.com",
+
+    enzonic: {
+      installCommand: "npm install --no-audit --no-fund",
+      startCommand: "npm start",
+    },
+  },
+
+  {
+    id: "titan-md",
+    name: "TITAN-MD",
+    developer: "TITAN",
+    description:
+      "WhatsApp multi-device bot with pairing code and QR support.",
+    image: "/bots/titan-md.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "available",
+
+    branch: "main",
+
+    pairingUrl: "https://titan-md-session.onrender.com",
+
+    enzonic: {
+      installCommand: "npm install --no-audit --no-fund",
+      startCommand: "npm start",
+    },
+  },
+
+  {
+    id: "scanty-md",
+    name: "SCANTY MD BOT",
+    developer: "SCANTY",
+    description:
+      "Official SCANTY WhatsApp multi-device bot.",
+    image: "/bots/scanty-md.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 0,
+    status: "coming-soon",
+
+    branch: "main",
+  },
 ];
+
+export function getBotById(id: string) {
+  return BOTS.find((bot) => bot.id === id);
+}
+
+export function getAvailableBots() {
+  return BOTS.filter((bot) => bot.status === "available");
+}
