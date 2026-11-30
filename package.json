@@ -8,8 +8,7 @@
     "start": "next start -p ${PORT:-3000}"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "7.0.0-rc14",
-    "whatsmulti": "2.0.0",
+    "@whiskeysockets/baileys": "6.7.24",
     "bcryptjs": "3.0.2",
     "jose": "6.1.0",
     "mongodb": "6.12.0",
