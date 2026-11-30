@@ -34,31 +34,22 @@ declare global {
     | undefined;
 }
 
-async function saveSession(
+async function persistSession(
   db: Db,
   sessionId: string,
-  update: Record<string, unknown>
+  data: Record<string, unknown>
 ) {
-  try {
-    await db
-      .collection<SessionRecord>("whatsapp_sessions")
-      .updateOne(
-        { sessionId },
-        {
-          $set: {
-            ...update,
-            updatedAt: new Date()
-          }
+  await db
+    .collection<SessionRecord>("whatsapp_sessions")
+    .updateOne(
+      { sessionId },
+      {
+        $set: {
+          ...data,
+          updatedAt: new Date()
         }
-      );
-  } catch (error) {
-    console.error(
-      "Could not update WhatsApp session:",
-      error instanceof Error
-        ? error.message
-        : error
+      }
     );
-  }
 }
 
 async function getRuntime(): Promise<WhatsAppRuntime> {
@@ -89,53 +80,111 @@ async function getRuntime(): Promise<WhatsAppRuntime> {
         const states =
           new Map<string, PairingState>();
 
+        /*
+         * QR GENERATED
+         */
         client.on(
           "qr",
-          ({ qr, expiresAt }, { sessionId }) => {
-            states.set(sessionId, {
-              ...states.get(sessionId),
-              qr,
-              expiresAt,
-              status: "awaiting_scan"
-            });
+          async (
+            { qr, expiresAt },
+            { sessionId }
+          ) => {
+            console.log(
+              "WhatsApp QR generated:",
+              sessionId
+            );
 
-            void saveSession(
-              db,
+            states.set(
               sessionId,
               {
                 qr,
                 expiresAt,
-                status: "awaiting_scan"
+                status:
+                  "awaiting_scan"
               }
             );
+
+            try {
+              await persistSession(
+                db,
+                sessionId,
+                {
+                  qr,
+                  expiresAt,
+                  status:
+                    "awaiting_scan"
+                }
+              );
+
+              console.log(
+                "WhatsApp QR saved to MongoDB:",
+                sessionId
+              );
+            } catch (error) {
+              console.error(
+                "Failed to save WhatsApp QR:",
+                error
+              );
+            }
           }
         );
 
+        /*
+         * PAIRING CODE GENERATED
+         */
         client.on(
           "pairing.code",
-          ({ code, expiresAt }, { sessionId }) => {
-            states.set(sessionId, {
-              ...states.get(sessionId),
-              code,
-              expiresAt,
-              status: "awaiting_pairing"
-            });
+          async (
+            { code, expiresAt },
+            { sessionId }
+          ) => {
+            console.log(
+              "WhatsApp pairing code generated:",
+              sessionId
+            );
 
-            void saveSession(
-              db,
+            states.set(
               sessionId,
               {
-                pairingCode: code,
+                code,
                 expiresAt,
-                status: "awaiting_pairing"
+                status:
+                  "awaiting_pairing"
               }
             );
+
+            try {
+              await persistSession(
+                db,
+                sessionId,
+                {
+                  pairingCode:
+                    code,
+                  expiresAt,
+                  status:
+                    "awaiting_pairing"
+                }
+              );
+
+              console.log(
+                "WhatsApp pairing code saved to MongoDB:",
+                sessionId
+              );
+            } catch (error) {
+              console.error(
+                "Failed to save pairing code:",
+                error
+              );
+            }
           }
         );
 
+        /*
+         * SESSION STATE
+         */
         client.on(
           "session.state",
-          (
+          async (
             { from, to, reason },
             { sessionId }
           ) => {
@@ -149,54 +198,82 @@ async function getRuntime(): Promise<WhatsAppRuntime> {
               }
             );
 
-            states.set(sessionId, {
-              ...states.get(sessionId),
-              status: to
-            });
+            const current =
+              states.get(
+                sessionId
+              ) || {
+                status: to
+              };
 
-            if (to === "open") {
-              void db
-                .collection<SessionRecord>(
-                  "whatsapp_sessions"
-                )
-                .updateOne(
-                  { sessionId },
-                  {
-                    $set: {
-                      status: "open",
-                      updatedAt: new Date()
+            states.set(
+              sessionId,
+              {
+                ...current,
+                status: to
+              }
+            );
+
+            try {
+              if (to === "open") {
+                await db
+                  .collection<SessionRecord>(
+                    "whatsapp_sessions"
+                  )
+                  .updateOne(
+                    {
+                      sessionId
                     },
-                    $unset: {
-                      qr: "",
-                      pairingCode: "",
-                      expiresAt: ""
+                    {
+                      $set: {
+                        status:
+                          "open",
+                        updatedAt:
+                          new Date()
+                      },
+                      $unset: {
+                        qr: "",
+                        pairingCode:
+                          "",
+                        expiresAt:
+                          ""
+                      }
                     }
-                  }
-                )
-                .catch(error => {
-                  console.error(
-                    "Could not save connected WhatsApp session:",
-                    error instanceof Error
-                      ? error.message
-                      : error
                   );
-                });
-            } else {
-              void saveSession(
-                db,
-                sessionId,
-                {
-                  status: to
-                }
+
+                console.log(
+                  "WhatsApp session connected:",
+                  sessionId
+                );
+              } else {
+                await persistSession(
+                  db,
+                  sessionId,
+                  {
+                    status:
+                      to
+                  }
+                );
+              }
+            } catch (error) {
+              console.error(
+                "Failed to save WhatsApp session state:",
+                error
               );
             }
           }
         );
 
+        /*
+         * RECONNECTING
+         */
         client.on(
           "session.reconnecting",
           (
-            { attempt, delayMs, cause },
+            {
+              attempt,
+              delayMs,
+              cause
+            },
             { sessionId }
           ) => {
             console.warn(
@@ -209,19 +286,23 @@ async function getRuntime(): Promise<WhatsAppRuntime> {
               }
             );
 
-            void saveSession(
+            void persistSession(
               db,
               sessionId,
               {
-                status: "reconnecting"
+                status:
+                  "reconnecting"
               }
             );
           }
         );
 
+        /*
+         * ERROR
+         */
         client.on(
           "session.error",
-          (
+          async (
             { code, message },
             { sessionId }
           ) => {
@@ -234,16 +315,23 @@ async function getRuntime(): Promise<WhatsAppRuntime> {
               }
             );
 
-            states.set(sessionId, {
-              ...states.get(sessionId),
-              status: "error"
-            });
+            states.set(
+              sessionId,
+              {
+                ...states.get(
+                  sessionId
+                ),
+                status:
+                  "error"
+              }
+            );
 
-            void saveSession(
+            await persistSession(
               db,
               sessionId,
               {
-                status: "error"
+                status:
+                  "error"
               }
             );
           }
@@ -292,14 +380,21 @@ export async function createWhatsAppSession(
     .insertOne({
       sessionId,
       userId,
-      status: "created",
-      createdAt: new Date(),
-      updatedAt: new Date()
+      status:
+        "created",
+      createdAt:
+        new Date(),
+      updatedAt:
+        new Date()
     });
 
-  states.set(sessionId, {
-    status: "created"
-  });
+  states.set(
+    sessionId,
+    {
+      status:
+        "created"
+    }
+  );
 
   await client.start(
     sessionId
@@ -307,7 +402,8 @@ export async function createWhatsAppSession(
 
   return {
     sessionId,
-    status: "starting"
+    status:
+      "starting"
   };
 }
 
@@ -342,30 +438,36 @@ export async function getWhatsAppSession(
     );
   }
 
-  const state =
-    states.get(sessionId);
+  const memory =
+    states.get(
+      sessionId
+    );
 
+  /*
+   * MongoDB is the source of truth.
+   * Memory is only a fast fallback.
+   */
   return {
     sessionId,
 
     status:
-      state?.status ??
       record.status ??
+      memory?.status ??
       "unknown",
 
     qr:
-      state?.qr ??
       record.qr ??
+      memory?.qr ??
       null,
 
     pairingCode:
-      state?.code ??
       record.pairingCode ??
+      memory?.code ??
       null,
 
     expiresAt:
-      state?.expiresAt ??
       record.expiresAt ??
+      memory?.expiresAt ??
       null
   };
 }
@@ -425,12 +527,32 @@ export async function requestWhatsAppPairingCode(
   const startedAt =
     Date.now();
 
-  while (true) {
+  while (
+    Date.now() -
+      startedAt <
+    30000
+  ) {
     const state =
-      states.get(sessionId);
+      states.get(
+        sessionId
+      );
+
+    const mongoRecord =
+      await db
+        .collection<SessionRecord>(
+          "whatsapp_sessions"
+        )
+        .findOne(
+          {
+            sessionId
+          }
+        );
 
     if (
-      state?.status === "open"
+      state?.status ===
+        "open" ||
+      mongoRecord?.status ===
+        "open"
     ) {
       throw new Error(
         "This WhatsApp session is already connected."
@@ -442,19 +564,10 @@ export async function requestWhatsAppPairingCode(
       state?.status ===
         "awaiting_scan" ||
       state?.status ===
-        "awaiting_pairing"
+        "awaiting_pairing" ||
+      mongoRecord?.qr
     ) {
       break;
-    }
-
-    if (
-      Date.now() -
-        startedAt >
-      30000
-    ) {
-      throw new Error(
-        "WhatsApp is not ready for pairing yet. Try again shortly."
-      );
     }
 
     await new Promise(
@@ -466,10 +579,6 @@ export async function requestWhatsAppPairingCode(
     );
   }
 
-  /*
-   * WhatsMulti 2.0.0 declares this
-   * method as returning a string.
-   */
   const pairingCode =
     await client.requestPairingCode(
       sessionId,
@@ -492,28 +601,22 @@ export async function requestWhatsAppPairingCode(
       ...states.get(
         sessionId
       ),
-      code: pairingCode,
+      code:
+        pairingCode,
       status:
         "awaiting_pairing"
     }
   );
 
-  await db
-    .collection<SessionRecord>(
-      "whatsapp_sessions"
-    )
-    .updateOne(
-      { sessionId },
-      {
-        $set: {
-          pairingCode,
-          status:
-            "awaiting_pairing",
-          updatedAt:
-            new Date()
-        }
-      }
-    );
+  await persistSession(
+    db,
+    sessionId,
+    {
+      pairingCode,
+      status:
+        "awaiting_pairing"
+    }
+  );
 
   return {
     sessionId,
