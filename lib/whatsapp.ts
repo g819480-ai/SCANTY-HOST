@@ -122,7 +122,7 @@ async function getRuntime(): Promise<WhatsAppRuntime> {
               status: to,
               updatedAt: new Date()
             },
-            ...(to === "open" || to === "connected"
+            ...(to === "open"
               ? {
                   $unset: {
                     qr: "",
