@@ -36,8 +36,42 @@ type MessageType = "error" | "success" | "info";
 
 export default function DeployBotPage() {
   const [selectedBot, setSelectedBot] = useState("scanty-md");
-  const [connectionMethod, setConnectionMethod] = useState<"qr" | "pairing">("qr");
+  async function startWhatsAppConnection(): Promise<string | null> {
+  if (sessionId) return sessionId;
 
+  setConnecting(true);
+  setMessage("");
+  setQrImage("");
+  setPairingCode("");
+  setConnectionStatus("Starting WhatsApp connection");
+
+  try {
+    const response = await fetch("/api/whatsapp/session", {
+      method: "POST",
+      credentials: "include",
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Could not start WhatsApp session");
+    }
+
+    setSessionId(data.sessionId);
+    setConnectionStatus(data.status || "Starting");
+    setMessageType("info");
+    setMessage("WhatsApp session created. Waiting for QR code and pairing.");
+
+    return data.sessionId;
+  } catch (error) {
+    setMessageType("error");
+    setMessage(
+      error instanceof Error ? error.message : "WhatsApp connection failed"
+    );
+    setConnecting(false);
+    return null;
+  }
+}
   const [phoneNumber, setPhoneNumber] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [botName, setBotName] = useState("");
@@ -93,58 +127,57 @@ export default function DeployBotPage() {
 
   // Request a genuine WhatsApp pairing code.
   async function generatePairingCode() {
-    if (!phoneNumber.trim()) {
-      setMessageType("error");
-      setMessage("Enter your WhatsApp number with country code.");
-      return;
-    }
-
-    if (!sessionId) {
-      await startWhatsAppConnection();
-      setMessageType("info");
-      setMessage("Session started. Wait for it to initialize, then press Generate Pairing Code again.");
-      return;
-    }
-
-    setConnecting(true);
-    setMessage("");
-
-    try {
-      const response = await fetch(
-        `/api/whatsapp/session/${encodeURIComponent(sessionId)}/pairing-code`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            phoneNumber,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Could not generate pairing code");
-      }
-
-      setPairingCode(data.pairingCode || "");
-      setConnectionStatus("Waiting for WhatsApp confirmation");
-      setMessageType("success");
-      setMessage("Open WhatsApp Linked Devices and enter the pairing code.");
-
-    } catch (error) {
-      setMessageType("error");
-      setMessage(
-        error instanceof Error ? error.message : "Pairing code generation failed"
-      );
-    } finally {
-      setConnecting(false);
-    }
+  if (!phoneNumber.trim()) {
+    setMessageType("error");
+    setMessage("Enter your WhatsApp number with country code.");
+    return;
   }
 
+  setConnecting(true);
+  setMessage("");
+
+  try {
+    let activeSessionId = sessionId;
+
+    if (!activeSessionId) {
+      activeSessionId = (await startWhatsAppConnection()) || "";
+    }
+
+    if (!activeSessionId) {
+      throw new Error("Could not create WhatsApp session.");
+    }
+
+    const response = await fetch(
+      `/api/whatsapp/session/${encodeURIComponent(activeSessionId)}/pairing-code`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ phoneNumber }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Could not generate pairing code");
+    }
+
+    setPairingCode(data.pairingCode || "");
+    setConnectionStatus("Waiting for WhatsApp confirmation");
+    setMessageType("success");
+    setMessage("Open WhatsApp Linked Devices and enter the pairing code.");
+  } catch (error) {
+    setMessageType("error");
+    setMessage(
+      error instanceof Error ? error.message : "Pairing code generation failed"
+    );
+  } finally {
+    setConnecting(false);
+  }
+}
   // Automatically check the WhatsApp connection.
   useEffect(() => {
     if (!sessionId || selectedBot !== "scanty-md") return;
@@ -396,62 +429,102 @@ export default function DeployBotPage() {
                 </div>
               ) : (
                 <>
-                  <div className="deploy-connection-options">
-                    <button
-                      type="button"
-                      className={`deploy-connection-option ${connectionMethod === "qr" ? "selected" : ""}`}
-                      onClick={() => {
-                        setConnectionMethod("qr");
-                        setMessage("");
-                      }}
-                    >
-                      <span>▦</span>
-                      <strong>QR Code</strong>
-                      <small>Scan with WhatsApp</small>
-                    </button>
+                  <p style={{ color: "#8997ad", fontSize: 12, marginBottom: 16 }}>
+  Both connection methods are available for the same WhatsApp session.
+  You can request either method without creating another session.
+</p>
 
-                    <button
-                      type="button"
-                      className={`deploy-connection-option ${connectionMethod === "pairing" ? "selected" : ""}`}
-                      onClick={() => {
-                        setConnectionMethod("pairing");
-                        setMessage("");
-                      }}
-                    >
-                      <span>📱</span>
-                      <strong>Pairing Code</strong>
-                      <small>Use your phone number</small>
-                    </button>
-                  </div>
+<div className="deploy-pairing-card">
+  <div className="deploy-pairing-card-icon">▦</div>
 
-                  {connectionMethod === "qr" ? (
-                    <div className="deploy-pairing-card">
-                      <div className="deploy-pairing-card-icon">▦</div>
+  <div className="deploy-pairing-card-copy">
+    <strong>Live WhatsApp QR Code</strong>
 
-                      <div className="deploy-pairing-card-copy">
-                        <strong>Live WhatsApp QR Code</strong>
+    <p>
+      Scan this genuine QR code using WhatsApp Linked Devices.
+    </p>
 
-                        <p>
-                          Generate a genuine WhatsApp QR code and scan it using
-                          WhatsApp Linked Devices.
-                        </p>
+    {qrImage ? (
+      <img
+        src={qrImage}
+        alt="WhatsApp connection QR code"
+        style={{
+          display: "block",
+          width: 260,
+          maxWidth: "100%",
+          height: "auto",
+          padding: 12,
+          marginTop: 12,
+          background: "#ffffff",
+          borderRadius: 12,
+        }}
+      />
+    ) : (
+      <p>{connectionStatus}</p>
+    )}
 
-                        {qrImage ? (
-                          <img
-                            src={qrImage}
-                            alt="WhatsApp connection QR code"
-                            style={{
-                              display: "block",
-                              width: 260,
-                              maxWidth: "100%",
-                              height: "auto",
-                              padding: 12,
-                              marginTop: 12,
-                              background: "#ffffff",
-                              borderRadius: 12,
-                            }}
-                          />
-                        ) : (
+    <button
+      type="button"
+      className="deploy-validate-button"
+      onClick={startWhatsAppConnection}
+      disabled={connecting || Boolean(sessionId)}
+    >
+      {sessionId ? "Session Active" : "Generate QR Code"}
+    </button>
+  </div>
+</div>
+
+<div className="deploy-pairing-card">
+  <div className="deploy-pairing-card-icon">📱</div>
+
+  <div className="deploy-pairing-card-copy">
+    <strong>Connect using phone number</strong>
+
+    <p>
+      Enter your WhatsApp number with country code.
+      Example: 233XXXXXXXXX
+    </p>
+
+    <input
+      className="deploy-input"
+      type="tel"
+      value={phoneNumber}
+      onChange={(event) => setPhoneNumber(event.target.value)}
+      placeholder="233XXXXXXXXX"
+      autoComplete="tel"
+    />
+
+    <button
+      type="button"
+      className="deploy-validate-button"
+      onClick={generatePairingCode}
+      disabled={connecting || !phoneNumber.trim()}
+    >
+      {connecting ? "Generating..." : "Generate Pairing Code"}
+    </button>
+
+    {pairingCode && (
+      <div
+        style={{
+          marginTop: 18,
+          padding: 15,
+          borderRadius: 10,
+          background: "#080f1c",
+          border: "1px solid #34476a",
+          textAlign: "center",
+        }}
+      >
+        <small>YOUR WHATSAPP PAIRING CODE</small>
+
+        <h2 style={{ letterSpacing: 5, margin: "12px 0" }}>
+          {pairingCode}
+        </h2>
+      </div>
+    )}
+
+    <p>Connection status: {connectionStatus}</p>
+  </div>
+</div>
                           <p>{connectionStatus}</p>
                         )}
 
