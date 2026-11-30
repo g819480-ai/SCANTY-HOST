@@ -1,13 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import QRCode from "qrcode";
 
-import {
-  getWhatsAppSession
-} from "@/lib/whatsapp";
-
-import {
-  verifySession
-} from "@/lib/auth";
+import { getWhatsAppSession } from "@/lib/whatsapp";
+import { verifySession } from "@/lib/auth";
 
 export async function GET(
   request: NextRequest,
@@ -23,61 +18,81 @@ export async function GET(
 
     if (!token) {
       return NextResponse.json(
-        {
-          error: "Unauthorized"
-        },
-        {
-          status: 401
-        }
+        { error: "Unauthorized" },
+        { status: 401 }
       );
     }
 
-    const session =
+    const auth =
       await verifySession(token);
 
     const { sessionId } =
       await context.params;
 
-    const result =
+    const session =
       await getWhatsAppSession(
-        session.sub,
+        auth.sub,
         sessionId
       );
 
-    let qrDataUrl: string | null = null;
+    let qr: string | null = null;
 
-    if (result.qr) {
-      qrDataUrl =
-        result.qr.startsWith("data:image")
-          ? result.qr
-          : await QRCode.toDataURL(
-              result.qr,
-              {
-                width: 320,
-                margin: 2
-              }
-            );
+    if (session.qr) {
+      try {
+        qr =
+          session.qr.startsWith(
+            "data:image"
+          )
+            ? session.qr
+            : await QRCode.toDataURL(
+                session.qr,
+                {
+                  width: 360,
+                  margin: 2
+                }
+              );
+      } catch (qrError) {
+        console.error(
+          "QR conversion failed:",
+          qrError
+        );
+      }
     }
 
     return NextResponse.json({
       sessionId:
-        result.sessionId,
+        session.sessionId,
 
       status:
-        result.status,
+        session.status,
 
-      qr:
-        qrDataUrl,
+      qr,
 
       pairingCode:
-        result.pairingCode,
+        session.pairingCode ??
+        null,
 
       expiresAt:
-        result.expiresAt
+        session.expiresAt ??
+        null,
+
+      /*
+       * Temporary diagnostic information.
+       * This tells us whether the API actually
+       * received the QR from MongoDB.
+       */
+      qrAvailable:
+        Boolean(session.qr),
+
+      pairingAvailable:
+        Boolean(
+          session.pairingCode
+        )
     });
+
   } catch (error) {
     console.error(
-      "WhatsApp session GET error:",
+      "WhatsApp session API error:",
       error
     );
 
@@ -88,9 +103,7 @@ export async function GET(
             ? error.message
             : "Unable to get WhatsApp session"
       },
-      {
-        status: 500
-      }
+      { status: 500 }
     );
   }
 }
