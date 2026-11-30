@@ -28,7 +28,8 @@
     "@types/react-dom": "19.0.2",
     "typescript": "5.7.2"
   },
+  
   "engines": {
-    "node": "20.x"
-  }
+  "node": "22.x"
+}
 }
