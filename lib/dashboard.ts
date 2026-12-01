@@ -22,16 +22,15 @@ export async function getDashboardData(userId: string) {
     "attention_required",
     "deployment_unknown",
     "payment_required",
+    "payment_processing",
     "unknown",
   ]);
 
-  // Only show actual provider deployments that are not failed
-  // or awaiting confirmation/payment.
   const bots = allBots.filter((bot) => {
     const status = String(bot.status ?? "unknown").toLowerCase();
     const serviceId = String(bot.serviceId ?? "").trim();
 
-    return Boolean(serviceId) && !hiddenStatuses.has(status);
+    return serviceId.length > 0 && !hiddenStatuses.has(status);
   });
 
   return {
