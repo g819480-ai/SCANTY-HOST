@@ -186,7 +186,7 @@ export const BOTS: Bot[] = [
     developer: "Maurice Gift",
     description:
       "WhatsApp multi-device bot with pairing code and QR support.",
-    image: "/bots/atassa-md.jpg",
+    image: "https://i.ibb.co/ZRRHvTfR/IMG-1438.jpg",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
