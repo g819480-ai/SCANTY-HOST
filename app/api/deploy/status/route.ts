@@ -9,6 +9,8 @@ import { getBwmBot } from "@/lib/bwm";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+const BOT_PRICE_GHS = 10;
+
 function getNestedValue(value: unknown, keys: string[]): unknown {
   if (!value || typeof value !== "object") return undefined;
 
@@ -87,53 +89,24 @@ function normalizeStatus(value: unknown): string {
   return status || "building";
 }
 
-async function chargeAfterReady(
+/**
+ * Charges the customer exactly once.
+ *
+ * The wallet deduction and deployment ID ledger entry happen
+ * together in one atomic MongoDB user-document update.
+ */
+async function chargeDeploymentOnce(
   db: Awaited<ReturnType<typeof getDatabase>>,
-  deployment: Record<string, any>,
-  userId: string
-) {
-  const deploymentId = String(deployment.deploymentId);
-  const price = Number(deployment.priceGhs ?? 10);
-  const paymentStatus = String(deployment.paymentStatus ?? "pending");
+  userId: string,
+  deploymentId: string,
+  price: number
+): Promise<"paid" | "insufficient"> {
+  const users = db.collection("users");
 
-  if (paymentStatus === "paid") {
-    return { paymentStatus: "paid", status: "ready" };
-  }
-
-  if (!["pending", "payment_required"].includes(paymentStatus)) {
-    return { paymentStatus, status: "ready" };
-  }
-
-  // Claim the one-time charge. Only one poll can claim it.
-  const claim = await db.collection("bots").updateOne(
-    {
-      deploymentId,
-      userId,
-      paymentStatus: { $in: ["pending", "payment_required"] },
-    },
-    {
-      $set: {
-        paymentStatus: "charging",
-        updatedAt: new Date(),
-      },
-    }
-  );
-
-  if (claim.modifiedCount !== 1) {
-    const latest = await db.collection("bots").findOne(
-      { deploymentId, userId },
-      { projection: { paymentStatus: 1 } }
-    );
-
-    return {
-      paymentStatus: String(latest?.paymentStatus ?? "charging"),
-      status: "ready",
-    };
-  }
-
-  const debit = await db.collection("users").updateOne(
+  const debit = await users.updateOne(
     {
       _id: userId,
+      chargedDeploymentIds: { $ne: deploymentId },
       $expr: {
         $gte: [
           { $ifNull: ["$balanceGhs", 0] },
@@ -142,42 +115,34 @@ async function chargeAfterReady(
       },
     },
     {
-      $inc: { balanceGhs: -price },
-    }
-  );
-
-  if (debit.modifiedCount !== 1) {
-    await db.collection("bots").updateOne(
-      { deploymentId, userId, paymentStatus: "charging" },
-      {
-        $set: {
-          status: "payment_required",
-          paymentStatus: "payment_required",
-          chargedGhs: 0,
-          updatedAt: new Date(),
-        },
-      }
-    );
-
-    return {
-      paymentStatus: "payment_required",
-      status: "payment_required",
-    };
-  }
-
-  await db.collection("bots").updateOne(
-    { deploymentId, userId, paymentStatus: "charging" },
-    {
-      $set: {
-        paymentStatus: "paid",
-        chargedGhs: price,
-        status: "ready",
-        updatedAt: new Date(),
+      $inc: {
+        balanceGhs: -price,
+      },
+      $addToSet: {
+        chargedDeploymentIds: deploymentId,
       },
     }
   );
 
-  return { paymentStatus: "paid", status: "ready" };
+  if (debit.modifiedCount === 1) {
+    return "paid";
+  }
+
+  // Another status request may already have completed the charge.
+  const wallet = await users.findOne(
+    { _id: userId },
+    { projection: { balanceGhs: 1, chargedDeploymentIds: 1 } }
+  );
+
+  const chargedIds = Array.isArray(wallet?.chargedDeploymentIds)
+    ? wallet.chargedDeploymentIds.map(String)
+    : [];
+
+  if (chargedIds.includes(deploymentId)) {
+    return "paid";
+  }
+
+  return "insufficient";
 }
 
 export async function GET(request: NextRequest) {
@@ -225,7 +190,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Check BWM deployment status.
+    // BWM deployments
     if (
       String(deployment.provider ?? "").toLowerCase().includes("bwm") &&
       deployment.serviceId
@@ -239,19 +204,17 @@ export async function GET(request: NextRequest) {
       const nextStatus = normalizeStatus(providerStatus);
 
       if (nextStatus === "failed") {
+        const wasPaid = deployment.paymentStatus === "paid";
+
         await db.collection("bots").updateOne(
           { deploymentId, userId: user.id },
           {
             $set: {
               status: "failed",
-              paymentStatus:
-                deployment.paymentStatus === "paid"
-                  ? "paid"
-                  : "not_charged",
-              chargedGhs:
-                deployment.paymentStatus === "paid"
-                  ? Number(deployment.chargedGhs ?? deployment.priceGhs ?? 10)
-                  : 0,
+              paymentStatus: wasPaid ? "paid" : "not_charged",
+              chargedGhs: wasPaid
+                ? Number(deployment.chargedGhs ?? BOT_PRICE_GHS)
+                : 0,
               providerStatus: providerStatus || null,
               updatedAt: new Date(),
             },
@@ -261,27 +224,42 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({
           success: true,
           status: "failed",
-          paymentStatus:
-            deployment.paymentStatus === "paid"
-              ? "paid"
-              : "not_charged",
-          chargedGhs:
-            deployment.paymentStatus === "paid"
-              ? Number(deployment.chargedGhs ?? deployment.priceGhs ?? 10)
-              : 0,
+          paymentStatus: wasPaid ? "paid" : "not_charged",
+          chargedGhs: wasPaid
+            ? Number(deployment.chargedGhs ?? BOT_PRICE_GHS)
+            : 0,
           serviceId: String(deployment.serviceId),
           deploymentId,
         });
       }
 
       if (nextStatus === "ready") {
-        const payment = await chargeAfterReady(
-          db,
-          deployment as Record<string, any>,
-          user.id
-        );
+        const price = Number(deployment.priceGhs ?? BOT_PRICE_GHS);
 
-        if (payment.paymentStatus === "payment_required") {
+        const paymentResult =
+          deployment.paymentStatus === "paid"
+            ? "paid"
+            : await chargeDeploymentOnce(
+                db,
+                user.id,
+                deploymentId,
+                price
+              );
+
+        if (paymentResult === "insufficient") {
+          await db.collection("bots").updateOne(
+            { deploymentId, userId: user.id },
+            {
+              $set: {
+                status: "payment_required",
+                paymentStatus: "payment_required",
+                chargedGhs: 0,
+                providerStatus: providerStatus || null,
+                updatedAt: new Date(),
+              },
+            }
+          );
+
           return NextResponse.json({
             success: true,
             status: "payment_required",
@@ -289,7 +267,7 @@ export async function GET(request: NextRequest) {
             chargedGhs: 0,
             serviceId: String(deployment.serviceId),
             deploymentId,
-            error: "The bot is ready, but your wallet needs GHS 10.00 before it can be activated.",
+            error: "Your bot is ready, but your wallet needs GHS 10.00 before activation.",
           });
         }
 
@@ -298,8 +276,9 @@ export async function GET(request: NextRequest) {
           {
             $set: {
               status: "ready",
-              providerStatus: providerStatus || null,
               paymentStatus: "paid",
+              chargedGhs: price,
+              providerStatus: providerStatus || null,
               ...(providerUrl ? { url: providerUrl } : {}),
               updatedAt: new Date(),
             },
@@ -310,7 +289,7 @@ export async function GET(request: NextRequest) {
           success: true,
           status: "ready",
           paymentStatus: "paid",
-          chargedGhs: Number(deployment.priceGhs ?? 10),
+          chargedGhs: price,
           serviceId: String(deployment.serviceId),
           url: providerUrl ?? deployment.url ?? null,
           deploymentId,
@@ -333,14 +312,16 @@ export async function GET(request: NextRequest) {
         success: true,
         status: nextStatus,
         paymentStatus: deployment.paymentStatus ?? "pending",
-        chargedGhs: 0,
+        chargedGhs: deployment.paymentStatus === "paid"
+          ? Number(deployment.chargedGhs ?? BOT_PRICE_GHS)
+          : 0,
         serviceId: String(deployment.serviceId),
         url: providerUrl ?? deployment.url ?? null,
         deploymentId,
       });
     }
 
-    // Preserve polling for existing Enzonic deployments.
+    // Preserve existing Enzonic deployments.
     if (
       deployment.provider === "enzonic" &&
       deployment.providerProjectId
