@@ -36,7 +36,7 @@ export const BOTS: Bot[] = [
     developer: "BWM-XMD",
     description:
       "WhatsApp multi-device bot with its own pairing system.",
-    image: "/bots/bwm-xmd.jpg",
+    image: "https://i.ibb.co/ZpfR5zcH/IMG-1436.jpg",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
