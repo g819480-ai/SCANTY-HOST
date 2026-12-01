@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -7,21 +8,17 @@ import { BOTS } from "@/lib/bots";
 
 type MessageType = "error" | "success" | "info";
 
-type BwmTier = {
-  days?: number;
-  price_xd?: number;
-  price_ksh?: number;
-  price_local?: number;
-  local_currency?: string;
-  [key: string]: unknown;
-};
-
 type DeploymentStatus =
   | "provisioning"
   | "building"
   | "ready"
   | "failed"
+  | "attention_required"
+  | "deployment_unknown"
   | "unknown";
+
+const HOST_PRICE_GHS = 10;
+const HOST_DURATION_DAYS = 35;
 
 export default function BotDeploymentPage() {
   const params = useParams<{ botId: string }>();
@@ -30,7 +27,6 @@ export default function BotDeploymentPage() {
   const [sessionId, setSessionId] = useState("");
   const [botName, setBotName] = useState("");
   const [showSession, setShowSession] = useState(false);
-
   const [deploying, setDeploying] = useState(false);
 
   const [message, setMessage] = useState("");
@@ -44,94 +40,13 @@ export default function BotDeploymentPage() {
     useState("");
   const [deploymentUrl, setDeploymentUrl] = useState("");
 
-  const [bwmPricing, setBwmPricing] = useState<BwmTier[]>([]);
-  const [selectedDays, setSelectedDays] = useState("");
-  const [bwmLoading, setBwmLoading] = useState(false);
+  const isBwm = Boolean(selected?.bwmTemplateId);
 
-  const isBwm = selected?.id === "bwm-xmd";
+  const available =
+    selected?.status === "available" && isBwm;
 
   useEffect(() => {
-    if (!isBwm) {
-      return;
-    }
-
-    let cancelled = false;
-
-    async function loadBwmCatalog() {
-      setBwmLoading(true);
-      setMessage("");
-
-      try {
-        const response = await fetch(
-          "/api/bwm/catalog?currency=GHS",
-          {
-            method: "GET",
-            credentials: "include",
-            cache: "no-store",
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-          throw new Error(
-            data.error ||
-              "Unable to load BWM-XMD hosting options."
-          );
-        }
-
-        if (cancelled) {
-          return;
-        }
-
-        const pricing = Array.isArray(data.pricing)
-          ? data.pricing
-          : Array.isArray(data.pricing?.tiers)
-            ? data.pricing.tiers
-            : [];
-
-        setBwmPricing(pricing);
-
-        if (pricing.length > 0) {
-          const firstDays = pricing[0]?.days;
-
-          if (firstDays !== undefined) {
-            setSelectedDays(String(firstDays));
-          }
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setMessageType("error");
-          setMessage(
-            error instanceof Error
-              ? error.message
-              : "Unable to load BWM-XMD hosting options."
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setBwmLoading(false);
-        }
-      }
-    }
-
-    loadBwmCatalog();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isBwm]);
-
-  /*
-   * Live Enzonic deployment monitoring.
-   *
-   * BWM-XMD is intentionally excluded because it uses
-   * its own deployment system.
-   */
-  useEffect(() => {
-    if (!deploymentId || isBwm) {
-      return;
-    }
+    if (!deploymentId) return;
 
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -151,74 +66,54 @@ export default function BotDeploymentPage() {
 
         const data = await response.json();
 
-        if (cancelled) {
-          return;
-        }
+        if (cancelled) return;
 
         if (!response.ok || !data.success) {
-          /*
-           * Do not immediately mark the deployment failed
-           * for a temporary polling/network error.
-           */
-          timer = setTimeout(
-            pollDeployment,
-            5000
-          );
-
+          timer = setTimeout(pollDeployment, 5000);
           return;
         }
 
-        const status =
-          String(
-            data.status || "building"
-          ).toLowerCase() as DeploymentStatus;
+        const status = String(
+          data.status || "building"
+        ).toLowerCase() as DeploymentStatus;
 
-        setDeploymentStatus(
-          status
-        );
-
+        setDeploymentStatus(status);
         setDeploymentProviderStatus(
           data.providerStatus || ""
         );
 
         if (data.url) {
-          setDeploymentUrl(
-            data.url
-          );
+          setDeploymentUrl(data.url);
         }
 
         if (status === "ready") {
           setDeploying(false);
           setMessageType("success");
-
-          setMessage(
-            "Deployment is live and ready."
-          );
-
+          setMessage("Your bot is now live and ready.");
           return;
         }
 
-        if (status === "failed") {
+        if (
+          status === "failed" ||
+          status === "attention_required" ||
+          status === "deployment_unknown"
+        ) {
           setDeploying(false);
           setMessageType("error");
 
           setMessage(
-            "Deployment failed on Enzonic."
+            status === "failed"
+              ? "The deployment could not be completed. Check your deployment logs."
+              : "The deployment needs checking. Please check its status before submitting another deployment."
           );
 
           return;
         }
 
-        timer = setTimeout(
-          pollDeployment,
-          3000
-        );
+        timer = setTimeout(pollDeployment, 3000);
       } catch {
         if (!cancelled) {
-          timer = setTimeout(
-            pollDeployment,
-            5000
-          );
+          timer = setTimeout(pollDeployment, 5000);
         }
       }
     }
@@ -227,23 +122,16 @@ export default function BotDeploymentPage() {
 
     return () => {
       cancelled = true;
-
-      if (timer) {
-        clearTimeout(timer);
-      }
+      if (timer) clearTimeout(timer);
     };
-  }, [deploymentId, isBwm]);
+  }, [deploymentId]);
 
   if (!selected) {
     return (
       <main className="deploy-page">
         <div className="deploy-container">
           <h1>Bot not found</h1>
-
-          <p>
-            This bot is not available in the marketplace.
-          </p>
-
+          <p>This bot is not available in the marketplace.</p>
           <Link href="/#marketplace">
             ← Back to marketplace
           </Link>
@@ -252,127 +140,47 @@ export default function BotDeploymentPage() {
     );
   }
 
-  const available =
-    selected.status === "available" &&
-    Boolean(selected.repository);
-
-  const selectedTier = bwmPricing.find(
-    (tier) =>
-      String(tier.days) === selectedDays
-  );
-
   function resetForm() {
-    if (deploying) {
-      return;
-    }
+    if (deploying) return;
 
     setSessionId("");
     setBotName("");
     setShowSession(false);
-
     setDeploymentId("");
     setDeploymentStatus("unknown");
     setDeploymentProviderStatus("");
     setDeploymentUrl("");
-
     setMessage("");
     setMessageType("info");
-
-    if (isBwm) {
-      if (bwmPricing.length > 0) {
-        setSelectedDays(
-          bwmPricing[0]?.days !== undefined
-            ? String(
-                bwmPricing[0].days
-              )
-            : ""
-        );
-      } else {
-        setSelectedDays("");
-      }
-    }
   }
 
   async function deployBot() {
-    if (!selected) {
-      setMessageType("error");
-      setMessage("Bot not found.");
-      return;
-    }
+    if (!selected) return;
 
     setMessage("");
 
-    if (selected.status !== "available") {
+    if (!available) {
       setMessageType("error");
-      setMessage(
-        "This bot is not currently available."
-      );
-      return;
-    }
-
-    if (!selected.repository) {
-      setMessageType("error");
-      setMessage(
-        "This bot's GitHub deployment repository has not been configured yet."
-      );
+      setMessage("This bot is not currently available.");
       return;
     }
 
     if (!sessionId.trim()) {
       setMessageType("error");
-      setMessage(
-        "Generate your Session ID and paste it here."
-      );
+      setMessage("Generate your Session ID and paste it here.");
       return;
     }
 
     if (!botName.trim()) {
       setMessageType("error");
-      setMessage(
-        "Enter a name for your bot service."
-      );
+      setMessage("Enter a name for your bot service.");
       return;
     }
 
     if (botName.trim().length > 40) {
       setMessageType("error");
-      setMessage(
-        "Service name must be 40 characters or fewer."
-      );
+      setMessage("Service name must be 40 characters or fewer.");
       return;
-    }
-
-    if (isBwm) {
-      if (!selectedDays) {
-        setMessageType("error");
-        setMessage(
-          "Select a BWM-XMD hosting duration."
-        );
-        return;
-      }
-
-      if (bwmPricing.length === 0) {
-        setMessageType("error");
-        setMessage(
-          "BWM-XMD pricing is not available yet. Please refresh and try again."
-        );
-        return;
-      }
-
-      const validTier =
-        bwmPricing.some(
-          (tier) =>
-            String(tier.days) ===
-            selectedDays
-        );
-
-      if (!validTier) {
-        setMessageType("error");
-        setMessage(
-          "The selected BWM-XMD hosting duration is not valid."
-        );
-        return;
-      }
     }
 
     setDeploying(true);
@@ -380,133 +188,85 @@ export default function BotDeploymentPage() {
     setDeploymentStatus("provisioning");
     setDeploymentProviderStatus("");
     setDeploymentUrl("");
+    setDeploymentId("");
 
     try {
-      const response = await fetch(
-        "/api/deploy",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({
-            bot_id: selected.id,
-            project_name:
-              botName.trim(),
-            session_id:
-              sessionId.trim(),
+      const response = await fetch("/api/deploy", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          bot_id: selected.id,
+          project_name: botName.trim(),
+          session_id: sessionId.trim(),
+          days: HOST_DURATION_DAYS,
+        }),
+      });
 
-            ...(isBwm
-              ? {
-                  days: Number(
-                    selectedDays
-                  ),
-                }
-              : {}),
-          }),
+      const data = await response.json();
+
+      if (data.deploymentId) {
+        setDeploymentId(data.deploymentId);
+      }
+
+      if (!response.ok || !data.success) {
+        if (data.deploymentId) {
+          setDeploymentStatus(
+            data.status || "attention_required"
+          );
+          setDeploying(true);
+
+          setMessageType("info");
+          setMessage(
+            data.error ||
+              "Your deployment request needs checking. Do not submit it again until its status is confirmed."
+          );
+
+          return;
         }
-      );
 
-      const data =
-        await response.json();
-
-      if (
-        !response.ok ||
-        !data.success
-      ) {
         throw new Error(
-          data.error ||
-            "Deployment failed."
+          data.error || "Deployment could not be submitted."
         );
       }
-
-      /*
-       * Enzonic deployments remain under
-       * live polling until the provider reports
-       * a final state.
-       */
-      if (
-        !isBwm &&
-        data.deploymentId
-      ) {
-        setDeploymentId(
-          data.deploymentId
-        );
-
-        setDeploymentStatus(
-          String(
-            data.status ||
-              "provisioning"
-          ).toLowerCase() as DeploymentStatus
-        );
-
-        setDeploymentProviderStatus(
-          data.providerStatus ||
-            ""
-        );
-
-        setDeploymentUrl(
-          data.url ||
-            ""
-        );
-
-        setDeploying(true);
-
-        setMessageType("info");
-
-        setMessage(
-          "Deployment submitted. Live deployment progress is now being monitored."
-        );
-
-        return;
-      }
-
-      /*
-       * BWM-XMD keeps its existing
-       * deployment behaviour.
-       */
-      setMessageType("success");
-
-      setMessage(
-        "Deployment request submitted. Your hosting service is being created."
-      );
-
-      setDeploying(false);
-    } catch (error) {
-      setDeploying(false);
 
       setDeploymentStatus(
-        "failed"
+        String(data.status || "provisioning").toLowerCase() as DeploymentStatus
       );
 
+      setMessageType("info");
+      setMessage(
+        "Your deployment has been submitted. SCANTY HOST is monitoring its progress."
+      );
+    } catch (error) {
+      setDeploying(false);
+      setDeploymentStatus("unknown");
       setMessageType("error");
 
       setMessage(
         error instanceof Error
           ? error.message
-          : "Deployment failed."
+          : "Deployment could not be submitted."
       );
     }
   }
 
   function deploymentStatusLabel() {
-    switch (
-      deploymentStatus
-    ) {
+    switch (deploymentStatus) {
       case "provisioning":
         return "PROVISIONING";
-
       case "building":
         return "BUILDING";
-
       case "ready":
         return "LIVE";
-
       case "failed":
         return "FAILED";
-
+      case "attention_required":
+        return "NEEDS CHECK";
+      case "deployment_unknown":
+        return "CHECKING";
       default:
         return "DEPLOYING";
     }
@@ -515,22 +275,13 @@ export default function BotDeploymentPage() {
   return (
     <main className="deploy-page">
       <header className="deploy-header">
-        <Link
-          href="/"
-          className="deploy-brand"
-        >
-          <span className="deploy-brand-icon">
-            S
-          </span>
-
+        <Link href="/" className="deploy-brand">
+          <span className="deploy-brand-icon">S</span>
           <span>
             <strong>
               SCANTY <b>HOST</b>
             </strong>
-
-            <small>
-              BOT CONTROL PANEL
-            </small>
+            <small>BOT CONTROL PANEL</small>
           </span>
         </Link>
 
@@ -552,23 +303,18 @@ export default function BotDeploymentPage() {
         <div className="deploy-heading">
           <div>
             <div className="deploy-eyebrow">
-              SERVICE MANAGEMENT /{" "}
-              {selected.name.toUpperCase()}
+              SERVICE MANAGEMENT / {selected.name.toUpperCase()}
             </div>
 
-            <h1>
-              Deploy {selected.name}
-            </h1>
+            <h1>Deploy {selected.name}</h1>
 
             <p>
-              Connect your WhatsApp session and configure your{" "}
+              Connect your WhatsApp session and configure your
               {` ${selected.name}`} hosting service.
             </p>
           </div>
 
-          <div className="deploy-heading-icon">
-            ↗
-          </div>
+          <div className="deploy-heading-icon">↗</div>
         </div>
 
         <section className="deploy-selected-hero">
@@ -578,42 +324,22 @@ export default function BotDeploymentPage() {
           />
 
           <div>
-            <span>
-              SELECTED BOT
-            </span>
-
-            <h2>
-              {selected.name}
-            </h2>
-
-            <p>
-              {selected.description}
-            </p>
-
-            <small>
-              Developer:{" "}
-              {selected.developer}
-            </small>
+            <span>SELECTED BOT</span>
+            <h2>{selected.name}</h2>
+            <p>{selected.description}</p>
+            <small>Developer: {selected.developer}</small>
           </div>
 
-          <Link href="/#marketplace">
-            Change bot
-          </Link>
+          <Link href="/#marketplace">Change bot</Link>
         </section>
 
         {!available && (
           <div className="deploy-message error">
-            <span className="deploy-message-icon">
-              !
-            </span>
-
+            <span className="deploy-message-icon">!</span>
             <p>
-              {selected.status ===
-              "coming-soon"
+              {selected.status === "coming-soon"
                 ? `${selected.name} is coming soon. Deployment is not open yet.`
-                : !selected.repository
-                  ? "Hosting setup for this bot is not complete yet."
-                  : "This bot is currently unavailable."}
+                : "This bot is currently unavailable for deployment."}
             </p>
           </div>
         )}
@@ -622,18 +348,13 @@ export default function BotDeploymentPage() {
           <div className="deploy-main">
             <section className="deploy-panel">
               <div className="deploy-panel-heading">
-                <div className="deploy-step-number">
-                  01
-                </div>
+                <div className="deploy-step-number">01</div>
 
                 <div>
-                  <h2>
-                    Connect WhatsApp
-                  </h2>
-
+                  <h2>Connect WhatsApp</h2>
                   <p>
-                    Generate a session using this bot's
-                    pairing website.
+                    Generate a session using this bot's pairing
+                    website.
                   </p>
                 </div>
               </div>
@@ -650,21 +371,16 @@ export default function BotDeploymentPage() {
                     </strong>
 
                     <p>
-                      Open the official pairing page in a
-                      new tab. This SCANTY HOST page will
-                      stay open.
+                      Open the pairing page in a new tab. This
+                      SCANTY HOST page will stay open.
                     </p>
 
                     <a
-                      href={
-                        selected.pairingUrl
-                      }
+                      href={selected.pairingUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Open{" "}
-                      {selected.name} pairing
-                      website ↗
+                      Open {selected.name} pairing website ↗
                     </a>
 
                     <p className="deploy-pairing-hint">
@@ -680,13 +396,10 @@ export default function BotDeploymentPage() {
                   </div>
 
                   <div className="deploy-pairing-card-copy">
-                    <strong>
-                      Pairing link not configured
-                    </strong>
-
+                    <strong>Pairing link not configured</strong>
                     <p>
-                      A verified pairing website has not
-                      been added for this bot yet.
+                      A pairing website has not been added for
+                      this bot yet.
                     </p>
                   </div>
                 </div>
@@ -704,9 +417,7 @@ export default function BotDeploymentPage() {
                   id="session-id"
                   value={sessionId}
                   onChange={(event) => {
-                    setSessionId(
-                      event.target.value
-                    );
+                    setSessionId(event.target.value);
                     setMessage("");
                   }}
                   placeholder="Paste your WhatsApp Session ID here"
@@ -719,15 +430,9 @@ export default function BotDeploymentPage() {
                 <button
                   type="button"
                   className="deploy-show-session"
-                  onClick={() =>
-                    setShowSession(
-                      !showSession
-                    )
-                  }
+                  onClick={() => setShowSession(!showSession)}
                 >
-                  {showSession
-                    ? "Hide"
-                    : "Show"}
+                  {showSession ? "Hide" : "Show"}
                 </button>
 
                 {showSession && (
@@ -739,31 +444,22 @@ export default function BotDeploymentPage() {
               </div>
 
               <div className="deploy-security-note">
-                <span>
-                  ♢
-                </span>
-
+                <span>♢</span>
                 <p>
-                  Your Session ID is sensitive. Never share
-                  it in screenshots or public messages.
+                  Your Session ID is sensitive. Never share it
+                  in screenshots or public messages.
                 </p>
               </div>
             </section>
 
             <section className="deploy-panel">
               <div className="deploy-panel-heading">
-                <div className="deploy-step-number">
-                  02
-                </div>
+                <div className="deploy-step-number">02</div>
 
                 <div>
-                  <h2>
-                    Configure your service
-                  </h2>
-
+                  <h2>Configure your service</h2>
                   <p>
-                    Choose a name for your{" "}
-                    {selected.name} instance.
+                    Choose a name for your {selected.name} instance.
                   </p>
                 </div>
               </div>
@@ -780,9 +476,7 @@ export default function BotDeploymentPage() {
                 type="text"
                 value={botName}
                 onChange={(event) => {
-                  setBotName(
-                    event.target.value
-                  );
+                  setBotName(event.target.value);
                   setMessage("");
                 }}
                 placeholder={`My ${selected.name} Bot`}
@@ -791,268 +485,120 @@ export default function BotDeploymentPage() {
               />
 
               <div className="deploy-input-footer">
-                <span>
-                  Use a name you can recognize later.
-                </span>
-
-                <span>
-                  {botName.length}/40
-                </span>
+                <span>Use a name you can recognize later.</span>
+                <span>{botName.length}/40</span>
               </div>
 
-              {isBwm && (
-                <>
-                  <label
-                    className="deploy-label"
-                    htmlFor="bwm-duration"
-                    style={{
-                      marginTop:
-                        "24px",
-                    }}
-                  >
-                    HOSTING DURATION
-                  </label>
+              <div className="deploy-hosting-summary">
+                <div className="deploy-summary-row">
+                  <span>Hosting duration</span>
+                  <strong>{HOST_DURATION_DAYS} days</strong>
+                </div>
 
-                  {bwmLoading ? (
-                    <div className="deploy-input">
-                      Loading live BWM-XMD pricing...
-                    </div>
-                  ) : bwmPricing.length >
-                    0 ? (
-                    <select
-                      id="bwm-duration"
-                      value={
-                        selectedDays
-                      }
-                      onChange={(
-                        event
-                      ) =>
-                        setSelectedDays(
-                          event.target
-                            .value
-                        )
-                      }
-                      className="deploy-input"
-                    >
-                      {bwmPricing.map(
-                        (
-                          tier,
-                          index
-                        ) => (
-                          <option
-                            key={`${tier.days}-${index}`}
-                            value={String(
-                              tier.days ??
-                                ""
-                            )}
-                          >
-                            {tier.days}{" "}
-                            days
-                            {tier.price_local !==
-                            undefined
-                              ? ` — ${tier.price_local} ${
-                                  tier.local_currency ||
-                                  "GHS"
-                                }`
-                              : tier.price_ksh !==
-                                  undefined
-                                ? ` — ${tier.price_ksh} KES`
-                                : tier.price_xd !==
-                                    undefined
-                                  ? ` — ${tier.price_xd} XD`
-                                  : ""}
-                          </option>
-                        )
-                      )}
-                    </select>
-                  ) : (
-                    <div className="deploy-message error">
-                      <span className="deploy-message-icon">
-                        !
-                      </span>
-
-                      <p>
-                        No BWM-XMD pricing tiers were
-                        returned.
-                      </p>
-                    </div>
-                  )}
-                </>
-              )}
+                <div className="deploy-summary-row">
+                  <span>SCANTY HOST price</span>
+                  <strong>GHS {HOST_PRICE_GHS.toFixed(2)}</strong>
+                </div>
+              </div>
             </section>
 
-            {/*
-             * LIVE ENZONIC DEPLOYMENT PANEL
-             *
-             * This appears only after an Enzonic
-             * deployment has been accepted.
-             */}
-            {!isBwm &&
-              deploymentId && (
-                <section className="deploy-panel">
-                  <div className="deploy-panel-heading">
-                    <div className="deploy-step-number">
-                      03
-                    </div>
+            {deploymentId && (
+              <section className="deploy-panel">
+                <div className="deploy-panel-heading">
+                  <div className="deploy-step-number">03</div>
 
-                    <div>
-                      <h2>
-                        Live deployment
-                      </h2>
-
-                      <p>
-                        SCANTY HOST is monitoring the deployment
-                        directly through Enzonic.
-                      </p>
-                    </div>
+                  <div>
+                    <h2>Live deployment</h2>
+                    <p>
+                      SCANTY HOST is monitoring your deployment
+                      progress.
+                    </p>
                   </div>
+                </div>
 
-                  <div className="deploy-progress">
-                    <div className="deploy-progress-status">
-                      <span className="deploy-status-dot" />
+                <div className="deploy-progress">
+                  <div className="deploy-progress-status">
+                    <span className="deploy-status-dot" />
 
-                      <strong>
-                        {
-                          deploymentStatusLabel()
-                        }
-                      </strong>
+                    <strong>{deploymentStatusLabel()}</strong>
 
-                      {deploymentProviderStatus && (
-                        <span>
-                          {
-                            deploymentProviderStatus
-                          }
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="deploy-progress-steps">
-                      <div
-                        className={
-                          deploymentStatus !==
-                          "unknown"
-                            ? "active"
-                            : ""
-                        }
-                      >
-                        <span>
-                          1
-                        </span>
-
-                        <strong>
-                          Provisioning
-                        </strong>
-                      </div>
-
-                      <div
-                        className={
-                          deploymentStatus ===
-                            "building" ||
-                          deploymentStatus ===
-                            "ready"
-                            ? "active"
-                            : ""
-                        }
-                      >
-                        <span>
-                          2
-                        </span>
-
-                        <strong>
-                          Building
-                        </strong>
-                      </div>
-
-                      <div
-                        className={
-                          deploymentStatus ===
-                          "ready"
-                            ? "active"
-                            : ""
-                        }
-                      >
-                        <span>
-                          3
-                        </span>
-
-                        <strong>
-                          Live
-                        </strong>
-                      </div>
-                    </div>
-
-                    {deploymentStatus !==
-                      "ready" &&
-                      deploymentStatus !==
-                        "failed" && (
-                        <p
-                          style={{
-                            marginTop:
-                              "16px",
-                            marginBottom:
-                              0,
-                            opacity:
-                              0.75,
-                          }}
-                        >
-                          This page checks the provider
-                          every few seconds. You can keep
-                          this page open while the service
-                          builds.
-                        </p>
-                      )}
-
-                    {deploymentStatus ===
-                      "ready" &&
-                      deploymentUrl && (
-                        <a
-                          href={
-                            deploymentUrl
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="deploy-live-link"
-                        >
-                          Open live deployment ↗
-                        </a>
-                      )}
-
-                    {deploymentStatus ===
-                      "failed" && (
-                      <p
-                        style={{
-                          marginTop:
-                            "16px",
-                          marginBottom:
-                            0,
-                        }}
-                      >
-                        Enzonic reported that this deployment
-                        failed. Check the Enzonic deployment
-                        logs for the exact build/runtime error.
-                      </p>
+                    {deploymentProviderStatus && (
+                      <span>{deploymentProviderStatus}</span>
                     )}
                   </div>
-                </section>
-              )}
+
+                  <div className="deploy-progress-steps">
+                    <div
+                      className={
+                        deploymentStatus !== "unknown" ? "active" : ""
+                      }
+                    >
+                      <span>1</span>
+                      <strong>Provisioning</strong>
+                    </div>
+
+                    <div
+                      className={
+                        deploymentStatus === "building" ||
+                        deploymentStatus === "ready"
+                          ? "active"
+                          : ""
+                      }
+                    >
+                      <span>2</span>
+                      <strong>Building</strong>
+                    </div>
+
+                    <div
+                      className={
+                        deploymentStatus === "ready" ? "active" : ""
+                      }
+                    >
+                      <span>3</span>
+                      <strong>Live</strong>
+                    </div>
+                  </div>
+
+                  {deploying && (
+                    <p style={{ marginTop: "16px", marginBottom: 0 }}>
+                      Your deployment is being processed. This page
+                      checks its status every few seconds.
+                    </p>
+                  )}
+
+                  {deploymentStatus === "ready" && deploymentUrl && (
+                    <a
+                      href={deploymentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="deploy-live-link"
+                    >
+                      Open live deployment ↗
+                    </a>
+                  )}
+
+                  {(deploymentStatus === "attention_required" ||
+                    deploymentStatus === "deployment_unknown") && (
+                    <p style={{ marginTop: "16px" }}>
+                      Check the deployment before trying again to
+                      avoid creating a duplicate service.
+                    </p>
+                  )}
+                </div>
+              </section>
+            )}
 
             {message && (
-              <div
-                className={`deploy-message ${messageType}`}
-              >
+              <div className={`deploy-message ${messageType}`}>
                 <span className="deploy-message-icon">
-                  {messageType ===
-                  "error"
+                  {messageType === "error"
                     ? "!"
-                    : messageType ===
-                        "success"
+                    : messageType === "success"
                       ? "✓"
                       : "i"}
                 </span>
 
-                <p>
-                  {message}
-                </p>
+                <p>{message}</p>
               </div>
             )}
 
@@ -1060,12 +606,8 @@ export default function BotDeploymentPage() {
               <button
                 type="button"
                 className="deploy-reset-button"
-                onClick={
-                  resetForm
-                }
-                disabled={
-                  deploying
-                }
+                onClick={resetForm}
+                disabled={deploying}
               >
                 Reset form
               </button>
@@ -1073,32 +615,11 @@ export default function BotDeploymentPage() {
               <button
                 type="button"
                 className="deploy-validate-button"
-                onClick={
-                  deployBot
-                }
-                disabled={
-                  deploying ||
-                  !available ||
-                  (isBwm &&
-                    (bwmLoading ||
-                      bwmPricing.length ===
-                        0))
-                }
+                onClick={deployBot}
+                disabled={!available || deploying}
               >
-                {deploying
-                  ? isBwm
-                    ? "Deploying..."
-                    : deploymentStatus ===
-                        "building"
-                      ? "Building..."
-                      : "Deploying..."
-                  : "Deploy bot"}
-
-                {!deploying && (
-                  <span>
-                    →
-                  </span>
-                )}
+                {deploying ? "Deploying..." : "Deploy bot"}
+                {!deploying && <span>→</span>}
               </button>
             </div>
           </div>
@@ -1106,83 +627,45 @@ export default function BotDeploymentPage() {
           <aside className="deploy-sidebar">
             <section className="deploy-summary-card">
               <div className="deploy-summary-top">
-                <span>
-                  CONFIGURATION SUMMARY
-                </span>
+                <span>CONFIGURATION SUMMARY</span>
 
                 <span className="deploy-summary-live">
-                  {deploymentStatus ===
-                  "ready"
-                    ? "LIVE"
-                    : "READY"}
+                  {deploymentStatus === "ready" ? "LIVE" : "READY"}
                 </span>
               </div>
 
               <div className="deploy-selected-bot">
                 <div className="deploy-selected-icon">
-                  <img
-                    src={
-                      selected.image
-                    }
-                    alt={
-                      selected.name
-                    }
-                  />
+                  <img src={selected.image} alt={selected.name} />
                 </div>
 
                 <div>
-                  <strong>
-                    {selected.name}
-                  </strong>
-
-                  <small>
-                    {selected.branch ||
-                      "main"}{" "}
-                    branch
-                  </small>
+                  <strong>{selected.name}</strong>
+                  <small>{selected.branch || "main"} branch</small>
                 </div>
               </div>
 
               <div className="deploy-summary-divider" />
 
               <div className="deploy-summary-row">
-                <span>
-                  Selected bot
-                </span>
+                <span>Selected bot</span>
+                <strong>{selected.name}</strong>
+              </div>
 
+              <div className="deploy-summary-row">
+                <span>Service name</span>
+                <strong>{botName.trim() || "Not set"}</strong>
+              </div>
+
+              <div className="deploy-summary-row">
+                <span>Session ID</span>
                 <strong>
-                  {selected.name}
+                  {sessionId.trim() ? "Provided" : "Not provided"}
                 </strong>
               </div>
 
               <div className="deploy-summary-row">
-                <span>
-                  Service name
-                </span>
-
-                <strong>
-                  {botName.trim() ||
-                    "Not set"}
-                </strong>
-              </div>
-
-              <div className="deploy-summary-row">
-                <span>
-                  Session ID
-                </span>
-
-                <strong>
-                  {sessionId.trim()
-                    ? "Provided"
-                    : "Not provided"}
-                </strong>
-              </div>
-
-              <div className="deploy-summary-row">
-                <span>
-                  Pairing
-                </span>
-
+                <span>Pairing</span>
                 <strong>
                   {selected.pairingUrl
                     ? "External pairing"
@@ -1190,117 +673,47 @@ export default function BotDeploymentPage() {
                 </strong>
               </div>
 
-              {isBwm ? (
-                <>
-                  <div className="deploy-summary-row">
-                    <span>
-                      Hosting
-                    </span>
+              <div className="deploy-summary-row">
+                <span>Duration</span>
+                <strong>{HOST_DURATION_DAYS} days</strong>
+              </div>
 
-                    <strong>
-                      BWM-XMD
-                    </strong>
-                  </div>
+              <div className="deploy-summary-row">
+                <span>Price</span>
+                <strong>GHS {HOST_PRICE_GHS.toFixed(2)}</strong>
+              </div>
 
-                  <div className="deploy-summary-row">
-                    <span>
-                      Duration
-                    </span>
-
-                    <strong>
-                      {selectedDays
-                        ? `${selectedDays} days`
-                        : "Not selected"}
-                    </strong>
-                  </div>
-
-                  {selectedTier && (
-                    <div className="deploy-summary-row">
-                      <span>
-                        Price
-                      </span>
-
-                      <strong>
-                        {selectedTier.price_local !==
-                        undefined
-                          ? `${selectedTier.price_local} ${
-                              selectedTier.local_currency ||
-                              "GHS"
-                            }`
-                          : selectedTier.price_ksh !==
-                              undefined
-                            ? `${selectedTier.price_ksh} KES`
-                            : selectedTier.price_xd !==
-                                undefined
-                              ? `${selectedTier.price_xd} XD`
-                              : "Live pricing"}
-                      </strong>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="deploy-summary-row">
-                    <span>
-                      Hosting
-                    </span>
-
-                    <strong>
-                      Enzonic
-                    </strong>
-                  </div>
-
-                  {deploymentId && (
-                    <div className="deploy-summary-row">
-                      <span>
-                        Deployment
-                      </span>
-
-                      <strong>
-                        {deploymentStatusLabel()}
-                      </strong>
-                    </div>
-                  )}
-                </>
+              {deploymentId && (
+                <div className="deploy-summary-row">
+                  <span>Deployment</span>
+                  <strong>{deploymentStatusLabel()}</strong>
+                </div>
               )}
 
               <div className="deploy-engine-status">
                 <span className="deploy-status-dot" />
 
                 <div>
-                  <strong>
-                    Deployment engine
-                  </strong>
-
-                  <small>
-                    {isBwm
-                      ? "BWM-XMD API"
-                      : "Enzonic"}
-                  </small>
+                  <strong>Deployment engine</strong>
+                  <small>SCANTY HOST</small>
                 </div>
               </div>
 
               <p className="deploy-summary-footnote">
-                {isBwm
-                  ? "BWM-XMD handles the hosting deployment using the selected live pricing tier."
-                  : "Enzonic creates the isolated service from the configured repository and SCANTY HOST monitors the deployment status live."}
+                Your bot is hosted through SCANTY HOST. The
+                deployment is monitored automatically.
               </p>
             </section>
 
             <section className="deploy-help-card">
-              <div className="deploy-help-icon">
-                ?
-              </div>
+              <div className="deploy-help-icon">?</div>
 
               <div>
-                <strong>
-                  Need help?
-                </strong>
+                <strong>Need help?</strong>
 
                 <p>
-                  Open the pairing website in the
-                  new tab, connect WhatsApp, copy
-                  your Session ID and paste it here.
+                  Open the pairing website in a new tab, connect
+                  WhatsApp, copy your Session ID and paste it here.
                 </p>
               </div>
             </section>
@@ -1316,14 +729,10 @@ export default function BotDeploymentPage() {
 
         <footer className="deploy-footer">
           <span>
-            ©{" "}
-            {new Date().getFullYear()}{" "}
-            SCANTY HOST
+            © {new Date().getFullYear()} SCANTY HOST
           </span>
 
-          <span>
-            WhatsApp Bot Hosting Platform
-          </span>
+          <span>WhatsApp Bot Hosting Platform</span>
         </footer>
       </div>
     </main>
