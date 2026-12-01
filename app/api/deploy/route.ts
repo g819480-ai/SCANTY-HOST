@@ -746,9 +746,14 @@ export async function POST(request: NextRequest) {
               ?.installCommand ||
             "npm install --no-audit --no-fund",
 
-          build_command:
+                    build_command:
             bot.enzonic
               ?.buildCommand,
+
+          start_command:
+            bot.enzonic
+              ?.startCommand ||
+            "npm start",
 
           output_directory:
             bot.enzonic
