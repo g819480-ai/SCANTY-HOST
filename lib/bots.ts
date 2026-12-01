@@ -1,4 +1,4 @@
-pexport type BotStatus =
+export type BotStatus =
   | "available"
   | "coming-soon"
   | "maintenance";
