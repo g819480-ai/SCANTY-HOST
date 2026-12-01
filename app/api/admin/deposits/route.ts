@@ -93,7 +93,11 @@ export async function GET(request: NextRequest) {
     ];
 
     const customers = await db
-      .collection("users")
+      .collection<{
+        _id: string;
+        email?: string;
+        name?: string;
+      }>("users")
       .find({ _id: { $in: userIds } })
       .project({
         _id: 1,
