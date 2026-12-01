@@ -2298,3 +2298,14 @@ body {
     transition: none;
   }
 }
+
+@media (max-width: 650px) {
+  .mobile-sidebar-nav a.mobile-nav-active {
+    background: #102c4b;
+    color: #58a0ff;
+  }
+
+  .mobile-sidebar-nav a.mobile-nav-active span {
+    color: #58a0ff;
+  }
+}
