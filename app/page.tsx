@@ -1,3 +1,4 @@
+
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -51,9 +52,7 @@ export default async function DashboardPage() {
     return bot?.image || "/bots/default-bot.jpg";
   }
 
-  function getExpiryInfo(
-    expiresAt: unknown
-  ) {
+  function getExpiryInfo(expiresAt: unknown) {
     if (!expiresAt) {
       return {
         text: "No expiry date",
@@ -61,9 +60,7 @@ export default async function DashboardPage() {
       };
     }
 
-    const expiry = new Date(
-      String(expiresAt)
-    );
+    const expiry = new Date(String(expiresAt));
 
     if (Number.isNaN(expiry.getTime())) {
       return {
@@ -73,13 +70,10 @@ export default async function DashboardPage() {
     }
 
     const now = new Date();
-
-    const difference =
-      expiry.getTime() - now.getTime();
+    const difference = expiry.getTime() - now.getTime();
 
     const days = Math.ceil(
-      difference /
-        (1000 * 60 * 60 * 24)
+      difference / (1000 * 60 * 60 * 24)
     );
 
     if (days <= 0) {
@@ -90,9 +84,7 @@ export default async function DashboardPage() {
     }
 
     return {
-      text: `${days} day${
-        days === 1 ? "" : "s"
-      } remaining`,
+      text: `${days} day${days === 1 ? "" : "s"} remaining`,
       days,
     };
   }
@@ -100,6 +92,7 @@ export default async function DashboardPage() {
   return (
     <div className="layout">
       <MobileSidebar email={user.email} />
+
       <aside className="sidebar">
         <div className="brand">
           <b>S</b> SCANTY
@@ -111,10 +104,7 @@ export default async function DashboardPage() {
         </div>
 
         <nav>
-          <Link
-            href="/"
-            className="active"
-          >
+          <Link href="/" className="active">
             ▦ Dashboard
           </Link>
 
@@ -140,17 +130,11 @@ export default async function DashboardPage() {
         </nav>
 
         <div className="side-bottom">
-          <strong>
-            ACCOUNT STATUS
-          </strong>
+          <strong>ACCOUNT STATUS</strong>
 
-          <span>
-            ● Account active
-          </span>
+          <span>● Account active</span>
 
-          <small>
-            {user.email}
-          </small>
+          <small>{user.email}</small>
         </div>
       </aside>
 
@@ -170,20 +154,15 @@ export default async function DashboardPage() {
         </header>
 
         <section className="hero">
-          <small>
-            YOUR HOSTING SPACE
-          </small>
+          <small>YOUR HOSTING SPACE</small>
 
           <h2>
-            Welcome back,{" "}
-            <span>{name}</span>
+            Welcome back, <span>{name}</span>
           </h2>
 
           <p>
-            Manage your WhatsApp bot
-            deployments, account and
-            hosting resources from one
-            place.
+            Manage your WhatsApp bot deployments,
+            account and hosting resources from one place.
           </p>
 
           <Link href="/#marketplace">
@@ -191,44 +170,28 @@ export default async function DashboardPage() {
           </Link>
         </section>
 
-        <section
-          className="stats"
-          id="wallet"
-        >
+        <section className="stats" id="wallet">
           <article>
-            <small>
-              WALLET BALANCE
-            </small>
+            <small>WALLET BALANCE</small>
 
             <strong>
-              GHS{" "}
-              {dashboard.walletBalance.toFixed(
-                2
-              )}
+              GHS {dashboard.walletBalance.toFixed(2)}
             </strong>
 
-            <span>
-              Current account balance
-            </span>
+            <span>Current account balance</span>
 
             <Link
               href="/deposit"
               style={{
-                display:
-                  "inline-block",
+                display: "inline-block",
                 marginTop: "14px",
-                padding:
-                  "10px 16px",
+                padding: "10px 16px",
                 borderRadius: "8px",
-                background:
-                  "#36d6a1",
-                color:
-                  "#071610",
+                background: "#36d6a1",
+                color: "#071610",
                 fontWeight: 800,
-                textDecoration:
-                  "none",
-                fontSize:
-                  "13px",
+                textDecoration: "none",
+                fontSize: "13px",
               }}
             >
               Deposit Funds →
@@ -236,71 +199,45 @@ export default async function DashboardPage() {
           </article>
 
           <article>
-            <small>
-              TOTAL BOTS
-            </small>
+            <small>TOTAL BOTS</small>
 
-            <strong>
-              {dashboard.bots.length}
-            </strong>
+            <strong>{dashboard.bots.length}</strong>
 
-            <span>
-              Registered deployments
-            </span>
+            <span>Registered deployments</span>
           </article>
 
           <article>
-            <small>
-              ACTIVE BOTS
-            </small>
+            <small>ACTIVE BOTS</small>
 
-            <strong>
-              {activeBots}
-            </strong>
+            <strong>{activeBots}</strong>
 
-            <span>
-              Running or online
-            </span>
+            <span>Running or online</span>
           </article>
 
           <article>
-            <small>
-              OTHER STATUSES
-            </small>
+            <small>OTHER STATUSES</small>
 
-            <strong>
-              {stoppedBots}
-            </strong>
+            <strong>{stoppedBots}</strong>
 
-            <span>
-              Not currently running
-            </span>
+            <span>Not currently running</span>
           </article>
         </section>
 
         {/* BOT MARKETPLACE */}
 
         <section id="marketplace">
-          <h2>
-            Bot Marketplace
-          </h2>
+          <h2>Bot Marketplace</h2>
 
           <p className="sub">
-            Explore the WhatsApp bots
-            available on SCANTY HOST.
+            Explore the WhatsApp bots available on SCANTY HOST.
           </p>
 
           <div className="bot-grid">
             {BOTS.map((bot) => {
-              const available =
-                bot.status ===
-                "available";
+              const available = bot.status === "available";
 
               const canDeploy =
-                available &&
-                Boolean(
-                  bot.repository
-                );
+                available && Boolean(bot.repository);
 
               return (
                 <article
@@ -316,19 +253,16 @@ export default async function DashboardPage() {
 
                     <span
                       className={
-                        bot.status ===
-                        "coming-soon"
+                        bot.status === "coming-soon"
                           ? "coming"
                           : available
                             ? "available"
                             : "coming"
                       }
                     >
-                      {bot.status ===
-                      "coming-soon"
+                      {bot.status === "coming-soon"
                         ? "COMING SOON"
-                        : bot.status ===
-                            "maintenance"
+                        : bot.status === "maintenance"
                           ? "MAINTENANCE"
                           : canDeploy
                             ? "AVAILABLE"
@@ -336,46 +270,39 @@ export default async function DashboardPage() {
                     </span>
                   </div>
 
-                  <h3>
-                    {bot.name}
-                  </h3>
+                  <h3>{bot.name}</h3>
 
-                  <p>
-                    {bot.description}
-                  </p>
+                  <p>{bot.description}</p>
 
                   <div className="bot-requirements">
-                    <small>
-                      BOT INFORMATION
-                    </small>
+                    <small>BOT INFORMATION</small>
 
                     <span>
-                      Developer:{" "}
-                      {bot.developer}
+                      Developer: {bot.developer}
                     </span>
 
                     <span>
                       Price: GHS 10 / 35 days
                     </span>
 
-                  {bot.status ===
-                  "coming-soon" ? (
-                    <button
-                      type="button"
-                      disabled
-                    >
-                      Coming Soon
-                    </button>
-                  ) : (
-                    <Link
-                      href={`/deploy/${bot.id}`}
-                      className="deploy-link"
-                    >
-                      {canDeploy
-                        ? "Configure Deployment →"
-                        : "View Bot Setup →"}
-                    </Link>
-                  )}
+                    {bot.status === "coming-soon" ? (
+                      <button
+                        type="button"
+                        disabled
+                      >
+                        Coming Soon
+                      </button>
+                    ) : (
+                      <Link
+                        href={`/deploy/${bot.id}`}
+                        className="deploy-link"
+                      >
+                        {canDeploy
+                          ? "Configure Deployment →"
+                          : "View Bot Setup →"}
+                      </Link>
+                    )}
+                  </div>
                 </article>
               );
             })}
@@ -384,30 +311,20 @@ export default async function DashboardPage() {
 
         {/* DEPLOYED BOTS */}
 
-        <section
-          className="instances"
-          id="my-bots"
-        >
-          <h2>
-            My Deployed Bots
-          </h2>
+        <section className="instances" id="my-bots">
+          <h2>My Deployed Bots</h2>
 
           <p className="sub">
-            Live records associated
-            with your account.
+            Live records associated with your account.
           </p>
 
-          {dashboard.bots.length ===
-          0 ? (
+          {dashboard.bots.length === 0 ? (
             <div className="empty">
-              <strong>
-                No deployed bots yet
-              </strong>
+              <strong>No deployed bots yet</strong>
 
               <span>
-                Your actual deployments
-                will appear here after
-                successful deployment.
+                Your actual deployments will appear here
+                after successful deployment.
               </span>
 
               <Link href="/#marketplace">
@@ -416,146 +333,98 @@ export default async function DashboardPage() {
             </div>
           ) : (
             <div className="bot-grid">
-              {dashboard.bots.map(
-                (bot) => {
-                  const expiry =
-                    getExpiryInfo(
-                      bot.expiresAt
-                    );
+              {dashboard.bots.map((bot) => {
+                const expiry = getExpiryInfo(bot.expiresAt);
 
-                  return (
-                    <article
-                      className="bot-card"
-                      key={bot.id}
-                    >
-                      <div className="bot-image-wrap">
-                        <img
-                          src={getBotImage(
-                            bot.type ||
-                              bot.name
-                          )}
-                          alt={`${bot.name} logo`}
-                          className="bot-image"
-                        />
-
-                        <span
-                          className={
-                            [
-                              "running",
-                              "online",
-                              "active",
-                            ].includes(
-                              bot.status.toLowerCase()
-                            )
-                              ? "available"
-                              : "coming"
-                          }
-                        >
-                          {bot.status.toUpperCase()}
-                        </span>
-                      </div>
-
-                      <h3>
-                        {bot.name}
-                      </h3>
-
-                      <p>
-                        {bot.type}
-                      </p>
-
-                      {bot.serviceId && (
-                        <div className="bot-requirements">
-                          <small>
-                            SERVICE ID
-                          </small>
-
-                          <span>
-                            {bot.serviceId}
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="bot-requirements">
-                        <small>
-                          HOSTING EXPIRY
-                        </small>
-
-                        <span>
-                          {expiry.text}
-                        </span>
-
-                        {bot.expiresAt && (
-                          <span>
-                            Expires:{" "}
-                            {new Date(
-                              String(
-                                bot.expiresAt
-                              )
-                            ).toLocaleString()}
-                          </span>
+                return (
+                  <article
+                    className="bot-card"
+                    key={bot.id}
+                  >
+                    <div className="bot-image-wrap">
+                      <img
+                        src={getBotImage(
+                          bot.type || bot.name
                         )}
-                      </div>
-
-                      <AddDaysButton
-                        botId={
-                          bot.id
-                        }
+                        alt={`${bot.name} logo`}
+                        className="bot-image"
                       />
-                    </article>
-                  );
-                }
-              )}
+
+                      <span
+                        className={
+                          [
+                            "running",
+                            "online",
+                            "active",
+                          ].includes(bot.status.toLowerCase())
+                            ? "available"
+                            : "coming"
+                        }
+                      >
+                        {bot.status.toUpperCase()}
+                      </span>
+                    </div>
+
+                    <h3>{bot.name}</h3>
+
+                    <p>{bot.type}</p>
+
+                    {bot.serviceId && (
+                      <div className="bot-requirements">
+                        <small>SERVICE ID</small>
+
+                        <span>{bot.serviceId}</span>
+                      </div>
+                    )}
+
+                    <div className="bot-requirements">
+                      <small>HOSTING EXPIRY</small>
+
+                      <span>{expiry.text}</span>
+
+                      {bot.expiresAt && (
+                        <span>
+                          Expires:{" "}
+                          {new Date(
+                            String(bot.expiresAt)
+                          ).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+
+                    <AddDaysButton botId={bot.id} />
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
 
         {/* ACCOUNT INFORMATION */}
 
-        <section
-          className="instances"
-          id="account"
-        >
-          <h2>
-            Account Information
-          </h2>
+        <section className="instances" id="account">
+          <h2>Account Information</h2>
 
           <div className="bot-card">
             <div className="bot-requirements">
-              <small>
-                ACCOUNT NAME
-              </small>
+              <small>ACCOUNT NAME</small>
 
-              <span>
-                {name}
-              </span>
+              <span>{name}</span>
 
-              <small>
-                EMAIL ADDRESS
-              </small>
+              <small>EMAIL ADDRESS</small>
 
-              <span>
-                {user.email}
-              </span>
+              <span>{user.email}</span>
 
-              <small>
-                ACCOUNT ROLE
-              </small>
+              <small>ACCOUNT ROLE</small>
 
-              <span>
-                {user.role}
-              </span>
+              <span>{user.role}</span>
             </div>
           </div>
         </section>
 
         <footer>
-          ©{" "}
-          {new Date().getFullYear()}{" "}
-          SCANTY HOST.
-          <span>
-            WhatsApp Bot Hosting
-            Platform
-          </span>
+          © {new Date().getFullYear()} SCANTY HOST.
+          <span>WhatsApp Bot Hosting Platform</span>
         </footer>
       </main>
     </div>
