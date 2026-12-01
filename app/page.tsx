@@ -62,6 +62,10 @@ export default async function DashboardPage() {
             ▦ Dashboard
           </Link>
 
+          <Link href="/deposit">
+            ＋ Make a Deposit
+          </Link>
+
           <Link href="/#marketplace">
             ＋ Deploy Bot
           </Link>
@@ -114,6 +118,23 @@ export default async function DashboardPage() {
               GHS {dashboard.walletBalance.toFixed(2)}
             </strong>
             <span>Current account balance</span>
+
+            <Link
+              href="/deposit"
+              style={{
+                display: "inline-block",
+                marginTop: "14px",
+                padding: "10px 16px",
+                borderRadius: "8px",
+                background: "#36d6a1",
+                color: "#071610",
+                fontWeight: 800,
+                textDecoration: "none",
+                fontSize: "13px",
+              }}
+            >
+              Deposit Funds →
+            </Link>
           </article>
 
           <article>
