@@ -9,6 +9,9 @@ type BwmResponse<T = unknown> = {
   charged_xd?: number;
   chargedXd?: number;
   message?: string;
+  error?: string;
+  errors?: unknown;
+  [key: string]: unknown;
 };
 
 export type BwmBalance = {
@@ -78,6 +81,44 @@ function getApiKey(): string {
   return key;
 }
 
+function extractProviderError(
+  value: unknown
+): string | undefined {
+  if (typeof value === "string") {
+    return value.slice(0, 800);
+  }
+
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+
+  const data = value as Record<string, unknown>;
+
+  for (const key of [
+    "message",
+    "error",
+    "detail",
+    "description",
+    "errors",
+  ]) {
+    const item = data[key];
+
+    if (typeof item === "string" && item.trim()) {
+      return item.slice(0, 800);
+    }
+
+    if (item && typeof item === "object") {
+      try {
+        return JSON.stringify(item).slice(0, 800);
+      } catch {
+        // Continue checking other fields.
+      }
+    }
+  }
+
+  return undefined;
+}
+
 async function bwmRequest<T>(
   path: string,
   options: RequestInit = {}
@@ -97,9 +138,11 @@ async function bwmRequest<T>(
         ...(options.headers || {}),
       },
     });
-  } catch {
+  } catch (error) {
+    console.error("BWM connection error:", error);
+
     throw new Error(
-      "Deployment service is temporarily unreachable. Check the deployment status before retrying."
+      "Deployment service is temporarily unreachable. Check deployment status before retrying."
     );
   }
 
@@ -116,26 +159,41 @@ async function bwmRequest<T>(
   }
 
   if (!response.ok || result?.success === false) {
-    switch (response.status) {
-      case 400:
-        throw new Error("The deployment request contains invalid details.");
-      case 401:
-        throw new Error("Deployment service authentication failed.");
-      case 402:
-        throw new Error("The hosting service has insufficient provider funds.");
-      case 403:
-        throw new Error("The requested hosting operation is not permitted.");
-      case 404:
-        throw new Error("The requested bot or deployment was not found.");
-      case 502:
-        throw new Error("The hosting service encountered an upstream error. Check deployment status before retrying.");
-      default:
-        throw new Error("The hosting service could not complete the request.");
-    }
+    const providerMessage = extractProviderError(result);
+
+    const fallbackMessage =
+      responseText &&
+      !responseText.trim().startsWith("<")
+        ? responseText.slice(0, 500)
+        : "";
+
+    const detail =
+      providerMessage ||
+      fallbackMessage ||
+      `HTTP ${response.status}`;
+
+    // Never log the API key or request payload/session ID.
+    console.error("BWM API rejected request:", {
+      path,
+      status: response.status,
+      details: detail,
+    });
+
+    throw new Error(
+      detail || `Hosting provider rejected the request (HTTP ${response.status}).`
+    );
   }
 
   if (!result) {
-    throw new Error("The hosting service returned an invalid response.");
+    console.error("BWM returned an invalid response:", {
+      path,
+      status: response.status,
+      contentType: response.headers.get("content-type"),
+    });
+
+    throw new Error(
+      "The hosting service returned an invalid response."
+    );
   }
 
   return result as T;
@@ -163,7 +221,9 @@ export async function getBwmBalance(currency = "GHS") {
 }
 
 export async function getBwmOrders() {
-  return bwmRequest<BwmResponse<unknown[]>>("/account/orders");
+  return bwmRequest<BwmResponse<unknown[]>>(
+    "/account/orders"
+  );
 }
 
 /**
@@ -185,10 +245,11 @@ export async function getBwmTemplates() {
 
 /**
  * Deploy a bot.
- * This is a paid operation.
  * Do not automatically retry an uncertain request.
  */
-export async function deployBwmBot(input: BwmDeployInput) {
+export async function deployBwmBot(
+  input: BwmDeployInput
+) {
   const appName = input.app_name.trim().toLowerCase();
   const sessionId = input.session_id.trim();
 
@@ -199,11 +260,15 @@ export async function deployBwmBot(input: BwmDeployInput) {
   }
 
   if (!sessionId || sessionId.length > 20000) {
-    throw new Error("A valid WhatsApp session ID is required.");
+    throw new Error(
+      "A valid WhatsApp session ID is required."
+    );
   }
 
   if (!Number.isInteger(input.days) || input.days <= 0) {
-    throw new Error("A valid hosting duration is required.");
+    throw new Error(
+      "A valid hosting duration is required."
+    );
   }
 
   if (
@@ -239,16 +304,24 @@ export async function deployBwmBot(input: BwmDeployInput) {
 /**
  * Recover an existing deployment.
  */
-export async function recoverBwmBot(input: BwmRecoverInput) {
-  const recoveryAppName = input.recovery_app_name.trim();
+export async function recoverBwmBot(
+  input: BwmRecoverInput
+) {
+  const recoveryAppName =
+    input.recovery_app_name.trim();
+
   const sessionId = input.session_id.trim();
 
   if (!recoveryAppName || recoveryAppName.length > 200) {
-    throw new Error("A valid recovery app name is required.");
+    throw new Error(
+      "A valid recovery app name is required."
+    );
   }
 
   if (!sessionId || sessionId.length > 20000) {
-    throw new Error("A valid WhatsApp session ID is required.");
+    throw new Error(
+      "A valid WhatsApp session ID is required."
+    );
   }
 
   return bwmRequest<BwmResponse<BwmDeployment>>(
@@ -344,7 +417,9 @@ export async function getBwmBotLogs(
  * Read deployment environment variables.
  */
 export async function getBwmBotVars(id: string) {
-  return bwmRequest<BwmResponse<BwmEnvironmentVariables>>(
+  return bwmRequest<
+    BwmResponse<BwmEnvironmentVariables>
+  >(
     `/bots/${validateBotId(id)}/vars`
   );
 }
@@ -357,8 +432,14 @@ export async function updateBwmBotVars(
   envVars: Record<string, string>,
   triggerRebuild = false
 ) {
-  if (!envVars || typeof envVars !== "object" || Array.isArray(envVars)) {
-    throw new Error("Valid environment variables are required.");
+  if (
+    !envVars ||
+    typeof envVars !== "object" ||
+    Array.isArray(envVars)
+  ) {
+    throw new Error(
+      "Valid environment variables are required."
+    );
   }
 
   return bwmRequest<BwmResponse<unknown>>(
@@ -375,14 +456,15 @@ export async function updateBwmBotVars(
 
 /**
  * Extend hosting duration.
- * This is a paid provider operation.
  */
 export async function extendBwmBot(
   id: string,
   days: number
 ) {
   if (!Number.isInteger(days) || days <= 0) {
-    throw new Error("A valid extension duration is required.");
+    throw new Error(
+      "A valid extension duration is required."
+    );
   }
 
   return bwmRequest<BwmResponse<BwmDeployment>>(
@@ -396,7 +478,6 @@ export async function extendBwmBot(
 
 /**
  * Delete a deployment.
- * Use only when recovery/deletion is required.
  */
 export async function deleteBwmBot(id: string) {
   return bwmRequest<BwmResponse<unknown>>(
