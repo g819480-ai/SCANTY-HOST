@@ -61,7 +61,7 @@ export const BOTS: Bot[] = [
     durationDays: 20,
     deployedCount: 0,
     status: "available",
-    repository: "kkeizza/Keith",
+    repository: "g819480-ai/Keith",
     branch: "main",
     pairingUrl: "https://keithsite.top/keithpair",
     sessionEnvVar: "SESSION",
