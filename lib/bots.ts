@@ -207,7 +207,7 @@ export const BOTS: Bot[] = [
     developer: "MEGA",
     description:
       "WhatsApp multi-device bot with pairing code and QR support.",
-    image: "/bots/mega-md.jpg",
+    image: "https://i.ibb.co/GfJw2Znj/IMG-1439.png",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
