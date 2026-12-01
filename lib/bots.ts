@@ -1,3 +1,4 @@
+
 export type BotStatus =
   | "available"
   | "coming-soon"
@@ -22,7 +23,6 @@ export type Bot = {
 
   startCommand?: string;
   buildCommand?: string;
-
   railwayEnvVars?: Record<string, string>;
 };
 
@@ -34,8 +34,7 @@ export const BOTS: Bot[] = [
     id: "keith-md",
     name: "KEITH-MD",
     developer: "KEITH",
-    description:
-      "WhatsApp multi-device bot with external pairing support.",
+    description: "WhatsApp multi-device bot with external pairing support.",
     image: "https://i.ibb.co/PsZnb9NH/0d81ac6b1fb1.jpg",
     priceXmd: 50,
     priceGhs: HOST_PRICE_GHS,
@@ -46,159 +45,113 @@ export const BOTS: Bot[] = [
     status: "available",
     pairingUrl: "https://keithsite.top/keithpair",
     sessionEnvVar: "SESSION",
+    startCommand: "node index.js",
   },
-
   {
-    id: "ultra-guru",
-    name: "ULTRA GURU",
-    developer: "Akida Rajab",
-    description:
-      "Powerful multi-device WhatsApp bot.",
-    image:
-      "https://res.cloudinary.com/dqxlb29uz/image/upload/v1780267810/bwm_uploads/media-1780267810008.jpg",
-    priceXmd: 50,
-    priceGhs: HOST_PRICE_GHS,
-    durationDays: HOST_DURATION_DAYS,
-    deployedCount: 97,
-    status: "available",
-
-    repository: "GuruhTech/ULTRA-GURU",
-    branch: "main",
-
-    sessionEnvVar: "SESSION_ID",
-
-    railwayEnvVars: {
-      MODE: "public",
-      TIME_ZONE: "Africa/Accra",
-    },
-  },
-
-  {
-    id: "bwm-xmd",
-    name: "BWM-XMD",
-    developer: "BWM-XMD",
-    description:
-      "WhatsApp multi-device bot with its own pairing system.",
-    image: "https://i.ibb.co/ZpfR5zcH/IMG-1436.jpg",
+    id: "ianenigma-md",
+    name: "IANENIGMA MD",
+    developer: "IanEnigma",
+    description: "WhatsApp multi-device bot with pairing support.",
+    image: "https://github.com/ianenigma4-rgb.png",
     priceXmd: 50,
     priceGhs: HOST_PRICE_GHS,
     durationDays: HOST_DURATION_DAYS,
     deployedCount: 0,
+    repository: "g819480-ai/Ianenigma-official-bot",
+    branch: "main",
     status: "available",
-
-    /*
-     * Set RAILWAY_BWM_XMD_REPO in Railway when the exact
-     * BWM-XMD source repository is selected.
-     *
-     * We intentionally do not use the old BWM API/template ID.
-     */
-    pairingUrl: "https://pro.bwmxmd.co.ke/pair",
+    pairingUrl: "https://ianenigma-pair.onrender.com",
     sessionEnvVar: "SESSION_ID",
-
+    startCommand: "node --max-old-space-size=460 index.js",
+  },
+  {
+    id: "cypherx",
+    name: "CYPHERX",
+    developer: "Dark-Xploit",
+    description: "WhatsApp multi-device bot.",
+    image: "https://github.com/Dark-Xploit.png",
+    priceXmd: 50,
+    priceGhs: HOST_PRICE_GHS,
+    durationDays: HOST_DURATION_DAYS,
+    deployedCount: 0,
+    repository: "g819480-ai/CypherX",
+    branch: "main",
+    status: "available",
+    sessionEnvVar: "SESSION_ID",
+    startCommand: "node index.js",
+  },
+  {
+    id: "toxic-md",
+    name: "TOXIC-MD",
+    developer: "Toxic",
+    description: "WhatsApp multi-device bot with web pairing support.",
+    image: "https://raw.githubusercontent.com/xhclintohn/Music-Clips-Collection/main/images/toxicx.png",
+    priceXmd: 50,
+    priceGhs: HOST_PRICE_GHS,
+    durationDays: HOST_DURATION_DAYS,
+    deployedCount: 0,
+    repository: "g819480-ai/Toxic-MD",
+    branch: "main",
+    status: "available",
+    pairingUrl: "https://toxicx.tech/pair",
+    sessionEnvVar: "SESSION",
+    startCommand: "node index.js",
     railwayEnvVars: {
-      MODE: "public",
-      TIME_ZONE: "Africa/Accra",
+      DEVICE: "default",
     },
   },
-
+  {
+    id: "shehbaz-md",
+    name: "SHEHBAZ-MD",
+    developer: "Shehbaz",
+    description: "WhatsApp multi-device bot.",
+    image: "https://github.com/shehbaz-dev.png",
+    priceXmd: 50,
+    priceGhs: HOST_PRICE_GHS,
+    durationDays: HOST_DURATION_DAYS,
+    deployedCount: 0,
+    repository: "g819480-ai/Shehbaz-MD",
+    branch: "main",
+    status: "available",
+    sessionEnvVar: "SESSION_ID",
+    startCommand: "node index.js",
+  },
   {
     id: "atassa-md",
     name: "ATASSA-MD",
     developer: "Maurice Gift",
-    description:
-      "WhatsApp multi-device bot with pairing code and QR support.",
+    description: "WhatsApp multi-device bot with pairing code and QR support.",
     image: "https://i.ibb.co/ZRRHvTfR/IMG-1438.jpg",
     priceXmd: 50,
     priceGhs: HOST_PRICE_GHS,
     durationDays: HOST_DURATION_DAYS,
     deployedCount: 0,
-    status: "available",
-
-    repository: "mauricegift/atassa",
+    repository: "g819480-ai/atassa",
     branch: "main",
-
+    status: "available",
     sessionEnvVar: "SESSION_ID",
-
+    startCommand: "node index.js",
     railwayEnvVars: {
       MODE: "public",
       TIME_ZONE: "Africa/Accra",
     },
   },
-
-  {
-    id: "toxic-md",
-    name: "TOXIC-MD",
-    developer: "Toxic",
-    description:
-      "WhatsApp multi-device bot with web pairing support.",
-    image:
-      "https://raw.githubusercontent.com/xhclintohn/Music-Clips-Collection/main/images/toxicx.png",
-    priceXmd: 50,
-    priceGhs: HOST_PRICE_GHS,
-    durationDays: HOST_DURATION_DAYS,
-    deployedCount: 0,
-    status: "available",
-
-    repository: "xhclintohn/Toxic-MD",
-    branch: "main",
-
-    pairingUrl: "https://toxicx.tech/pair",
-    sessionEnvVar: "SESSION",
-
-    railwayEnvVars: {
-      DEVICE: "default",
-    },
-  },
-
-  {
-    id: "black-panther-md",
-    name: "BLACK PANTHER MD",
-    developer: "Akida Rajab",
-    description:
-      "Powerful multi-device WhatsApp bot.",
-    image:
-      "https://avatars.githubusercontent.com/u/274339869?v=4",
-    priceXmd: 50,
-    priceGhs: HOST_PRICE_GHS,
-    durationDays: HOST_DURATION_DAYS,
-    deployedCount: 42,
-    status: "available",
-
-    /*
-     * Black Panther uses the ULTRA-GURU pairing flow.
-     * Its exact Black Panther source repository should be
-     * supplied through RAILWAY_BLACK_PANTHER_REPO.
-     */
-    pairingUrl:
-      "https://ultra-guru-session.onrender.com",
-    sessionEnvVar: "SESSION_ID",
-
-    railwayEnvVars: {
-      MODE: "public",
-      TIME_ZONE: "Africa/Accra",
-    },
-  },
-
   {
     id: "mega-md",
     name: "MEGA-MD",
     developer: "MEGA",
-    description:
-      "WhatsApp multi-device bot with pairing code and QR support.",
+    description: "WhatsApp multi-device bot with pairing code and QR support.",
     image: "https://i.ibb.co/GfJw2Znj/IMG-1439.png",
     priceXmd: 50,
     priceGhs: HOST_PRICE_GHS,
     durationDays: HOST_DURATION_DAYS,
     deployedCount: 0,
-    status: "available",
-
-    repository: "GlobalTechInfo/MEGA-MD",
+    repository: "g819480-ai/MEGA-MD",
     branch: "main",
-
-    pairingUrl:
-      "https://mega-pairing.onrender.com",
+    status: "available",
+    pairingUrl: "https://mega-pairing.onrender.com",
     sessionEnvVar: "SESSION_ID",
-
+    startCommand: "node index.js",
     railwayEnvVars: {
       OWNER_NUMBER: "",
       BOT_NAME: "MEGA-MD",
@@ -208,12 +161,68 @@ export const BOTS: Bot[] = [
     },
   },
 
+  // Existing catalogue entries retained for compatibility.
+
+  {
+    id: "ultra-guru",
+    name: "ULTRA GURU",
+    developer: "Akida Rajab",
+    description: "Powerful multi-device WhatsApp bot.",
+    image: "https://res.cloudinary.com/dqxlb29uz/image/upload/v1780267810/bwm_uploads/media-1780267810008.jpg",
+    priceXmd: 50,
+    priceGhs: HOST_PRICE_GHS,
+    durationDays: HOST_DURATION_DAYS,
+    deployedCount: 97,
+    status: "maintenance",
+    repository: "GuruhTech/ULTRA-GURU",
+    branch: "main",
+    sessionEnvVar: "SESSION_ID",
+    railwayEnvVars: {
+      MODE: "public",
+      TIME_ZONE: "Africa/Accra",
+    },
+  },
+  {
+    id: "bwm-xmd",
+    name: "BWM-XMD",
+    developer: "BWM-XMD",
+    description: "WhatsApp multi-device bot with its own pairing system.",
+    image: "https://i.ibb.co/ZpfR5zcH/IMG-1436.jpg",
+    priceXmd: 50,
+    priceGhs: HOST_PRICE_GHS,
+    durationDays: HOST_DURATION_DAYS,
+    deployedCount: 0,
+    status: "maintenance",
+    pairingUrl: "https://pro.bwmxmd.co.ke/pair",
+    sessionEnvVar: "SESSION_ID",
+    railwayEnvVars: {
+      MODE: "public",
+      TIME_ZONE: "Africa/Accra",
+    },
+  },
+  {
+    id: "black-panther-md",
+    name: "BLACK PANTHER MD",
+    developer: "Akida Rajab",
+    description: "Powerful multi-device WhatsApp bot.",
+    image: "https://avatars.githubusercontent.com/u/274339869?v=4",
+    priceXmd: 50,
+    priceGhs: HOST_PRICE_GHS,
+    durationDays: HOST_DURATION_DAYS,
+    deployedCount: 42,
+    status: "maintenance",
+    pairingUrl: "https://ultra-guru-session.onrender.com",
+    sessionEnvVar: "SESSION_ID",
+    railwayEnvVars: {
+      MODE: "public",
+      TIME_ZONE: "Africa/Accra",
+    },
+  },
   {
     id: "scanty-md",
     name: "SCANTY MD BOT",
     developer: "SCANTY",
-    description:
-      "Official SCANTY WhatsApp multi-device bot.",
+    description: "Official SCANTY WhatsApp multi-device bot.",
     image: "https://i.ibb.co/W4mf4Mxz/botdp.jpg",
     priceXmd: 50,
     priceGhs: HOST_PRICE_GHS,
