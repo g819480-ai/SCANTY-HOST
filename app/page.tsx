@@ -355,11 +355,8 @@ export default async function DashboardPage() {
                     </span>
 
                     <span>
-                      Price:{" "}
-                      {bot.priceXmd} XMD /{" "}
-                      {bot.durationDays} days
+                      Price: GHS 10 / 35 days
                     </span>
-                  </div>
 
                   {bot.status ===
                   "coming-soon" ? (
