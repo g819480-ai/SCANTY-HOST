@@ -1,9 +1,9 @@
 name: Cleanup Expired Bots
 
 on:
+  workflow_dispatch:
   schedule:
     - cron: "0 2 * * *"
-  workflow_dispatch:
 
 jobs:
   cleanup:
@@ -11,7 +11,9 @@ jobs:
 
     steps:
       - name: Cleanup expired bots
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -f -X GET \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            https://scanty-host.enzonic.dev/api/cleanup/expired
+          curl --fail-with-body -sS \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "https://scanty-host.enzonic.dev/api/cleanup/expired"
