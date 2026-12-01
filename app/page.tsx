@@ -32,14 +32,17 @@ export default async function DashboardPage() {
     "User";
 
   const activeBots = dashboard.bots.filter((bot) =>
-    ["running", "online", "active"].includes(bot.status.toLowerCase())
+    ["running", "online", "active"].includes(
+      bot.status.toLowerCase()
+    )
   ).length;
 
   const stoppedBots = dashboard.bots.length - activeBots;
 
   function getBotImage(botName: string) {
     const bot = BOTS.find(
-      (item) => item.name.toLowerCase() === botName.toLowerCase()
+      (item) =>
+        item.name.toLowerCase() === botName.toLowerCase()
     );
 
     return bot?.image || "/bots/default-bot.jpg";
@@ -55,8 +58,14 @@ export default async function DashboardPage() {
         <div className="side-label">MAIN MENU</div>
 
         <nav>
-          <Link href="/" className="active">▦ Dashboard</Link>
-          <Link href="/deploy">＋ Deploy Bot</Link>
+          <Link href="/" className="active">
+            ▦ Dashboard
+          </Link>
+
+          <Link href="/#marketplace">
+            ＋ Deploy Bot
+          </Link>
+
           <a href="#my-bots">▣ My Bots</a>
           <a href="#wallet">◈ Wallet</a>
           <a href="#account">◎ My Account</a>
@@ -83,21 +92,27 @@ export default async function DashboardPage() {
 
         <section className="hero">
           <small>YOUR HOSTING SPACE</small>
+
           <h2>
             Welcome back, <span>{name}</span>
           </h2>
+
           <p>
-            Manage your WhatsApp bot deployments, account and hosting
-            resources from one place.
+            Manage your WhatsApp bot deployments, account and
+            hosting resources from one place.
           </p>
 
-          <Link href="/deploy">＋ Deploy a WhatsApp Bot</Link>
+          <Link href="/#marketplace">
+            ＋ Deploy a WhatsApp Bot
+          </Link>
         </section>
 
         <section className="stats" id="wallet">
           <article>
             <small>WALLET BALANCE</small>
-            <strong>GHS {dashboard.walletBalance.toFixed(2)}</strong>
+            <strong>
+              GHS {dashboard.walletBalance.toFixed(2)}
+            </strong>
             <span>Current account balance</span>
           </article>
 
@@ -120,8 +135,11 @@ export default async function DashboardPage() {
           </article>
         </section>
 
-        <section>
+        {/* BOT MARKETPLACE */}
+
+        <section id="marketplace">
           <h2>Bot Marketplace</h2>
+
           <p className="sub">
             Explore the WhatsApp bots available on SCANTY HOST.
           </p>
@@ -129,6 +147,8 @@ export default async function DashboardPage() {
           <div className="bot-grid">
             {BOTS.map((bot) => {
               const available = bot.status === "available";
+              const canDeploy =
+                available && Boolean(bot.repository);
 
               return (
                 <article className="bot-card" key={bot.id}>
@@ -139,34 +159,55 @@ export default async function DashboardPage() {
                       className="bot-image"
                     />
 
-                    <span className={available ? "available" : "coming"}>
-                      {available
-                        ? "AVAILABLE"
-                        : bot.status === "coming-soon"
-                          ? "COMING SOON"
-                          : "MAINTENANCE"}
+                    <span
+                      className={
+                        bot.status === "coming-soon"
+                          ? "coming"
+                          : available
+                            ? "available"
+                            : "coming"
+                      }
+                    >
+                      {bot.status === "coming-soon"
+                        ? "COMING SOON"
+                        : bot.status === "maintenance"
+                          ? "MAINTENANCE"
+                          : canDeploy
+                            ? "AVAILABLE"
+                            : "SETUP PENDING"}
                     </span>
                   </div>
 
                   <h3>{bot.name}</h3>
+
                   <p>{bot.description}</p>
 
                   <div className="bot-requirements">
                     <small>BOT INFORMATION</small>
-                    <span>Developer: {bot.developer}</span>
+
                     <span>
-                      Price: {bot.priceXmd} XMD / {bot.durationDays} days
+                      Developer: {bot.developer}
+                    </span>
+
+                    <span>
+                      Price: {bot.priceXmd} XMD /{" "}
+                      {bot.durationDays} days
                     </span>
                   </div>
 
-                  {available ? (
-                    <Link href="/deploy" className="deploy-link">
-                      Configure Deployment →
-                    </Link>
-                  ) : (
+                  {bot.status === "coming-soon" ? (
                     <button type="button" disabled>
-                      Not Available Yet
+                      Coming Soon
                     </button>
+                  ) : (
+                    <Link
+                      href={`/deploy/${bot.id}`}
+                      className="deploy-link"
+                    >
+                      {canDeploy
+                        ? "Configure Deployment →"
+                        : "View Bot Setup →"}
+                    </Link>
                   )}
                 </article>
               );
@@ -174,8 +215,11 @@ export default async function DashboardPage() {
           </div>
         </section>
 
+        {/* DEPLOYED BOTS */}
+
         <section className="instances" id="my-bots">
           <h2>My Deployed Bots</h2>
+
           <p className="sub">
             Live records associated with your account.
           </p>
@@ -183,11 +227,15 @@ export default async function DashboardPage() {
           {dashboard.bots.length === 0 ? (
             <div className="empty">
               <strong>No deployed bots yet</strong>
+
               <span>
                 Your actual deployments will appear here after
                 successful deployment.
               </span>
-              <Link href="/deploy">Deploy your first bot →</Link>
+
+              <Link href="/#marketplace">
+                Deploy your first bot →
+              </Link>
             </div>
           ) : (
             <div className="bot-grid">
@@ -228,14 +276,19 @@ export default async function DashboardPage() {
           )}
         </section>
 
+        {/* ACCOUNT INFORMATION */}
+
         <section className="instances" id="account">
           <h2>Account Information</h2>
+
           <div className="bot-card">
             <div className="bot-requirements">
               <small>ACCOUNT NAME</small>
               <span>{name}</span>
+
               <small>EMAIL ADDRESS</small>
               <span>{user.email}</span>
+
               <small>ACCOUNT ROLE</small>
               <span>{user.role}</span>
             </div>
