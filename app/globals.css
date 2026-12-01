@@ -2415,3 +2415,38 @@ body {
     color: #eaf3ff;
   }
 }
+
+/* BLUE SIDEBAR THEME */
+.sidebar {
+  background: linear-gradient(180deg, #092b55, #061a35) !important;
+  border-right: 1px solid #174b82 !important;
+}
+
+.mobile-sidebar {
+  background: linear-gradient(180deg, #092b55, #061a35) !important;
+  border-right: 1px solid #174b82 !important;
+}
+
+.mobile-menu-bar {
+  background: #092b55 !important;
+  border-color: #174b82 !important;
+}
+
+.mobile-sidebar-nav a {
+  color: #c5dcf7 !important;
+}
+
+.mobile-sidebar-nav a.mobile-nav-active,
+.sidebar nav a.active {
+  background: #1767bd !important;
+  color: #ffffff !important;
+}
+
+.mobile-sidebar-nav a.mobile-nav-active span {
+  color: #ffffff !important;
+}
+
+.mobile-sidebar-account {
+  background: #0b2342 !important;
+  border-color: #245487 !important;
+}
