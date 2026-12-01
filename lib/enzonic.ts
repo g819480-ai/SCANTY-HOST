@@ -1,42 +1,60 @@
+
 const ENZONIC_API =
   process.env.ENZONIC_API_URL ||
   "https://panel.enzonic.com/api/cloud/v1";
-
-const ENZONIC_TOKEN = process.env.ENZONIC_TOKEN;
-
-if (!ENZONIC_TOKEN) {
-  throw new Error("ENZONIC_TOKEN is missing");
-}
 
 type EnzonicProject = {
   id?: string;
   project_id?: string;
   name?: string;
   status?: string;
+  url?: string;
+  [key: string]: unknown;
+};
+
+type EnzonicDeployment = {
+  id?: string;
+  deployment_id?: string;
+  status?: string;
+  state?: string;
+  url?: string;
   [key: string]: unknown;
 };
 
 async function enzonicRequest<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  idempotencyKey?: string
 ): Promise<T> {
+  const token = process.env.ENZONIC_TOKEN;
+
+  if (!token) {
+    throw new Error("ENZONIC_TOKEN is missing from environment variables.");
+  }
+
+  const headers = new Headers(options.headers);
+
+  headers.set("Authorization", `Bearer ${token}`);
+  headers.set("Content-Type", "application/json");
+
+  if (idempotencyKey) {
+    headers.set("Idempotency-Key", idempotencyKey);
+  }
+
   const response = await fetch(`${ENZONIC_API}${path}`, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${ENZONIC_TOKEN}`,
-      ...(options.headers || {}),
-    },
+    headers,
+    cache: "no-store",
   });
 
-  const text = await response.text();
+  const responseText = await response.text();
 
-  let data: unknown;
+  let data: unknown = {};
 
   try {
-    data = text ? JSON.parse(text) : {};
+    data = responseText ? JSON.parse(responseText) : {};
   } catch {
-    data = { raw: text };
+    data = { raw: responseText };
   }
 
   if (!response.ok) {
@@ -48,22 +66,32 @@ async function enzonicRequest<T>(
   return data as T;
 }
 
-export async function createEnzonicProject(
-  payload: Record<string, unknown>
+export async function importEnzonicProject(
+  payload: Record<string, unknown>,
+  idempotencyKey: string
 ) {
-  return enzonicRequest<EnzonicProject>("/projects", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return enzonicRequest<EnzonicProject>(
+    "/projects/import",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    idempotencyKey
+  );
 }
 
-export async function importEnzonicProject(
-  payload: Record<string, unknown>
+export async function createEnzonicProject(
+  payload: Record<string, unknown>,
+  idempotencyKey: string
 ) {
-  return enzonicRequest<EnzonicProject>("/projects/import", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return enzonicRequest<EnzonicProject>(
+    "/projects",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    idempotencyKey
+  );
 }
 
 export async function getEnzonicProject(projectId: string) {
@@ -72,8 +100,20 @@ export async function getEnzonicProject(projectId: string) {
   );
 }
 
+export async function getEnzonicDeployment(deploymentId: string) {
+  return enzonicRequest<EnzonicDeployment>(
+    `/deployments/${encodeURIComponent(deploymentId)}`
+  );
+}
+
+export async function getEnzonicDeployments(projectId: string) {
+  return enzonicRequest<EnzonicDeployment[]>(
+    `/projects/${encodeURIComponent(projectId)}/deployments`
+  );
+}
+
 export async function deleteEnzonicProject(projectId: string) {
-  return enzonicRequest(
+  return enzonicRequest<Record<string, unknown>>(
     `/projects/${encodeURIComponent(projectId)}`,
     {
       method: "DELETE",
