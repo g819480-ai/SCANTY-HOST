@@ -1,80 +1,110 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getDatabase } from "@/lib/mongodb";
-import { deleteEnzonicProject } from "@/lib/enzonic";
+import {
+  NextRequest,
+  NextResponse,
+} from "next/server";
 
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
+import {
+  getDatabase,
+} from "@/lib/mongodb";
 
-const CLEANUP_SECRET = process.env.CRON_SECRET;
+import {
+  deleteRailwayProject,
+} from "@/lib/railway";
 
-export async function GET(request: NextRequest) {
+export const dynamic =
+  "force-dynamic";
+
+export const runtime =
+  "nodejs";
+
+const CLEANUP_SECRET =
+  process.env.CRON_SECRET;
+
+export async function GET(
+  request: NextRequest
+) {
   if (!CLEANUP_SECRET) {
     return NextResponse.json(
       {
         success: false,
-        error: "CRON_SECRET is not configured.",
+        error:
+          "CRON_SECRET is not configured.",
       },
       { status: 500 }
     );
   }
 
-  const authorization =
-    request.headers.get("authorization");
-
   if (
-    authorization !==
+    request.headers.get(
+      "authorization"
+    ) !==
     `Bearer ${CLEANUP_SECRET}`
   ) {
     return NextResponse.json(
       {
         success: false,
-        error: "Unauthorized.",
+        error:
+          "Unauthorized.",
       },
       { status: 401 }
     );
   }
 
-  const db = await getDatabase();
-  const now = new Date();
+  const db =
+    await getDatabase();
 
-  const expiredBots = await db
-    .collection("bots")
-    .find({
-      expiresAt: {
-        $lte: now,
-      },
-      status: {
-        $ne: "deleted",
-      },
-    })
-    .toArray();
+  const now =
+    new Date();
+
+  const expiredBots =
+    await db
+      .collection("bots")
+      .find({
+        expiresAt: {
+          $lte: now,
+        },
+
+        status: {
+          $ne:
+            "deleted",
+        },
+      })
+      .toArray();
 
   let deleted = 0;
   let failed = 0;
 
-  for (const bot of expiredBots) {
+  for (
+    const bot of expiredBots
+  ) {
     try {
-      // Delete the actual Enzonic project first.
       if (
-        bot.provider === "enzonic" &&
+        bot.provider ===
+          "railway" &&
         bot.providerProjectId
       ) {
-        await deleteEnzonicProject(
-          String(bot.providerProjectId)
+        await deleteRailwayProject(
+          String(
+            bot.providerProjectId
+          )
         );
       }
 
-      // Remove the bot from SCANTY HOST.
-      await db.collection("bots").deleteOne({
-        _id: bot._id,
-      });
+      await db
+        .collection("bots")
+        .deleteOne({
+          _id:
+            bot._id,
+        });
 
       deleted++;
-    } catch (error) {
+    } catch (
+      error
+    ) {
       failed++;
 
       console.error(
-        "Failed to delete expired bot:",
+        "Failed to delete expired Railway bot:",
         bot._id,
         error
       );
@@ -82,10 +112,13 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({
-    success: true,
-    checked: expiredBots.length,
+    success:
+      true,
+    checked:
+      expiredBots.length,
     deleted,
     failed,
-    ranAt: now.toISOString(),
+    ranAt:
+      now.toISOString(),
   });
-}
+}o
