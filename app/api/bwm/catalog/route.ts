@@ -1,81 +1,137 @@
-
-import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
-import { getUserById } from "@/lib/users";
 import {
-  getBwmBalance,
-  getBwmPricing,
-  getBwmTemplates
-} from "@/lib/bwm";
+  NextRequest,
+  NextResponse,
+} from "next/server";
 
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
+import {
+  SESSION_COOKIE,
+  verifySessionToken,
+} from "@/lib/auth";
 
-export async function GET(request: NextRequest) {
+import {
+  getUserById,
+} from "@/lib/users";
+
+import {
+  BOTS,
+} from "@/lib/bots";
+
+export const dynamic =
+  "force-dynamic";
+
+export const runtime =
+  "nodejs";
+
+export async function GET(
+  request: NextRequest
+) {
   try {
-    const token = request.cookies.get(SESSION_COOKIE)?.value;
+    const token =
+      request.cookies.get(
+        SESSION_COOKIE
+      )?.value;
 
     if (!token) {
       return NextResponse.json(
-        { success: false, error: "Please sign in first." },
+        {
+          success: false,
+          error:
+            "Please sign in first.",
+        },
         { status: 401 }
       );
     }
 
-    const session = await verifySessionToken(token);
-    const user = await getUserById(session.sub);
+    const session =
+      await verifySessionToken(
+        token
+      );
+
+    const user =
+      await getUserById(
+        session.sub
+      );
 
     if (!user) {
       return NextResponse.json(
-        { success: false, error: "Account not found." },
+        {
+          success: false,
+          error:
+            "Account not found.",
+        },
         { status: 401 }
       );
     }
 
-    const currency =
-      request.nextUrl.searchParams.get("currency") || "GHS";
-
-    if (!/^[A-Z]{3}$/.test(currency)) {
-      return NextResponse.json(
-        { success: false, error: "Invalid currency." },
-        { status: 400 }
-      );
-    }
-
-    const [balance, pricing, templates] = await Promise.all([
-      getBwmBalance(currency),
-      getBwmPricing(currency),
-      getBwmTemplates()
-    ]);
+    const catalogue =
+      BOTS.map((bot) => ({
+        id: bot.id,
+        name: bot.name,
+        developer:
+          bot.developer,
+        description:
+          bot.description,
+        image:
+          bot.image,
+        priceGhs:
+          bot.priceGhs,
+        durationDays:
+          bot.durationDays,
+        deployedCount:
+          bot.deployedCount,
+        status:
+          bot.status,
+        pairingUrl:
+          bot.pairingUrl ??
+          null,
+        availableForDeployment:
+          bot.status ===
+            "available" &&
+          Boolean(
+            bot.repository ||
+              process.env[
+                `RAILWAY_${bot.id
+                  .toUpperCase()
+                  .replace(
+                    /[^A-Z0-9]+/g,
+                    "_"
+                  )}_REPO`
+              ]
+          ),
+      }));
 
     return NextResponse.json(
       {
         success: true,
-        provider: "bwm",
-        currency,
-        balance: balance.data,
-        pricing: pricing.data,
-        templates: templates.data
+        provider:
+          "railway",
+        currency:
+          "GHS",
+        pricing:
+          catalogue,
+        templates:
+          catalogue,
       },
       {
         headers: {
-          "Cache-Control": "private, no-store"
-        }
+          "Cache-Control":
+            "private, no-store",
+        },
       }
     );
   } catch (error) {
     console.error(
-      "BWM catalog error:",
-      error instanceof Error ? error.message : "Unknown error"
+      "SCANTY HOST catalogue error:",
+      error instanceof Error
+        ? error.message
+        : "Unknown error"
     );
 
     return NextResponse.json(
       {
         success: false,
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to load BWM hosting information."
+          "Unable to load bot catalogue.",
       },
       { status: 500 }
     );
