@@ -34,8 +34,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
           body: JSON.stringify({
             ...(isRegister ? { name: name.trim() } : {}),
             email: email.trim(),
-            password
-          })
+            password,
+          }),
         }
       );
 
@@ -48,7 +48,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
         return;
       }
 
-      router.replace("/");
+      if (!isRegister && data.user?.role === "admin") {
+        router.replace("/admin/deposits");
+      } else {
+        router.replace("/");
+      }
+
       router.refresh();
     } catch (error) {
       console.error("Authentication request failed:", error);
