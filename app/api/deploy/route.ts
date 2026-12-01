@@ -295,7 +295,10 @@ export async function POST(request: NextRequest) {
           );
 
         await db
-          .collection("users")
+          .collection<{
+            _id: string;
+            balanceGhs?: number;
+          }>("users")
           .updateOne(
             {
               _id:
@@ -357,7 +360,10 @@ export async function POST(request: NextRequest) {
           );
 
         await db
-          .collection("users")
+          .collection<{
+            _id: string;
+            balanceGhs?: number;
+          }>("users")
           .updateOne(
             {
               _id:
@@ -571,7 +577,10 @@ export async function POST(request: NextRequest) {
           balanceCharged
         ) {
           await db
-            .collection("users")
+            .collection<{
+              _id: string;
+              balanceGhs?: number;
+            }>("users")
             .updateOne(
               {
                 _id:
@@ -654,7 +663,10 @@ export async function POST(request: NextRequest) {
         );
 
       await db
-        .collection("users")
+        .collection<{
+          _id: string;
+          balanceGhs?: number;
+        }>("users")
         .updateOne(
           {
             _id:
@@ -829,7 +841,10 @@ export async function POST(request: NextRequest) {
         balanceCharged
       ) {
         await db
-          .collection("users")
+          .collection<{
+            _id: string;
+            balanceGhs?: number;
+          }>("users")
           .updateOne(
             {
               _id:
@@ -862,7 +877,10 @@ export async function POST(request: NextRequest) {
     ) {
       try {
         await db
-          .collection("users")
+          .collection<{
+            _id: string;
+            balanceGhs?: number;
+          }>("users")
           .updateOne(
             {
               _id:
