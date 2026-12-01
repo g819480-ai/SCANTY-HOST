@@ -15,6 +15,9 @@ export type Bot = {
   deployedCount: number;
   status: BotStatus;
 
+  bwmTemplateId?: string;
+  bwmRequiredVars?: string[];
+
   repository?: string;
   branch?: string;
   pairingUrl?: string;
@@ -41,16 +44,11 @@ export const BOTS: Bot[] = [
     durationDays: 20,
     deployedCount: 0,
     status: "available",
-    repository: "bwmxmd/bwm-xmd",
-    branch: "main",
+    bwmTemplateId: "712960c3-a02c-45f8-9dc1-22c008de849c",
+    bwmRequiredVars: ["OWNER_NUMBER", "DEVICE_MODE"],
     pairingUrl: "https://pro.bwmxmd.co.ke/pair",
     sessionEnvVar: "SESSION_ID",
-    enzonic: {
-      installCommand: "npm install --no-audit --no-fund",
-      startCommand: "npm start",
-    },
   },
-
   {
     id: "keith-md",
     name: "KEITH-MD",
@@ -61,16 +59,11 @@ export const BOTS: Bot[] = [
     durationDays: 20,
     deployedCount: 0,
     status: "available",
-    repository: "g819480-ai/Keith",
-    branch: "main",
+    bwmTemplateId: "7c9e5f58-c22a-4a45-9681-281b802fb42a",
+    bwmRequiredVars: [],
     pairingUrl: "https://keithsite.top/keithpair",
     sessionEnvVar: "SESSION",
-    enzonic: {
-      installCommand: "npm install --no-audit --no-fund",
-      startCommand: "npm start",
-    },
   },
-
   {
     id: "ianenigma-md",
     name: "IanEnigma MD",
@@ -80,17 +73,12 @@ export const BOTS: Bot[] = [
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
-    status: "available",
+    status: "maintenance",
     repository: "ianenigma4-rgb/Ianenigma-official-bot",
     branch: "main",
     pairingUrl: "https://davex254-sessions.onrender.com/pair",
     sessionEnvVar: "SESSION1_ID",
-    enzonic: {
-      installCommand: "npm install --no-audit --no-fund",
-      startCommand: "npm start",
-    },
   },
-
   {
     id: "cypherx",
     name: "CypherX",
@@ -100,37 +88,27 @@ export const BOTS: Bot[] = [
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
-    status: "available",
+    status: "maintenance",
     repository: "Dark-Xploit/CypherX",
     branch: "main",
     pairingUrl: "https://pair.cypherxbot.space",
     sessionEnvVar: "SESSION_ID",
-    enzonic: {
-      installCommand: "npm install --no-audit --no-fund",
-      startCommand: "npm start",
-    },
   },
-
   {
     id: "toxic-md",
     name: "Toxic-MD",
     developer: "Toxic",
     description: "WhatsApp multi-device bot with web pairing support.",
-    image: "https://raw.githubusercontent.com/xhclintohn/Toxic-MD/main/toxic.jpg",
+    image: "https://raw.githubusercontent.com/xhclintohn/Music-Clips-Collection/main/images/toxicx.png",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
     status: "available",
-    repository: "xhclintohn/Toxic-MD",
-    branch: "main",
+    bwmTemplateId: "9f2b4abf-19b2-46f9-81d2-54f3a6e17670",
+    bwmRequiredVars: [],
     pairingUrl: "https://toxicx.tech/pair",
     sessionEnvVar: "SESSION",
-    enzonic: {
-      installCommand: "npm install --no-audit --no-fund",
-      startCommand: "npm start",
-    },
   },
-
   {
     id: "shehbaz-md",
     name: "Shehbaz-MD",
@@ -140,16 +118,11 @@ export const BOTS: Bot[] = [
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
-    status: "available",
+    status: "maintenance",
     repository: "shehbaz-dev/Shehbaz-MD",
     branch: "main",
     sessionEnvVar: "SESSION_ID",
-    enzonic: {
-      installCommand: "npm install --no-audit --no-fund",
-      startCommand: "npm start",
-    },
   },
-
   {
     id: "atassa-md",
     name: "ATASSA-MD",
@@ -160,15 +133,10 @@ export const BOTS: Bot[] = [
     durationDays: 20,
     deployedCount: 0,
     status: "available",
-    repository: "mauricegift/atassa",
-    branch: "main",
+    bwmTemplateId: "59aefa49-661d-47c6-8052-2b1c79998d2a",
+    bwmRequiredVars: ["MODE", "TIME_ZONE"],
     sessionEnvVar: "SESSION_ID",
-    enzonic: {
-      installCommand: "npm install --no-audit --no-fund",
-      startCommand: "npm start",
-    },
   },
-
   {
     id: "mega-md",
     name: "MEGA-MD",
@@ -178,17 +146,12 @@ export const BOTS: Bot[] = [
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
-    status: "available",
+    status: "maintenance",
     repository: "GlobalTechInfo/MEGA-MD",
     branch: "main",
     pairingUrl: "https://mega-pairing.onrender.com",
     sessionEnvVar: "SESSION_ID",
-    enzonic: {
-      installCommand: "npm install --no-audit --no-fund",
-      startCommand: "npm start",
-    },
   },
-
   {
     id: "titan-md",
     name: "TITAN-MD",
@@ -198,17 +161,12 @@ export const BOTS: Bot[] = [
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
-    status: "available",
+    status: "maintenance",
     repository: "tayyabali8677/Titan-MD-WhatsApp-Bot",
     branch: "master",
     pairingUrl: "https://titan-md-session.onrender.com",
     sessionEnvVar: "SESSION_ID",
-    enzonic: {
-      installCommand: "npm install --no-audit --no-fund",
-      startCommand: "node index.js",
-    },
   },
-
   {
     id: "scanty-md",
     name: "SCANTY MD BOT",
@@ -221,6 +179,86 @@ export const BOTS: Bot[] = [
     status: "coming-soon",
     branch: "main",
   },
+
+  // Additional BWM marketplace templates
+  {
+    id: "black-panther-md",
+    name: "BLACK PANTHER MD",
+    developer: "Akida Rajab",
+    description: "Powerful multi-device WhatsApp bot.",
+    image: "https://avatars.githubusercontent.com/u/274339869?v=4",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 42,
+    status: "available",
+    bwmTemplateId: "fc7a0f43-8d12-48d4-a10c-8d2bb7e2bda3",
+    bwmRequiredVars: ["MODE", "TIME_ZONE"],
+  },
+  {
+    id: "foxy-bot",
+    name: "FOXY BOT",
+    developer: "leon Progress",
+    description: "Smart WhatsApp bot that fetches and runs the latest bot build.",
+    image: "https://i.ibb.co/1GqxkwSb/foxybot.png",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 8,
+    status: "available",
+    bwmTemplateId: "cf34df75-c7e1-4028-8ef4-12dbd7397636",
+    bwmRequiredVars: [],
+  },
+  {
+    id: "junex-ultra",
+    name: "JuneX Ultra",
+    developer: "Vincent Maneno",
+    description: "WhatsApp multi-device bot powered by Baileys.",
+    image: "https://files.catbox.moe/21jd1l.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 27,
+    status: "available",
+    bwmTemplateId: "89616dab-bbaf-4398-afdc-94ff02030929",
+    bwmRequiredVars: [],
+  },
+  {
+    id: "richk-md",
+    name: "RICHK-MD",
+    developer: "Douglas Nartey",
+    description: "Multi-device WhatsApp bot.",
+    image: "https://raw.githubusercontent.com/earnwithrich2-a11y/RICH-K-MD/refs/heads/main/RICHK-MD-core/rich-k-logo.png",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 9,
+    status: "available",
+    bwmTemplateId: "550983a1-1f1c-4b00-8d7d-34c36e10242e",
+    bwmRequiredVars: ["MODE", "TIME_ZONE"],
+  },
+  {
+    id: "ultra-guru",
+    name: "ULTRA GURU",
+    developer: "Akida Rajab",
+    description: "Powerful multi-device WhatsApp bot.",
+    image: "https://res.cloudinary.com/dqxlb29uz/image/upload/v1780267810/bwm_uploads/media-1780267810008.jpg",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 97,
+    status: "available",
+    bwmTemplateId: "3f9ac75a-9a1a-4324-8c20-9d0574597884",
+    bwmRequiredVars: ["MODE", "TIME_ZONE"],
+  },
+  {
+    id: "wolfbot",
+    name: "WOLFBOT",
+    developer: "Briton Kiplangat",
+    description: "Professional WhatsApp bot with automatic session authentication.",
+    image: "https://i.ibb.co/zWGkw7Jz/767022de0778.png",
+    priceXmd: 50,
+    durationDays: 20,
+    deployedCount: 311,
+    status: "available",
+    bwmTemplateId: "37c723c2-ff49-4bb5-a4ad-412c8fe057ac",
+    bwmRequiredVars: [],
+  },
 ];
 
 export function getBotById(id: string) {
@@ -228,5 +266,7 @@ export function getBotById(id: string) {
 }
 
 export function getAvailableBots() {
-  return BOTS.filter((bot) => bot.status === "available");
+  return BOTS.filter(
+    (bot) => bot.status === "available" && bot.bwmTemplateId
+  );
 }
