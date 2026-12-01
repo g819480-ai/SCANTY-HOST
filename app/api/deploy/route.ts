@@ -164,7 +164,7 @@ export async function POST(request: NextRequest) {
       });
     } catch (error) {
       await db.collection("bots").updateOne(
-        { _id: deploymentId, userId: user.id },
+        { deploymentId, userId: user.id }
         {
           $set: {
             status: "failed",
