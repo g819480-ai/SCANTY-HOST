@@ -1,21 +1,72 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
 import { getEnzonicProject } from "@/lib/enzonic";
+import { getBwmBot } from "@/lib/bwm";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+function getNestedValue(
+  value: unknown,
+  keys: string[]
+): unknown {
+  if (!value || typeof value !== "object") return undefined;
+
+  const data = value as Record<string, unknown>;
+
+  for (const key of keys) {
+    if (data[key] !== undefined && data[key] !== null) {
+      return data[key];
+    }
+  }
+
+  for (const key of ["data", "result", "bot", "deployment", "project"]) {
+    const nested = getNestedValue(data[key], keys);
+    if (nested !== undefined) return nested;
+  }
+
+  return undefined;
+}
+
+function getProviderStatus(value: unknown): string {
+  const status = getNestedValue(value, ["status", "state", "phase"]);
+  return typeof status === "string" ? status : "";
+}
+
+function getProviderUrl(value: unknown): string | undefined {
+  const url = getNestedValue(value, [
+    "url",
+    "deployment_url",
+    "deploymentUrl",
+    "live_url",
+    "liveUrl",
+    "preview_url",
+    "previewUrl",
+  ]);
+
+  return typeof url === "string" && url ? url : undefined;
+}
+
 function normalizeStatus(value: unknown): string {
   const status = String(value ?? "").toLowerCase();
+
+  if (
+    status.includes("stop") ||
+    status.includes("suspend")
+  ) {
+    return "stopped";
+  }
 
   if (
     status.includes("ready") ||
     status.includes("live") ||
     status.includes("running") ||
     status.includes("success") ||
-    status.includes("complete")
+    status.includes("complete") ||
+    status.includes("online")
   ) {
     return "ready";
   }
@@ -28,59 +79,17 @@ function normalizeStatus(value: unknown): string {
     return "failed";
   }
 
-  return "building";
-}
-
-function getProviderStatus(value: unknown): string {
-  if (!value || typeof value !== "object") return "";
-
-  const data = value as Record<string, unknown>;
-
-  for (const key of ["status", "state", "phase"]) {
-    if (typeof data[key] === "string") {
-      return data[key] as string;
-    }
+  if (
+    status.includes("provision") ||
+    status.includes("deploy") ||
+    status.includes("build") ||
+    status.includes("pending") ||
+    status.includes("queue")
+  ) {
+    return "building";
   }
 
-  for (const key of ["project", "data", "result", "deployment"]) {
-    const nested = getProviderStatus(data[key]);
-
-    if (nested) {
-      return nested;
-    }
-  }
-
-  return "";
-}
-
-function getProviderUrl(value: unknown): string | undefined {
-  if (!value || typeof value !== "object") return undefined;
-
-  const data = value as Record<string, unknown>;
-
-  for (const key of [
-    "url",
-    "deployment_url",
-    "deploymentUrl",
-    "live_url",
-    "liveUrl",
-    "preview_url",
-    "previewUrl",
-  ]) {
-    if (typeof data[key] === "string" && data[key]) {
-      return data[key] as string;
-    }
-  }
-
-  for (const key of ["project", "data", "result", "deployment"]) {
-    const nested = getProviderUrl(data[key]);
-
-    if (nested) {
-      return nested;
-    }
-  }
-
-  return undefined;
+  return status || "building";
 }
 
 export async function GET(request: NextRequest) {
@@ -89,13 +98,8 @@ export async function GET(request: NextRequest) {
 
     if (!token) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Unauthorized",
-        },
-        {
-          status: 401,
-        }
+        { success: false, error: "Unauthorized" },
+        { status: 401 }
       );
     }
 
@@ -104,13 +108,8 @@ export async function GET(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Account not found.",
-        },
-        {
-          status: 401,
-        }
+        { success: false, error: "Account not found." },
+        { status: 401 }
       );
     }
 
@@ -123,9 +122,7 @@ export async function GET(request: NextRequest) {
           success: false,
           error: "Deployment ID is required.",
         },
-        {
-          status: 400,
-        }
+        { status: 400 }
       );
     }
 
@@ -142,65 +139,90 @@ export async function GET(request: NextRequest) {
           success: false,
           error: "Deployment not found.",
         },
-        {
-          status: 404,
-        }
+        { status: 404 }
       );
     }
 
-    /*
-     * Non-Enzonic deployments keep using their existing status flow.
-     */
+    // BWM deployment status
     if (
-      deployment.provider !== "enzonic" ||
-      !deployment.providerProjectId
+      String(deployment.provider ?? "").toLowerCase().includes("bwm") &&
+      deployment.serviceId
     ) {
+      const providerResult = await getBwmBot(
+        String(deployment.serviceId)
+      );
+
+      const providerStatus = getProviderStatus(providerResult);
+      const providerUrl = getProviderUrl(providerResult);
+      const nextStatus = normalizeStatus(providerStatus);
+
+      await db.collection("bots").updateOne(
+        {
+          deploymentId,
+          userId: user.id,
+        },
+        {
+          $set: {
+            status: nextStatus,
+            providerStatus: providerStatus || null,
+            ...(providerUrl ? { url: providerUrl } : {}),
+            updatedAt: new Date(),
+          },
+        }
+      );
+
       return NextResponse.json({
         success: true,
-        status: deployment.status ?? "unknown",
-        provider: deployment.provider ?? null,
-        serviceId: deployment.serviceId ?? null,
-        url: deployment.url ?? null,
+        status: nextStatus,
+        serviceId: String(deployment.serviceId),
+        url: providerUrl ?? deployment.url ?? null,
+        deploymentId,
       });
     }
 
-    /*
-     * Ask Enzonic for the current project/deployment state.
-     */
-    const provider = await getEnzonicProject(
-      String(deployment.providerProjectId)
-    );
+    // Preserve polling for existing Enzonic deployments.
+    if (
+      deployment.provider === "enzonic" &&
+      deployment.providerProjectId
+    ) {
+      const providerResult = await getEnzonicProject(
+        String(deployment.providerProjectId)
+      );
 
-    const providerStatus = getProviderStatus(provider);
-    const providerUrl = getProviderUrl(provider);
+      const providerStatus = getProviderStatus(providerResult);
+      const providerUrl = getProviderUrl(providerResult);
+      const nextStatus = normalizeStatus(providerStatus);
 
-    const nextStatus = normalizeStatus(providerStatus);
-
-    await db.collection("bots").updateOne(
-      {
-        deploymentId,
-        userId: user.id,
-      },
-      {
-        $set: {
-          status: nextStatus,
-          providerStatus: providerStatus || null,
-          ...(providerUrl
-            ? {
-                url: providerUrl,
-              }
-            : {}),
-          updatedAt: new Date(),
+      await db.collection("bots").updateOne(
+        {
+          deploymentId,
+          userId: user.id,
         },
-      }
-    );
+        {
+          $set: {
+            status: nextStatus,
+            providerStatus: providerStatus || null,
+            ...(providerUrl ? { url: providerUrl } : {}),
+            updatedAt: new Date(),
+          },
+        }
+      );
 
+      return NextResponse.json({
+        success: true,
+        status: nextStatus,
+        serviceId: String(deployment.providerProjectId),
+        url: providerUrl ?? deployment.url ?? null,
+        deploymentId,
+      });
+    }
+
+    // Keep stored status for older deployments without a provider ID.
     return NextResponse.json({
       success: true,
-      status: nextStatus,
-      providerStatus: providerStatus || null,
-      serviceId: String(deployment.providerProjectId),
-      url: providerUrl ?? deployment.url ?? null,
+      status: deployment.status ?? "unknown",
+      serviceId: deployment.serviceId ?? null,
+      url: deployment.url ?? null,
       deploymentId,
     });
   } catch (error) {
@@ -209,14 +231,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unable to read deployment status.",
+        error: "Unable to retrieve deployment status. Please try again.",
       },
-      {
-        status: 500,
-      }
+      { status: 500 }
     );
   }
 }
