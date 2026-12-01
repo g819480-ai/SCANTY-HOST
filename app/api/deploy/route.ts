@@ -6,6 +6,7 @@ import { getUserById } from "@/lib/users";
 import { getDatabase } from "@/lib/mongodb";
 import { BOTS } from "@/lib/bots";
 import { importEnzonicProject } from "@/lib/enzonic";
+import { deployBwmBot } from "@/lib/bwm";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,9 +32,20 @@ function getProviderProjectId(value: unknown): string | undefined {
   return undefined;
 }
 
+function createBwmAppName(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+}
+
 export async function POST(request: NextRequest) {
   let deploymentId: string | undefined;
   let db: Awaited<ReturnType<typeof getDatabase>> | undefined;
+  let userId: string | undefined;
 
   try {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -54,6 +66,8 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+
+    userId = user.id;
 
     const body = await request.json();
 
@@ -100,6 +114,140 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    db = await getDatabase();
+    deploymentId = randomUUID();
+
+    const isBwm = bot.id === "bwm-xmd";
+    const provider = isBwm ? "bwm" : "enzonic";
+
+    await db.collection("bots").insertOne({
+      deploymentId,
+      userId: user.id,
+      botId: bot.id,
+      name: projectName,
+      type: bot.name,
+      status: "provisioning",
+      provider,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+
+    if (isBwm) {
+      const appName = createBwmAppName(projectName);
+
+      if (appName.length < 3) {
+        await db.collection("bots").updateOne(
+          { deploymentId, userId: user.id },
+          {
+            $set: {
+              status: "failed",
+              updatedAt: new Date()
+            }
+          }
+        );
+
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Service name must produce at least 3 valid characters."
+          },
+          { status: 400 }
+        );
+      }
+
+      const requestedDays = Number(body.days ?? bot.durationDays);
+
+      const templateId =
+        typeof body.template_id === "string"
+          ? body.template_id.trim()
+          : undefined;
+
+      try {
+        const result = await deployBwmBot({
+          app_name: appName,
+          session_id: sessionId.trim(),
+          days: requestedDays,
+          custom_name: projectName,
+          template_id: templateId
+        });
+
+        const bwmDeploymentId = result.data?.id;
+
+        if (bwmDeploymentId === undefined || bwmDeploymentId === null) {
+          await db.collection("bots").updateOne(
+            { deploymentId, userId: user.id },
+            {
+              $set: {
+                status: "deployment_unknown",
+                providerResponseReceived: true,
+                updatedAt: new Date()
+              }
+            }
+          );
+
+          return NextResponse.json(
+            {
+              success: false,
+              deploymentId,
+              status: "deployment_unknown",
+              error: "BWM accepted a response without a deployment ID. Check your BWM dashboard before trying again."
+            },
+            { status: 502 }
+          );
+        }
+
+        await db.collection("bots").updateOne(
+          { deploymentId, userId: user.id },
+          {
+            $set: {
+              status: result.data.status || "deploying",
+              serviceId: String(bwmDeploymentId),
+              providerDeploymentId: String(bwmDeploymentId),
+              appName: result.data.app_name || appName,
+              templateId: result.data.template_id || templateId || null,
+              chargedXd: result.charged_xd ?? null,
+              updatedAt: new Date()
+            }
+          }
+        );
+
+        return NextResponse.json({
+          success: true,
+          deploymentId,
+          serviceId: String(bwmDeploymentId),
+          appName: result.data.app_name || appName,
+          status: result.data.status || "deploying",
+          provider: "bwm",
+          chargedXd: result.charged_xd ?? null
+        });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "BWM deployment failed.";
+
+        const uncertain = message.includes("Could not reach BWM-XMD");
+
+        await db.collection("bots").updateOne(
+          { deploymentId, userId: user.id },
+          {
+            $set: {
+              status: uncertain ? "deployment_unknown" : "failed",
+              updatedAt: new Date()
+            }
+          }
+        );
+
+        return NextResponse.json(
+          {
+            success: false,
+            deploymentId,
+            status: uncertain ? "deployment_unknown" : "failed",
+            error: message
+          },
+          { status: uncertain ? 502 : 500 }
+        );
+      }
+    }
+
     const installationValue =
       bot.enzonic?.installationId ||
       process.env.ENZONIC_INSTALLATION_ID;
@@ -111,6 +259,16 @@ export async function POST(request: NextRequest) {
       !Number.isSafeInteger(installationId) ||
       installationId <= 0
     ) {
+      await db.collection("bots").updateOne(
+        { deploymentId, userId: user.id },
+        {
+          $set: {
+            status: "failed",
+            updatedAt: new Date()
+          }
+        }
+      );
+
       return NextResponse.json(
         {
           success: false,
@@ -119,21 +277,6 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
-
-    db = await getDatabase();
-    deploymentId = randomUUID();
-
-    await db.collection("bots").insertOne({
-      deploymentId,
-      userId: user.id,
-      botId: bot.id,
-      name: projectName,
-      type: bot.name,
-      status: "provisioning",
-      provider: "enzonic",
-      createdAt: new Date(),
-      updatedAt: new Date()
-    });
 
     try {
       const envVars: Record<string, string> = {
@@ -183,7 +326,8 @@ export async function POST(request: NextRequest) {
         success: true,
         deploymentId,
         serviceId: providerProjectId,
-        status: "provisioning"
+        status: "provisioning",
+        provider: "enzonic"
       });
     } catch (error) {
       await db.collection("bots").updateOne(
