@@ -7,6 +7,7 @@ type BwmResponse<T = unknown> = {
   data: T;
   balance_after?: number;
   charged_xd?: number;
+  chargedXd?: number;
   message?: string;
 };
 
@@ -55,11 +56,23 @@ export type BwmDeployInput = {
   template_id?: string;
 };
 
+export type BwmRecoverInput = {
+  recovery_app_name: string;
+  session_id: string;
+  template_id?: string;
+  env_vars?: Record<string, string>;
+};
+
+export type BwmEnvironmentVariables = {
+  env_vars?: Record<string, string>;
+  [key: string]: unknown;
+};
+
 function getApiKey(): string {
   const key = process.env.BWM_API_KEY;
 
   if (!key) {
-    throw new Error("BWM_API_KEY is missing from the server environment.");
+    throw new Error("Deployment service is not configured.");
   }
 
   return key;
@@ -86,7 +99,7 @@ async function bwmRequest<T>(
     });
   } catch {
     throw new Error(
-      "Could not reach BWM-XMD. Check the API connection before retrying a paid request."
+      "Deployment service is temporarily unreachable. Check the deployment status before retrying."
     );
   }
 
@@ -105,34 +118,41 @@ async function bwmRequest<T>(
   if (!response.ok || result?.success === false) {
     switch (response.status) {
       case 400:
-        throw new Error("BWM-XMD rejected the request. Check the submitted details.");
+        throw new Error("The deployment request contains invalid details.");
       case 401:
-        throw new Error("BWM-XMD API key is invalid or unauthorized.");
+        throw new Error("Deployment service authentication failed.");
       case 402:
-        throw new Error("Insufficient BWM-XMD wallet balance.");
+        throw new Error("The hosting service has insufficient provider funds.");
       case 403:
-        throw new Error("BWM-XMD API access is disabled or the account is blocked.");
+        throw new Error("The requested hosting operation is not permitted.");
       case 404:
-        throw new Error("The requested BWM-XMD resource was not found.");
+        throw new Error("The requested bot or deployment was not found.");
       case 502:
-        throw new Error("BWM-XMD upstream service failed. Check deployment status before retrying.");
+        throw new Error("The hosting service encountered an upstream error. Check deployment status before retrying.");
       default:
-        throw new Error(
-          `BWM-XMD API request failed (${response.status || "unknown status"}).`
-        );
+        throw new Error("The hosting service could not complete the request.");
     }
   }
 
   if (!result) {
-    throw new Error("BWM-XMD returned an invalid response.");
+    throw new Error("The hosting service returned an invalid response.");
   }
 
   return result as T;
 }
 
+function validateBotId(id: string): string {
+  const value = String(id ?? "").trim();
+
+  if (!value || value.length > 200) {
+    throw new Error("A valid deployment ID is required.");
+  }
+
+  return encodeURIComponent(value);
+}
+
 /**
- * Get BWM account wallet balance.
- * Read-only endpoint.
+ * Account information.
  */
 export async function getBwmBalance(currency = "GHS") {
   const query = new URLSearchParams({ currency });
@@ -142,17 +162,12 @@ export async function getBwmBalance(currency = "GHS") {
   );
 }
 
-/**
- * Get recent BWM API account transactions.
- * Read-only endpoint.
- */
 export async function getBwmOrders() {
   return bwmRequest<BwmResponse<unknown[]>>("/account/orders");
 }
 
 /**
- * Get live BWM bot hosting prices.
- * Read-only endpoint.
+ * Read-only catalogue.
  */
 export async function getBwmPricing(currency = "GHS") {
   const query = new URLSearchParams({ currency });
@@ -162,19 +177,16 @@ export async function getBwmPricing(currency = "GHS") {
   );
 }
 
-/**
- * Get available BWM deployment templates.
- * Read-only endpoint.
- */
 export async function getBwmTemplates() {
-  return bwmRequest<BwmResponse<BwmTemplate[]>>("/bots/templates");
+  return bwmRequest<BwmResponse<BwmTemplate[]>>(
+    "/bots/templates"
+  );
 }
 
 /**
- * Deploy a bot through BWM-XMD.
- *
- * This is a paid operation. Do not automatically retry
- * if the request times out or the connection is interrupted.
+ * Deploy a bot.
+ * This is a paid operation.
+ * Do not automatically retry an uncertain request.
  */
 export async function deployBwmBot(input: BwmDeployInput) {
   const appName = input.app_name.trim().toLowerCase();
@@ -191,14 +203,14 @@ export async function deployBwmBot(input: BwmDeployInput) {
   }
 
   if (!Number.isInteger(input.days) || input.days <= 0) {
-    throw new Error("A valid BWM hosting duration is required.");
+    throw new Error("A valid hosting duration is required.");
   }
 
   if (
     input.template_id !== undefined &&
     !input.template_id.trim()
   ) {
-    throw new Error("Invalid BWM template ID.");
+    throw new Error("Invalid deployment template.");
   }
 
   const payload: Record<string, unknown> = {
@@ -211,12 +223,184 @@ export async function deployBwmBot(input: BwmDeployInput) {
     payload.custom_name = input.custom_name.trim();
   }
 
-  if (input.template_id) {
+  if (input.template_id?.trim()) {
     payload.template_id = input.template_id.trim();
   }
 
-  return bwmRequest<BwmResponse<BwmDeployment>>("/bots/deploy", {
-    method: "POST",
-    body: JSON.stringify(payload),
+  return bwmRequest<BwmResponse<BwmDeployment>>(
+    "/bots/deploy",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+/**
+ * Recover an existing deployment.
+ */
+export async function recoverBwmBot(input: BwmRecoverInput) {
+  const recoveryAppName = input.recovery_app_name.trim();
+  const sessionId = input.session_id.trim();
+
+  if (!recoveryAppName || recoveryAppName.length > 200) {
+    throw new Error("A valid recovery app name is required.");
+  }
+
+  if (!sessionId || sessionId.length > 20000) {
+    throw new Error("A valid WhatsApp session ID is required.");
+  }
+
+  return bwmRequest<BwmResponse<BwmDeployment>>(
+    "/bots/recover",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        recovery_app_name: recoveryAppName,
+        session_id: sessionId,
+        ...(input.template_id
+          ? { template_id: input.template_id }
+          : {}),
+        ...(input.env_vars
+          ? { env_vars: input.env_vars }
+          : {}),
+      }),
+    }
+  );
+}
+
+/**
+ * List deployments.
+ */
+export async function getBwmBots() {
+  return bwmRequest<BwmResponse<BwmDeployment[]>>(
+    "/bots"
+  );
+}
+
+/**
+ * Get one deployment.
+ */
+export async function getBwmBot(id: string) {
+  return bwmRequest<BwmResponse<BwmDeployment>>(
+    `/bots/${validateBotId(id)}`
+  );
+}
+
+/**
+ * Start a deployment.
+ */
+export async function startBwmBot(id: string) {
+  return bwmRequest<BwmResponse<BwmDeployment>>(
+    `/bots/${validateBotId(id)}/start`,
+    { method: "POST" }
+  );
+}
+
+/**
+ * Stop a deployment.
+ */
+export async function stopBwmBot(id: string) {
+  return bwmRequest<BwmResponse<BwmDeployment>>(
+    `/bots/${validateBotId(id)}/stop`,
+    { method: "POST" }
+  );
+}
+
+/**
+ * Restart a deployment.
+ */
+export async function restartBwmBot(id: string) {
+  return bwmRequest<BwmResponse<BwmDeployment>>(
+    `/bots/${validateBotId(id)}/restart`,
+    { method: "POST" }
+  );
+}
+
+/**
+ * Read deployment logs.
+ */
+export async function getBwmBotLogs(
+  id: string,
+  lines = 100,
+  type: "app" | "build" = "app"
+) {
+  const safeLines = Math.min(
+    500,
+    Math.max(1, Math.floor(Number(lines) || 100))
+  );
+
+  const query = new URLSearchParams({
+    lines: String(safeLines),
+    type,
   });
+
+  return bwmRequest<BwmResponse<unknown>>(
+    `/bots/${validateBotId(id)}/logs?${query.toString()}`
+  );
+}
+
+/**
+ * Read deployment environment variables.
+ */
+export async function getBwmBotVars(id: string) {
+  return bwmRequest<BwmResponse<BwmEnvironmentVariables>>(
+    `/bots/${validateBotId(id)}/vars`
+  );
+}
+
+/**
+ * Update deployment environment variables.
+ */
+export async function updateBwmBotVars(
+  id: string,
+  envVars: Record<string, string>,
+  triggerRebuild = false
+) {
+  if (!envVars || typeof envVars !== "object" || Array.isArray(envVars)) {
+    throw new Error("Valid environment variables are required.");
+  }
+
+  return bwmRequest<BwmResponse<unknown>>(
+    `/bots/${validateBotId(id)}/vars`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        env_vars: envVars,
+        trigger_rebuild: triggerRebuild,
+      }),
+    }
+  );
+}
+
+/**
+ * Extend hosting duration.
+ * This is a paid provider operation.
+ */
+export async function extendBwmBot(
+  id: string,
+  days: number
+) {
+  if (!Number.isInteger(days) || days <= 0) {
+    throw new Error("A valid extension duration is required.");
+  }
+
+  return bwmRequest<BwmResponse<BwmDeployment>>(
+    `/bots/${validateBotId(id)}/extend`,
+    {
+      method: "POST",
+      body: JSON.stringify({ days }),
+    }
+  );
+}
+
+/**
+ * Delete a deployment.
+ * Use only when recovery/deletion is required.
+ */
+export async function deleteBwmBot(id: string) {
+  return bwmRequest<BwmResponse<unknown>>(
+    `/bots/${validateBotId(id)}`,
+    { method: "DELETE" }
+  );
 }
