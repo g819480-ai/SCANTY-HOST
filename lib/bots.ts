@@ -146,7 +146,7 @@ export const BOTS: Bot[] = [
     developer: "Shehbaz",
     description:
       "WhatsApp multi-device bot with QR-less pairing.",
-    image: "/bots/shehbaz-md.jpg",
+    image: "https://i.ibb.co/zVL8WkrD/IMG-1441.png",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
