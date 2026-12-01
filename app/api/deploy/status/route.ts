@@ -9,10 +9,7 @@ import { getBwmBot } from "@/lib/bwm";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function getNestedValue(
-  value: unknown,
-  keys: string[]
-): unknown {
+function getNestedValue(value: unknown, keys: string[]): unknown {
   if (!value || typeof value !== "object") return undefined;
 
   const data = value as Record<string, unknown>;
@@ -53,10 +50,7 @@ function getProviderUrl(value: unknown): string | undefined {
 function normalizeStatus(value: unknown): string {
   const status = String(value ?? "").toLowerCase();
 
-  if (
-    status.includes("stop") ||
-    status.includes("suspend")
-  ) {
+  if (status.includes("stop") || status.includes("suspend")) {
     return "stopped";
   }
 
@@ -84,12 +78,106 @@ function normalizeStatus(value: unknown): string {
     status.includes("deploy") ||
     status.includes("build") ||
     status.includes("pending") ||
-    status.includes("queue")
+    status.includes("queue") ||
+    status.includes("create")
   ) {
     return "building";
   }
 
   return status || "building";
+}
+
+async function chargeAfterReady(
+  db: Awaited<ReturnType<typeof getDatabase>>,
+  deployment: Record<string, any>,
+  userId: string
+) {
+  const deploymentId = String(deployment.deploymentId);
+  const price = Number(deployment.priceGhs ?? 10);
+  const paymentStatus = String(deployment.paymentStatus ?? "pending");
+
+  if (paymentStatus === "paid") {
+    return { paymentStatus: "paid", status: "ready" };
+  }
+
+  if (!["pending", "payment_required"].includes(paymentStatus)) {
+    return { paymentStatus, status: "ready" };
+  }
+
+  // Claim the one-time charge. Only one poll can claim it.
+  const claim = await db.collection("bots").updateOne(
+    {
+      deploymentId,
+      userId,
+      paymentStatus: { $in: ["pending", "payment_required"] },
+    },
+    {
+      $set: {
+        paymentStatus: "charging",
+        updatedAt: new Date(),
+      },
+    }
+  );
+
+  if (claim.modifiedCount !== 1) {
+    const latest = await db.collection("bots").findOne(
+      { deploymentId, userId },
+      { projection: { paymentStatus: 1 } }
+    );
+
+    return {
+      paymentStatus: String(latest?.paymentStatus ?? "charging"),
+      status: "ready",
+    };
+  }
+
+  const debit = await db.collection("users").updateOne(
+    {
+      _id: userId,
+      $expr: {
+        $gte: [
+          { $ifNull: ["$balanceGhs", 0] },
+          price,
+        ],
+      },
+    },
+    {
+      $inc: { balanceGhs: -price },
+    }
+  );
+
+  if (debit.modifiedCount !== 1) {
+    await db.collection("bots").updateOne(
+      { deploymentId, userId, paymentStatus: "charging" },
+      {
+        $set: {
+          status: "payment_required",
+          paymentStatus: "payment_required",
+          chargedGhs: 0,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    return {
+      paymentStatus: "payment_required",
+      status: "payment_required",
+    };
+  }
+
+  await db.collection("bots").updateOne(
+    { deploymentId, userId, paymentStatus: "charging" },
+    {
+      $set: {
+        paymentStatus: "paid",
+        chargedGhs: price,
+        status: "ready",
+        updatedAt: new Date(),
+      },
+    }
+  );
+
+  return { paymentStatus: "paid", status: "ready" };
 }
 
 export async function GET(request: NextRequest) {
@@ -118,10 +206,7 @@ export async function GET(request: NextRequest) {
 
     if (!deploymentId) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Deployment ID is required.",
-        },
+        { success: false, error: "Deployment ID is required." },
         { status: 400 }
       );
     }
@@ -135,15 +220,12 @@ export async function GET(request: NextRequest) {
 
     if (!deployment) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Deployment not found.",
-        },
+        { success: false, error: "Deployment not found." },
         { status: 404 }
       );
     }
 
-    // BWM deployment status
+    // Check BWM deployment status.
     if (
       String(deployment.provider ?? "").toLowerCase().includes("bwm") &&
       deployment.serviceId
@@ -156,11 +238,87 @@ export async function GET(request: NextRequest) {
       const providerUrl = getProviderUrl(providerResult);
       const nextStatus = normalizeStatus(providerStatus);
 
-      await db.collection("bots").updateOne(
-        {
+      if (nextStatus === "failed") {
+        await db.collection("bots").updateOne(
+          { deploymentId, userId: user.id },
+          {
+            $set: {
+              status: "failed",
+              paymentStatus:
+                deployment.paymentStatus === "paid"
+                  ? "paid"
+                  : "not_charged",
+              chargedGhs:
+                deployment.paymentStatus === "paid"
+                  ? Number(deployment.chargedGhs ?? deployment.priceGhs ?? 10)
+                  : 0,
+              providerStatus: providerStatus || null,
+              updatedAt: new Date(),
+            },
+          }
+        );
+
+        return NextResponse.json({
+          success: true,
+          status: "failed",
+          paymentStatus:
+            deployment.paymentStatus === "paid"
+              ? "paid"
+              : "not_charged",
+          chargedGhs:
+            deployment.paymentStatus === "paid"
+              ? Number(deployment.chargedGhs ?? deployment.priceGhs ?? 10)
+              : 0,
+          serviceId: String(deployment.serviceId),
           deploymentId,
-          userId: user.id,
-        },
+        });
+      }
+
+      if (nextStatus === "ready") {
+        const payment = await chargeAfterReady(
+          db,
+          deployment as Record<string, any>,
+          user.id
+        );
+
+        if (payment.paymentStatus === "payment_required") {
+          return NextResponse.json({
+            success: true,
+            status: "payment_required",
+            paymentStatus: "payment_required",
+            chargedGhs: 0,
+            serviceId: String(deployment.serviceId),
+            deploymentId,
+            error: "The bot is ready, but your wallet needs GHS 10.00 before it can be activated.",
+          });
+        }
+
+        await db.collection("bots").updateOne(
+          { deploymentId, userId: user.id },
+          {
+            $set: {
+              status: "ready",
+              providerStatus: providerStatus || null,
+              paymentStatus: "paid",
+              ...(providerUrl ? { url: providerUrl } : {}),
+              updatedAt: new Date(),
+            },
+          }
+        );
+
+        return NextResponse.json({
+          success: true,
+          status: "ready",
+          paymentStatus: "paid",
+          chargedGhs: Number(deployment.priceGhs ?? 10),
+          serviceId: String(deployment.serviceId),
+          url: providerUrl ?? deployment.url ?? null,
+          deploymentId,
+        });
+      }
+
+      await db.collection("bots").updateOne(
+        { deploymentId, userId: user.id },
         {
           $set: {
             status: nextStatus,
@@ -174,6 +332,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         success: true,
         status: nextStatus,
+        paymentStatus: deployment.paymentStatus ?? "pending",
+        chargedGhs: 0,
         serviceId: String(deployment.serviceId),
         url: providerUrl ?? deployment.url ?? null,
         deploymentId,
@@ -194,10 +354,7 @@ export async function GET(request: NextRequest) {
       const nextStatus = normalizeStatus(providerStatus);
 
       await db.collection("bots").updateOne(
-        {
-          deploymentId,
-          userId: user.id,
-        },
+        { deploymentId, userId: user.id },
         {
           $set: {
             status: nextStatus,
@@ -217,7 +374,6 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Keep stored status for older deployments without a provider ID.
     return NextResponse.json({
       success: true,
       status: deployment.status ?? "unknown",
