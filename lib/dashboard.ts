@@ -1,6 +1,8 @@
 import { getDatabase } from "./mongodb";
 
-export async function getDashboardData(userId: string) {
+export async function getDashboardData(
+  userId: string
+) {
   const db = await getDatabase();
 
   const user = await db
@@ -19,15 +21,24 @@ export async function getDashboardData(userId: string) {
     .toArray();
 
   return {
-    walletBalance: Number(user?.balanceGhs ?? 0),
+    walletBalance: Number(
+      user?.balanceGhs ?? 0
+    ),
 
     bots: bots.map((bot) => ({
       id: String(bot._id),
       name: String(bot.name ?? ""),
       type: String(bot.type ?? ""),
-      status: String(bot.status ?? "unknown"),
-      serviceId: String(bot.serviceId ?? ""),
-      createdAt: bot.createdAt ?? null,
+      status: String(
+        bot.status ?? "unknown"
+      ),
+      serviceId: String(
+        bot.serviceId ?? ""
+      ),
+      createdAt:
+        bot.createdAt ?? null,
+      expiresAt:
+        bot.expiresAt ?? null,
     })),
   };
 }
