@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const BOT_PRICE_GHS = 10;
+const DEFAULT_DAYS = 35;
 
 function getProviderProjectId(value: unknown): string | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -148,15 +149,8 @@ export async function POST(request: NextRequest) {
     db = await getDatabase();
 
     /*
-     * Every bot deployment costs the customer
-     * GHS 10 from the SCANTY HOST balance.
-     *
-     * This is completely separate from BWM-XMD's
-     * own XD provider charge.
-     *
-     * The debit is atomic, so two simultaneous
-     * deployment requests cannot spend the same
-     * GHS balance.
+     * Every new bot deployment costs GHS 10.
+     * BWM-XMD's own XD charge remains separate.
      */
     const debitResult = await db
       .collection<{
@@ -168,14 +162,20 @@ export async function POST(request: NextRequest) {
           _id: user.id,
           $expr: {
             $gte: [
-              { $ifNull: ["$balanceGhs", 0] },
+              {
+                $ifNull: [
+                  "$balanceGhs",
+                  0,
+                ],
+              },
               BOT_PRICE_GHS,
             ],
           },
         },
         {
           $inc: {
-            balanceGhs: -BOT_PRICE_GHS,
+            balanceGhs:
+              -BOT_PRICE_GHS,
           },
         }
       );
@@ -195,29 +195,50 @@ export async function POST(request: NextRequest) {
 
     deploymentId = randomUUID();
 
-    const isBwm = bot.id === "bwm-xmd";
+    const isBwm =
+      bot.id === "bwm-xmd";
 
-    const provider = isBwm
-      ? "bwm"
-      : "enzonic";
+    const provider =
+      isBwm
+        ? "bwm"
+        : "enzonic";
+
+    const createdAt = new Date();
+
+    const expiresAt =
+      new Date(
+        createdAt.getTime() +
+          DEFAULT_DAYS *
+            24 *
+            60 *
+            60 *
+            1000
+      );
 
     try {
-      await db.collection("bots").insertOne({
-        deploymentId,
-        userId: user.id,
-        botId: bot.id,
-        name: projectName,
-        type: bot.name,
-        status: "provisioning",
-        provider,
-        priceGhs: BOT_PRICE_GHS,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
+      await db
+        .collection("bots")
+        .insertOne({
+          deploymentId,
+          userId: user.id,
+          botId: bot.id,
+          name: projectName,
+          type: bot.name,
+          status: "provisioning",
+          provider,
+          priceGhs:
+            BOT_PRICE_GHS,
+
+          createdAt,
+          expiresAt,
+
+          updatedAt:
+            new Date(),
+        });
     } catch (error) {
       /*
-       * The GHS charge succeeded but the deployment
-       * record could not be created, so refund it.
+       * Deployment record failed,
+       * so refund GHS 10.
        */
       await db
         .collection<{
@@ -225,30 +246,34 @@ export async function POST(request: NextRequest) {
           balanceGhs?: number;
         }>("users")
         .updateOne(
-          { _id: user.id },
+          {
+            _id: user.id,
+          },
           {
             $inc: {
-              balanceGhs: BOT_PRICE_GHS,
+              balanceGhs:
+                BOT_PRICE_GHS,
             },
           }
         );
 
-      balanceCharged = false;
+      balanceCharged =
+        false;
 
       throw error;
     }
 
     /*
-     * BWM-XMD
+     * BWM-XMD deployment.
      *
-     * The customer's GHS 10 charge above is SCANTY HOST's
-     * own hosting fee.
-     *
-     * BWM-XMD's charged_xd is completely separate.
+     * Customer pays SCANTY HOST GHS 10.
+     * BWM provider billing remains separate.
      */
     if (isBwm) {
       const appName =
-        createBwmAppName(projectName);
+        createBwmAppName(
+          projectName
+        );
 
       if (appName.length < 3) {
         await db
@@ -256,12 +281,15 @@ export async function POST(request: NextRequest) {
           .updateOne(
             {
               deploymentId,
-              userId: user.id,
+              userId:
+                user.id,
             },
             {
               $set: {
-                status: "failed",
-                updatedAt: new Date(),
+                status:
+                  "failed",
+                updatedAt:
+                  new Date(),
               },
             }
           );
@@ -269,32 +297,45 @@ export async function POST(request: NextRequest) {
         await db
           .collection("users")
           .updateOne(
-            { _id: user.id },
+            {
+              _id:
+                user.id,
+            },
             {
               $inc: {
-                balanceGhs: BOT_PRICE_GHS,
+                balanceGhs:
+                  BOT_PRICE_GHS,
               },
             }
           );
 
-        balanceCharged = false;
+        balanceCharged =
+          false;
 
         return NextResponse.json(
           {
-            success: false,
+            success:
+              false,
             error:
               "Service name must produce at least 3 valid characters.",
           },
-          { status: 400 }
+          {
+            status:
+              400,
+          }
         );
       }
 
-      const requestedDays = Number(
-        body.days ?? bot.durationDays
-      );
+      const requestedDays =
+        Number(
+          body.days ??
+            bot.durationDays
+        );
 
       if (
-        !Number.isSafeInteger(requestedDays) ||
+        !Number.isSafeInteger(
+          requestedDays
+        ) ||
         requestedDays <= 0
       ) {
         await db
@@ -302,12 +343,15 @@ export async function POST(request: NextRequest) {
           .updateOne(
             {
               deploymentId,
-              userId: user.id,
+              userId:
+                user.id,
             },
             {
               $set: {
-                status: "failed",
-                updatedAt: new Date(),
+                status:
+                  "failed",
+                updatedAt:
+                  new Date(),
               },
             }
           );
@@ -315,33 +359,47 @@ export async function POST(request: NextRequest) {
         await db
           .collection("users")
           .updateOne(
-            { _id: user.id },
+            {
+              _id:
+                user.id,
+            },
             {
               $inc: {
-                balanceGhs: BOT_PRICE_GHS,
+                balanceGhs:
+                  BOT_PRICE_GHS,
               },
             }
           );
 
-        balanceCharged = false;
+        balanceCharged =
+          false;
 
         return NextResponse.json(
           {
-            success: false,
+            success:
+              false,
             error:
               "A valid BWM-XMD hosting duration is required.",
           },
-          { status: 400 }
+          {
+            status:
+              400,
+          }
         );
       }
 
       try {
         const result =
           await deployBwmBot({
-            app_name: appName,
+            app_name:
+              appName,
+
             session_id:
               sessionId.trim(),
-            days: requestedDays,
+
+            days:
+              requestedDays,
+
             custom_name:
               projectName,
           });
@@ -352,14 +410,16 @@ export async function POST(request: NextRequest) {
         if (
           bwmDeploymentId ===
             undefined ||
-          bwmDeploymentId === null
+          bwmDeploymentId ===
+            null
         ) {
           await db
             .collection("bots")
             .updateOne(
               {
                 deploymentId,
-                userId: user.id,
+                userId:
+                  user.id,
               },
               {
                 $set: {
@@ -373,22 +433,20 @@ export async function POST(request: NextRequest) {
               }
             );
 
-          /*
-           * Do NOT refund here.
-           *
-           * BWM may have created the deployment even
-           * though it did not return an ID.
-           */
           return NextResponse.json(
             {
-              success: false,
+              success:
+                false,
               deploymentId,
               status:
                 "deployment_unknown",
               error:
                 "BWM accepted a response without a deployment ID. Check your BWM dashboard before trying again.",
             },
-            { status: 502 }
+            {
+              status:
+                502,
+            }
           );
         }
 
@@ -397,7 +455,8 @@ export async function POST(request: NextRequest) {
           .updateOne(
             {
               deploymentId,
-              userId: user.id,
+              userId:
+                user.id,
             },
             {
               $set: {
@@ -438,28 +497,42 @@ export async function POST(request: NextRequest) {
           );
 
         return NextResponse.json({
-          success: true,
+          success:
+            true,
+
           deploymentId,
+
           serviceId:
             String(
               bwmDeploymentId
             ),
+
           appName:
             result.data
               ?.app_name ||
             appName,
+
           status:
             result.data
               ?.status ||
             "deploying",
+
           provider:
             "bwm",
+
           chargedXd:
             result
               .charged_xd ??
             null,
+
           chargedGhs:
             BOT_PRICE_GHS,
+
+          expiresAt:
+            expiresAt.toISOString(),
+
+          days:
+            DEFAULT_DAYS,
         });
       } catch (error) {
         const errorMessage =
@@ -477,7 +550,8 @@ export async function POST(request: NextRequest) {
           .updateOne(
             {
               deploymentId,
-              userId: user.id,
+              userId:
+                user.id,
             },
             {
               $set: {
@@ -485,20 +559,13 @@ export async function POST(request: NextRequest) {
                   uncertain
                     ? "deployment_unknown"
                     : "failed",
+
                 updatedAt:
                   new Date(),
               },
             }
           );
 
-        /*
-         * Only refund when we know BWM deployment
-         * definitely failed.
-         *
-         * If the provider cannot be reached, keep
-         * the charge because the deployment state
-         * may be unknown.
-         */
         if (
           !uncertain &&
           balanceCharged
@@ -506,7 +573,10 @@ export async function POST(request: NextRequest) {
           await db
             .collection("users")
             .updateOne(
-              { _id: user.id },
+              {
+                _id:
+                  user.id,
+              },
               {
                 $inc: {
                   balanceGhs:
@@ -515,17 +585,22 @@ export async function POST(request: NextRequest) {
               }
             );
 
-          balanceCharged = false;
+          balanceCharged =
+            false;
         }
 
         return NextResponse.json(
           {
-            success: false,
+            success:
+              false,
+
             deploymentId,
+
             status:
               uncertain
                 ? "deployment_unknown"
                 : "failed",
+
             error:
               errorMessage,
           },
@@ -540,13 +615,11 @@ export async function POST(request: NextRequest) {
     }
 
     /*
-     * Enzonic deployment
-     *
-     * The customer's GHS 10 SCANTY HOST charge has
-     * already been applied above.
+     * Enzonic deployment.
      */
     const installationValue =
-      bot.enzonic?.installationId ||
+      bot.enzonic
+        ?.installationId ||
       process.env
         .ENZONIC_INSTALLATION_ID;
 
@@ -567,7 +640,8 @@ export async function POST(request: NextRequest) {
         .updateOne(
           {
             deploymentId,
-            userId: user.id,
+            userId:
+              user.id,
           },
           {
             $set: {
@@ -582,7 +656,10 @@ export async function POST(request: NextRequest) {
       await db
         .collection("users")
         .updateOne(
-          { _id: user.id },
+          {
+            _id:
+              user.id,
+          },
           {
             $inc: {
               balanceGhs:
@@ -591,15 +668,20 @@ export async function POST(request: NextRequest) {
           }
         );
 
-      balanceCharged = false;
+      balanceCharged =
+        false;
 
       return NextResponse.json(
         {
-          success: false,
+          success:
+            false,
           error:
             "A valid Enzonic GitHub installation ID is required.",
         },
-        { status: 500 }
+        {
+          status:
+            500,
+        }
       );
     }
 
@@ -681,7 +763,8 @@ export async function POST(request: NextRequest) {
         .updateOne(
           {
             deploymentId,
-            userId: user.id,
+            userId:
+              user.id,
           },
           {
             $set: {
@@ -700,16 +783,28 @@ export async function POST(request: NextRequest) {
         );
 
       return NextResponse.json({
-        success: true,
+        success:
+          true,
+
         deploymentId,
+
         serviceId:
           providerProjectId,
+
         status:
           "provisioning",
+
         provider:
           "enzonic",
+
         chargedGhs:
           BOT_PRICE_GHS,
+
+        expiresAt:
+          expiresAt.toISOString(),
+
+        days:
+          DEFAULT_DAYS,
       });
     } catch (error) {
       await db
@@ -717,7 +812,8 @@ export async function POST(request: NextRequest) {
         .updateOne(
           {
             deploymentId,
-            userId: user.id,
+            userId:
+              user.id,
           },
           {
             $set: {
@@ -729,15 +825,16 @@ export async function POST(request: NextRequest) {
           }
         );
 
-      /*
-       * Enzonic deployment definitely failed,
-       * so return the customer's GHS 10.
-       */
-      if (balanceCharged) {
+      if (
+        balanceCharged
+      ) {
         await db
           .collection("users")
           .updateOne(
-            { _id: user.id },
+            {
+              _id:
+                user.id,
+            },
             {
               $inc: {
                 balanceGhs:
@@ -746,7 +843,8 @@ export async function POST(request: NextRequest) {
             }
           );
 
-        balanceCharged = false;
+        balanceCharged =
+          false;
       }
 
       throw error;
@@ -757,11 +855,6 @@ export async function POST(request: NextRequest) {
       error
     );
 
-    /*
-     * Safety net: if the request failed after charging
-     * but before the deployment was marked uncertain,
-     * refund the customer's GHS 10.
-     */
     if (
       db &&
       userId &&
@@ -771,7 +864,10 @@ export async function POST(request: NextRequest) {
         await db
           .collection("users")
           .updateOne(
-            { _id: userId },
+            {
+              _id:
+                userId,
+            },
             {
               $inc: {
                 balanceGhs:
@@ -789,13 +885,17 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(
       {
-        success: false,
+        success:
+          false,
         error:
           error instanceof Error
             ? error.message
             : "Deployment failed.",
       },
-      { status: 500 }
+      {
+        status:
+          500,
+      }
     );
   }
 }
