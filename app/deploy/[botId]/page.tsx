@@ -96,20 +96,9 @@ export default function BotDeploymentPage() {
         },
         credentials: "include",
         body: JSON.stringify({
-          repo_full_name: selected.repository,
-          branch: selected.branch || "main",
+          bot_id: selected.id,
           project_name: botName.trim(),
-          install_command:
-            selected.enzonic?.installCommand ||
-            "npm install --no-audit --no-fund",
-          build_command: selected.enzonic?.buildCommand,
-          start_command:
-            selected.enzonic?.startCommand || "npm start",
-          output_directory: selected.enzonic?.outputDirectory,
-          env_vars: {
-  ...(selected.enzonic?.envVars || {}),
-  [selected.sessionEnvVar || "SESSION_ID"]: sessionId.trim(),
-},
+          session_id: sessionId.trim(),
         }),
       });
 
@@ -380,12 +369,16 @@ export default function BotDeploymentPage() {
               </div>
               <div className="deploy-summary-row">
                 <span>Session ID</span>
-                <strong>{sessionId.trim() ? "Provided" : "Not provided"}</strong>
+                <strong>
+                  {sessionId.trim() ? "Provided" : "Not provided"}
+                </strong>
               </div>
               <div className="deploy-summary-row">
                 <span>Pairing</span>
                 <strong>
-                  {selected.pairingUrl ? "External pairing" : "Not configured"}
+                  {selected.pairingUrl
+                    ? "External pairing"
+                    : "Not configured"}
                 </strong>
               </div>
               <div className="deploy-summary-row">
