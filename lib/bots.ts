@@ -41,6 +41,8 @@ export const BOTS: Bot[] = [
     priceGhs: HOST_PRICE_GHS,
     durationDays: HOST_DURATION_DAYS,
     deployedCount: 0,
+    repository: "g819480-ai/Keith",
+    branch: "main",
     status: "available",
     pairingUrl: "https://keithsite.top/keithpair",
     sessionEnvVar: "SESSION",
