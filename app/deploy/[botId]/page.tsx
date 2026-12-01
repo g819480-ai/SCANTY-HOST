@@ -45,6 +45,12 @@ export default function BotDeploymentPage() {
   }
 
   async function deployBot() {
+    if (!selected) {
+      setMessageType("error");
+      setMessage("Bot not found.");
+      return;
+    }
+
     setMessage("");
 
     if (selected.status !== "available") {
