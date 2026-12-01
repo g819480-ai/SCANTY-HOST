@@ -40,10 +40,9 @@ export default function BotDeploymentPage() {
     useState("");
   const [deploymentUrl, setDeploymentUrl] = useState("");
 
-  const isBwm = Boolean(selected?.bwmTemplateId);
-
   const available =
-    selected?.status === "available" && isBwm;
+    selected?.status === "available" &&
+    Boolean(selected.repository);
 
   useEffect(() => {
     if (!deploymentId) return;
