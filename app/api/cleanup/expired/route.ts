@@ -121,4 +121,4 @@ export async function GET(
     ranAt:
       now.toISOString(),
   });
-}o
+}
