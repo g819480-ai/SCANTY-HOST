@@ -101,7 +101,13 @@ async function chargeDeploymentOnce(
   deploymentId: string,
   price: number
 ): Promise<"paid" | "insufficient"> {
-  const users = db.collection("users");
+  // User IDs are strings in this application, not MongoDB ObjectIds.
+  const users = db.collection<{
+    _id: string;
+    balanceGhs?: number;
+    chargedDeploymentIds?: string[];
+    [key: string]: any;
+  }>("users");
 
   const debit = await users.updateOne(
     {
@@ -267,7 +273,8 @@ export async function GET(request: NextRequest) {
             chargedGhs: 0,
             serviceId: String(deployment.serviceId),
             deploymentId,
-            error: "Your bot is ready, but your wallet needs GHS 10.00 before activation.",
+            error:
+              "Your bot is ready, but your wallet needs GHS 10.00 before activation.",
           });
         }
 
@@ -312,9 +319,10 @@ export async function GET(request: NextRequest) {
         success: true,
         status: nextStatus,
         paymentStatus: deployment.paymentStatus ?? "pending",
-        chargedGhs: deployment.paymentStatus === "paid"
-          ? Number(deployment.chargedGhs ?? BOT_PRICE_GHS)
-          : 0,
+        chargedGhs:
+          deployment.paymentStatus === "paid"
+            ? Number(deployment.chargedGhs ?? BOT_PRICE_GHS)
+            : 0,
         serviceId: String(deployment.serviceId),
         url: providerUrl ?? deployment.url ?? null,
         deploymentId,
