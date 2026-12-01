@@ -101,9 +101,9 @@ export default function BotDeploymentPage() {
             selected.enzonic?.startCommand || "npm start",
           output_directory: selected.enzonic?.outputDirectory,
           env_vars: {
-            ...(selected.enzonic?.envVars || {}),
-            SESSION_ID: sessionId.trim(),
-          },
+  ...(selected.enzonic?.envVars || {}),
+  [selected.sessionEnvVar || "SESSION_ID"]: sessionId.trim(),
+},
         }),
       });
 
