@@ -1912,3 +1912,191 @@ footer span {
   }
 }
 
+ 
+/* SCANTY HOST — BLUE MARKETPLACE REDESIGN */
+
+:root {
+  --bg: #080b12;
+  --panel: #142338;
+  --line: #22334b;
+  --muted: #8998ae;
+  --purple: #2865ed;
+}
+
+body {
+  background: #080b12;
+  color: #f3f6ff;
+}
+
+.sidebar {
+  background: #080d16;
+  border-color: #1d2b40;
+}
+
+.brand b {
+  background: linear-gradient(135deg, #398bff, #1749c9);
+}
+
+.brand span {
+  color: #65a2ff;
+}
+
+.sidebar nav a.active,
+.sidebar nav a:hover {
+  background: #102c4b;
+  color: #3d91ff;
+}
+
+.side-bottom span {
+  color: #438fff;
+}
+
+.hero {
+  border-color: #244a79;
+  background:
+    radial-gradient(ellipse at 80% 30%, #1765b455, transparent 45%),
+    linear-gradient(110deg, #10233c, #142b46);
+}
+
+.hero h2 span {
+  color: #5fa7ff;
+}
+
+.hero a,
+.deploy-link {
+  background: linear-gradient(110deg, #1767ed, #267fe9);
+  color: white;
+}
+
+.hero a:hover,
+.deploy-link:hover {
+  background: #398bff;
+}
+
+.stats article,
+.bot-card {
+  background: #142338;
+  border-color: #203650;
+}
+
+.bot-card {
+  border-radius: 17px;
+}
+
+.bot-image-wrap {
+  height: 180px;
+  margin: -17px -17px 16px;
+  width: calc(100% + 34px);
+  border-radius: 15px 15px 0 0;
+  background: #10243b;
+}
+
+.bot-image {
+  object-fit: cover;
+}
+
+.bot-card h3 {
+  color: #f2f6ff;
+  font-size: 16px;
+}
+
+.bot-card p {
+  color: #a1aec2;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.bot-requirements {
+  border-color: #263a54;
+}
+
+.bot-requirements span {
+  color: #b3c1d5;
+}
+
+.available {
+  background: #123d37;
+  color: #55e1ae;
+}
+
+.coming {
+  background: #3b3020;
+  color: #e9c875;
+}
+
+.empty a {
+  color: #63a4ff;
+}
+
+.system-status {
+  border-color: #29496f;
+  color: #9bbfff;
+}
+
+.stats article > a {
+  background: #246ce7 !important;
+  color: #fff !important;
+}
+
+/* Mobile marketplace cards */
+@media (max-width: 650px) {
+  .content {
+    padding: 0 13px;
+  }
+
+  .bot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+  }
+
+  .bot-card {
+    padding: 11px;
+    border-radius: 15px;
+  }
+
+  .bot-image-wrap {
+    height: 125px;
+    margin: -11px -11px 12px;
+    width: calc(100% + 22px);
+  }
+
+  .bot-card h3 {
+    margin: 8px 0;
+    font-size: 13px;
+  }
+
+  .bot-card p {
+    min-height: 54px;
+    font-size: 10px;
+  }
+
+  .bot-requirements {
+    gap: 5px;
+    padding-top: 9px;
+  }
+
+  .bot-requirements span {
+    font-size: 9px;
+    overflow-wrap: anywhere;
+  }
+
+  .deploy-link,
+  .bot-card button {
+    padding: 10px 6px;
+    font-size: 9px;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 360px) {
+  .bot-grid {
+    gap: 8px;
+  }
+
+  .bot-image-wrap {
+    height: 105px;
+  }
+}
