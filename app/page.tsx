@@ -1,4 +1,3 @@
-
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -6,6 +5,7 @@ import { verifySession } from "@/lib/auth";
 import { getUserById } from "@/lib/users";
 import { getDashboardData } from "@/lib/dashboard";
 import { BOTS } from "@/lib/bots";
+import AddDaysButton from "@/components/add-days-button";
 
 export default async function DashboardPage() {
   const cookieStore = await cookies();
@@ -37,12 +37,14 @@ export default async function DashboardPage() {
     )
   ).length;
 
-  const stoppedBots = dashboard.bots.length - activeBots;
+  const stoppedBots =
+    dashboard.bots.length - activeBots;
 
   function getBotImage(botName: string) {
     const bot = BOTS.find(
       (item) =>
-        item.name.toLowerCase() === botName.toLowerCase()
+        item.name.toLowerCase() ===
+        botName.toLowerCase()
     );
 
     return bot?.image || "/bots/default-bot.jpg";
@@ -55,7 +57,9 @@ export default async function DashboardPage() {
           <b>S</b> SCANTY<span>HOST</span>
         </div>
 
-        <div className="side-label">MAIN MENU</div>
+        <div className="side-label">
+          MAIN MENU
+        </div>
 
         <nav>
           <Link href="/" className="active">
@@ -85,7 +89,10 @@ export default async function DashboardPage() {
       <main className="content">
         <header>
           <div>
-            <small>SCANTY HOST / CONTROL PANEL</small>
+            <small>
+              SCANTY HOST / CONTROL PANEL
+            </small>
+
             <h1>Dashboard</h1>
           </div>
 
@@ -102,8 +109,9 @@ export default async function DashboardPage() {
           </h2>
 
           <p>
-            Manage your WhatsApp bot deployments, account and
-            hosting resources from one place.
+            Manage your WhatsApp bot deployments,
+            account and hosting resources from one
+            place.
           </p>
 
           <Link href="/#marketplace">
@@ -111,13 +119,21 @@ export default async function DashboardPage() {
           </Link>
         </section>
 
-        <section className="stats" id="wallet">
+        <section
+          className="stats"
+          id="wallet"
+        >
           <article>
             <small>WALLET BALANCE</small>
+
             <strong>
-              GHS {dashboard.walletBalance.toFixed(2)}
+              GHS{" "}
+              {dashboard.walletBalance.toFixed(2)}
             </strong>
-            <span>Current account balance</span>
+
+            <span>
+              Current account balance
+            </span>
 
             <Link
               href="/deposit"
@@ -139,20 +155,32 @@ export default async function DashboardPage() {
 
           <article>
             <small>TOTAL BOTS</small>
-            <strong>{dashboard.bots.length}</strong>
-            <span>Registered deployments</span>
+            <strong>
+              {dashboard.bots.length}
+            </strong>
+            <span>
+              Registered deployments
+            </span>
           </article>
 
           <article>
             <small>ACTIVE BOTS</small>
-            <strong>{activeBots}</strong>
-            <span>Running or online</span>
+            <strong>
+              {activeBots}
+            </strong>
+            <span>
+              Running or online
+            </span>
           </article>
 
           <article>
             <small>OTHER STATUSES</small>
-            <strong>{stoppedBots}</strong>
-            <span>Not currently running</span>
+            <strong>
+              {stoppedBots}
+            </strong>
+            <span>
+              Not currently running
+            </span>
           </article>
         </section>
 
@@ -162,17 +190,24 @@ export default async function DashboardPage() {
           <h2>Bot Marketplace</h2>
 
           <p className="sub">
-            Explore the WhatsApp bots available on SCANTY HOST.
+            Explore the WhatsApp bots available
+            on SCANTY HOST.
           </p>
 
           <div className="bot-grid">
             {BOTS.map((bot) => {
-              const available = bot.status === "available";
+              const available =
+                bot.status === "available";
+
               const canDeploy =
-                available && Boolean(bot.repository);
+                available &&
+                Boolean(bot.repository);
 
               return (
-                <article className="bot-card" key={bot.id}>
+                <article
+                  className="bot-card"
+                  key={bot.id}
+                >
                   <div className="bot-image-wrap">
                     <img
                       src={bot.image}
@@ -182,16 +217,19 @@ export default async function DashboardPage() {
 
                     <span
                       className={
-                        bot.status === "coming-soon"
+                        bot.status ===
+                        "coming-soon"
                           ? "coming"
                           : available
                             ? "available"
                             : "coming"
                       }
                     >
-                      {bot.status === "coming-soon"
+                      {bot.status ===
+                      "coming-soon"
                         ? "COMING SOON"
-                        : bot.status === "maintenance"
+                        : bot.status ===
+                            "maintenance"
                           ? "MAINTENANCE"
                           : canDeploy
                             ? "AVAILABLE"
@@ -201,23 +239,33 @@ export default async function DashboardPage() {
 
                   <h3>{bot.name}</h3>
 
-                  <p>{bot.description}</p>
+                  <p>
+                    {bot.description}
+                  </p>
 
                   <div className="bot-requirements">
-                    <small>BOT INFORMATION</small>
+                    <small>
+                      BOT INFORMATION
+                    </small>
 
                     <span>
-                      Developer: {bot.developer}
+                      Developer:{" "}
+                      {bot.developer}
                     </span>
 
                     <span>
-                      Price: {bot.priceXmd} XMD /{" "}
+                      Price:{" "}
+                      {bot.priceXmd} XMD /{" "}
                       {bot.durationDays} days
                     </span>
                   </div>
 
-                  {bot.status === "coming-soon" ? (
-                    <button type="button" disabled>
+                  {bot.status ===
+                  "coming-soon" ? (
+                    <button
+                      type="button"
+                      disabled
+                    >
                       Coming Soon
                     </button>
                   ) : (
@@ -238,19 +286,28 @@ export default async function DashboardPage() {
 
         {/* DEPLOYED BOTS */}
 
-        <section className="instances" id="my-bots">
-          <h2>My Deployed Bots</h2>
+        <section
+          className="instances"
+          id="my-bots"
+        >
+          <h2>
+            My Deployed Bots
+          </h2>
 
           <p className="sub">
-            Live records associated with your account.
+            Live records associated with
+            your account.
           </p>
 
           {dashboard.bots.length === 0 ? (
             <div className="empty">
-              <strong>No deployed bots yet</strong>
+              <strong>
+                No deployed bots yet
+              </strong>
 
               <span>
-                Your actual deployments will appear here after
+                Your actual deployments
+                will appear here after
                 successful deployment.
               </span>
 
@@ -261,17 +318,27 @@ export default async function DashboardPage() {
           ) : (
             <div className="bot-grid">
               {dashboard.bots.map((bot) => (
-                <article className="bot-card" key={bot.id}>
+                <article
+                  className="bot-card"
+                  key={bot.id}
+                >
                   <div className="bot-image-wrap">
                     <img
-                      src={getBotImage(bot.type || bot.name)}
+                      src={getBotImage(
+                        bot.type ||
+                          bot.name
+                      )}
                       alt={`${bot.name} logo`}
                       className="bot-image"
                     />
 
                     <span
                       className={
-                        ["running", "online", "active"].includes(
+                        [
+                          "running",
+                          "online",
+                          "active",
+                        ].includes(
                           bot.status.toLowerCase()
                         )
                           ? "available"
@@ -282,15 +349,29 @@ export default async function DashboardPage() {
                     </span>
                   </div>
 
-                  <h3>{bot.name}</h3>
-                  <p>{bot.type}</p>
+                  <h3>
+                    {bot.name}
+                  </h3>
+
+                  <p>
+                    {bot.type}
+                  </p>
 
                   {bot.serviceId && (
                     <div className="bot-requirements">
-                      <small>SERVICE ID</small>
-                      <span>{bot.serviceId}</span>
+                      <small>
+                        SERVICE ID
+                      </small>
+
+                      <span>
+                        {bot.serviceId}
+                      </span>
                     </div>
                   )}
+
+                  <AddDaysButton
+                    botId={bot.id}
+                  />
                 </article>
               ))}
             </div>
@@ -299,26 +380,48 @@ export default async function DashboardPage() {
 
         {/* ACCOUNT INFORMATION */}
 
-        <section className="instances" id="account">
-          <h2>Account Information</h2>
+        <section
+          className="instances"
+          id="account"
+        >
+          <h2>
+            Account Information
+          </h2>
 
           <div className="bot-card">
             <div className="bot-requirements">
-              <small>ACCOUNT NAME</small>
+              <small>
+                ACCOUNT NAME
+              </small>
+
               <span>{name}</span>
 
-              <small>EMAIL ADDRESS</small>
-              <span>{user.email}</span>
+              <small>
+                EMAIL ADDRESS
+              </small>
 
-              <small>ACCOUNT ROLE</small>
-              <span>{user.role}</span>
+              <span>
+                {user.email}
+              </span>
+
+              <small>
+                ACCOUNT ROLE
+              </small>
+
+              <span>
+                {user.role}
+              </span>
             </div>
           </div>
         </section>
 
         <footer>
-          © {new Date().getFullYear()} SCANTY HOST.
-          <span>WhatsApp Bot Hosting Platform</span>
+          ©{" "}
+          {new Date().getFullYear()}{" "}
+          SCANTY HOST.
+          <span>
+            WhatsApp Bot Hosting Platform
+          </span>
         </footer>
       </main>
     </div>
