@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
 
     db = await getDatabase();
 
-    // Check the wallet without deducting anything.
+    // Check funds only. No deduction happens during deployment submission.
     const wallet = await db.collection("users").findOne(
       { _id: user.id },
       { projection: { balanceGhs: 1 } }
@@ -129,7 +129,7 @@ export async function POST(request: NextRequest) {
 
     const appName = createBwmAppName(projectName, deploymentId);
 
-    // Create an uncharged deployment record first.
+    // Record the request before contacting BWM.
     await db.collection("bots").insertOne({
       deploymentId,
       userId: user.id,
@@ -162,31 +162,33 @@ export async function POST(request: NextRequest) {
         template_id: bot.bwmTemplateId,
       });
     } catch (error) {
-      // No customer charge has been taken.
+      console.error("BWM deployment request error:", error);
+
+      // A network error may mean BWM received the request.
+      // Keep it unconfirmed, hidden and uncharged.
       await db.collection("bots").updateOne(
         { deploymentId, userId: user.id },
         {
           $set: {
-            status: "failed",
+            status: "deployment_unknown",
             paymentStatus: "not_charged",
+            chargedGhs: 0,
             deploymentError:
               error instanceof Error
                 ? error.message
-                : "The deployment could not be completed.",
+                : "Provider response could not be confirmed.",
             updatedAt: new Date(),
           },
         }
       );
 
-      console.error("BWM deployment error:", error);
-
       return NextResponse.json(
         {
           success: false,
           deploymentId,
-          status: "failed",
+          status: "deployment_unknown",
           chargedGhs: 0,
-          error: "Deployment failed. Your wallet was not charged.",
+          error: "We could not confirm the deployment. Your wallet was not charged. Please check the deployment before trying again.",
         },
         { status: 502 }
       );
@@ -216,32 +218,35 @@ export async function POST(request: NextRequest) {
           deploymentId,
           status: "deployment_unknown",
           chargedGhs: 0,
-          error: "The hosting service did not confirm a bot was created. No wallet charge was taken. Please check before trying again.",
+          error: "The hosting service did not confirm a bot was created. Your wallet was not charged. Please check before trying again.",
         },
         { status: 502 }
       );
     }
 
-    const providerStatus = String(result.data?.status || "building").toLowerCase();
+    const providerStatus = String(
+      result.data?.status || "building"
+    ).toLowerCase();
+
     const failed =
       providerStatus.includes("fail") ||
       providerStatus.includes("error") ||
       providerStatus.includes("cancel");
 
-    const actualExpiry = result.data?.expires_at
+    const expiryFromProvider = result.data?.expires_at
       ? new Date(result.data.expires_at)
       : initialExpiry;
 
-    const expiresAt = Number.isNaN(actualExpiry.getTime())
+    const expiresAt = Number.isNaN(expiryFromProvider.getTime())
       ? initialExpiry
-      : actualExpiry;
+      : expiryFromProvider;
 
     await db.collection("bots").updateOne(
       { deploymentId, userId: user.id },
       {
         $set: {
           status: failed ? "failed" : providerStatus,
-          paymentStatus: "pending",
+          paymentStatus: failed ? "not_charged" : "pending",
           serviceId: String(providerDeploymentId),
           providerDeploymentId: String(providerDeploymentId),
           appName: result.data?.app_name || appName,
@@ -274,6 +279,7 @@ export async function POST(request: NextRequest) {
       serviceId: String(providerDeploymentId),
       appName: result.data?.app_name || appName,
       status: providerStatus,
+      paymentStatus: "pending",
       chargedGhs: 0,
       chargePending: true,
       days: DEPLOYMENT_DAYS,
@@ -288,7 +294,7 @@ export async function POST(request: NextRequest) {
           { deploymentId, userId },
           {
             $set: {
-              status: "failed",
+              status: "deployment_unknown",
               paymentStatus: "not_charged",
               chargedGhs: 0,
               updatedAt: new Date(),
@@ -305,7 +311,7 @@ export async function POST(request: NextRequest) {
         success: false,
         deploymentId: deploymentId ?? null,
         chargedGhs: 0,
-        error: "Unable to complete the deployment request. Your wallet was not charged.",
+        error: "Unable to confirm the deployment request. Your wallet was not charged.",
       },
       { status: 500 }
     );
