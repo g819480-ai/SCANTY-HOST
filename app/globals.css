@@ -2309,3 +2309,49 @@ body {
     color: #58a0ff;
   }
 }
+
+.bot-card {
+  background: linear-gradient(145deg, #0b1b30, #102b49);
+  border: 1px solid #1b4168;
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.bot-card h3 {
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.bot-card p {
+  color: #a9bfd8;
+}
+
+.bot-requirements {
+  background: #081729;
+  border: 1px solid #183858;
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.bot-requirements small {
+  color: #58a0ff;
+  font-weight: 800;
+}
+
+.bot-requirements span {
+  color: #d4e4f7;
+}
+
+.bot-card button,
+.bot-card a {
+  background: #1677ed;
+  color: #ffffff;
+  border-radius: 9px;
+  font-weight: 800;
+}
+
+.bot-card button:hover,
+.bot-card a:hover {
+  background: #0862d0;
+}
