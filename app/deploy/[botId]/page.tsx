@@ -16,14 +16,6 @@ type BwmTier = {
   [key: string]: unknown;
 };
 
-type BwmTemplate = {
-  id?: string;
-  template_id?: string;
-  name?: string;
-  description?: string;
-  [key: string]: unknown;
-};
-
 export default function BotDeploymentPage() {
   const params = useParams<{ botId: string }>();
   const selected = BOTS.find((bot) => bot.id === params.botId);
@@ -37,9 +29,7 @@ export default function BotDeploymentPage() {
     useState<MessageType>("info");
 
   const [bwmPricing, setBwmPricing] = useState<BwmTier[]>([]);
-  const [bwmTemplates, setBwmTemplates] = useState<BwmTemplate[]>([]);
   const [selectedDays, setSelectedDays] = useState("");
-  const [selectedTemplate, setSelectedTemplate] = useState("");
   const [bwmLoading, setBwmLoading] = useState(false);
 
   const isBwm = selected?.id === "bwm-xmd";
@@ -69,7 +59,8 @@ export default function BotDeploymentPage() {
 
         if (!response.ok || !data.success) {
           throw new Error(
-            data.error || "Unable to load BWM-XMD hosting options."
+            data.error ||
+              "Unable to load BWM-XMD hosting options."
           );
         }
 
@@ -83,29 +74,13 @@ export default function BotDeploymentPage() {
             ? data.pricing.tiers
             : [];
 
-        const templates = Array.isArray(data.templates)
-          ? data.templates
-          : Array.isArray(data.templates?.templates)
-            ? data.templates.templates
-            : [];
-
         setBwmPricing(pricing);
-        setBwmTemplates(templates);
 
         if (pricing.length > 0) {
           const firstDays = pricing[0]?.days;
 
           if (firstDays !== undefined) {
             setSelectedDays(String(firstDays));
-          }
-        }
-
-        if (templates.length > 0) {
-          const firstTemplateId =
-            templates[0]?.id ?? templates[0]?.template_id;
-
-          if (firstTemplateId) {
-            setSelectedTemplate(String(firstTemplateId));
           }
         }
       } catch (error) {
@@ -136,7 +111,11 @@ export default function BotDeploymentPage() {
       <main className="deploy-page">
         <div className="deploy-container">
           <h1>Bot not found</h1>
-          <p>This bot is not available in the marketplace.</p>
+
+          <p>
+            This bot is not available in the marketplace.
+          </p>
+
           <Link href="/#marketplace">
             ← Back to marketplace
           </Link>
@@ -170,18 +149,6 @@ export default function BotDeploymentPage() {
       } else {
         setSelectedDays("");
       }
-
-      if (bwmTemplates.length > 0) {
-        const firstTemplateId =
-          bwmTemplates[0]?.id ??
-          bwmTemplates[0]?.template_id;
-
-        setSelectedTemplate(
-          firstTemplateId ? String(firstTemplateId) : ""
-        );
-      } else {
-        setSelectedTemplate("");
-      }
     }
   }
 
@@ -196,7 +163,9 @@ export default function BotDeploymentPage() {
 
     if (selected.status !== "available") {
       setMessageType("error");
-      setMessage("This bot is not currently available.");
+      setMessage(
+        "This bot is not currently available."
+      );
       return;
     }
 
@@ -210,13 +179,17 @@ export default function BotDeploymentPage() {
 
     if (!sessionId.trim()) {
       setMessageType("error");
-      setMessage("Generate your Session ID and paste it here.");
+      setMessage(
+        "Generate your Session ID and paste it here."
+      );
       return;
     }
 
     if (!botName.trim()) {
       setMessageType("error");
-      setMessage("Enter a name for your bot service.");
+      setMessage(
+        "Enter a name for your bot service."
+      );
       return;
     }
 
@@ -231,7 +204,9 @@ export default function BotDeploymentPage() {
     if (isBwm) {
       if (!selectedDays) {
         setMessageType("error");
-        setMessage("Select a BWM-XMD hosting duration.");
+        setMessage(
+          "Select a BWM-XMD hosting duration."
+        );
         return;
       }
 
@@ -244,7 +219,8 @@ export default function BotDeploymentPage() {
       }
 
       const validTier = bwmPricing.some(
-        (tier) => String(tier.days) === selectedDays
+        (tier) =>
+          String(tier.days) === selectedDays
       );
 
       if (!validTier) {
@@ -254,43 +230,33 @@ export default function BotDeploymentPage() {
         );
         return;
       }
-
-      if (
-        bwmTemplates.length > 0 &&
-        !selectedTemplate
-      ) {
-        setMessageType("error");
-        setMessage("Select a BWM-XMD template.");
-        return;
-      }
     }
 
     setDeploying(true);
     setMessageType("info");
 
     try {
-      const response = await fetch("/api/deploy", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "include",
-        body: JSON.stringify({
-          bot_id: selected.id,
-          project_name: botName.trim(),
-          session_id: sessionId.trim(),
-          ...(isBwm
-            ? {
-                days: Number(selectedDays),
-                ...(selectedTemplate
-                  ? {
-                      template_id: selectedTemplate,
-                    }
-                  : {}),
-              }
-            : {}),
-        }),
-      });
+      const response = await fetch(
+        "/api/deploy",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            bot_id: selected.id,
+            project_name: botName.trim(),
+            session_id: sessionId.trim(),
+
+            ...(isBwm
+              ? {
+                  days: Number(selectedDays),
+                }
+              : {}),
+          }),
+        }
+      );
 
       const data = await response.json();
 
@@ -319,15 +285,22 @@ export default function BotDeploymentPage() {
   return (
     <main className="deploy-page">
       <header className="deploy-header">
-        <Link href="/" className="deploy-brand">
-          <span className="deploy-brand-icon">S</span>
+        <Link
+          href="/"
+          className="deploy-brand"
+        >
+          <span className="deploy-brand-icon">
+            S
+          </span>
 
           <span>
             <strong>
               SCANTY <b>HOST</b>
             </strong>
 
-            <small>BOT CONTROL PANEL</small>
+            <small>
+              BOT CONTROL PANEL
+            </small>
           </span>
         </Link>
 
@@ -353,15 +326,19 @@ export default function BotDeploymentPage() {
               {selected.name.toUpperCase()}
             </div>
 
-            <h1>Deploy {selected.name}</h1>
+            <h1>
+              Deploy {selected.name}
+            </h1>
 
             <p>
-              Connect your WhatsApp session and configure your
+              Connect your WhatsApp session and configure your{" "}
               {` ${selected.name}`} hosting service.
             </p>
           </div>
 
-          <div className="deploy-heading-icon">↗</div>
+          <div className="deploy-heading-icon">
+            ↗
+          </div>
         </div>
 
         <section className="deploy-selected-hero">
@@ -371,11 +348,17 @@ export default function BotDeploymentPage() {
           />
 
           <div>
-            <span>SELECTED BOT</span>
+            <span>
+              SELECTED BOT
+            </span>
 
-            <h2>{selected.name}</h2>
+            <h2>
+              {selected.name}
+            </h2>
 
-            <p>{selected.description}</p>
+            <p>
+              {selected.description}
+            </p>
 
             <small>
               Developer: {selected.developer}
@@ -389,10 +372,13 @@ export default function BotDeploymentPage() {
 
         {!available && (
           <div className="deploy-message error">
-            <span className="deploy-message-icon">!</span>
+            <span className="deploy-message-icon">
+              !
+            </span>
 
             <p>
-              {selected.status === "coming-soon"
+              {selected.status ===
+              "coming-soon"
                 ? `${selected.name} is coming soon. Deployment is not open yet.`
                 : !selected.repository
                   ? "Hosting setup for this bot is not complete yet."
@@ -410,7 +396,9 @@ export default function BotDeploymentPage() {
                 </div>
 
                 <div>
-                  <h2>Connect WhatsApp</h2>
+                  <h2>
+                    Connect WhatsApp
+                  </h2>
 
                   <p>
                     Generate a session using this bot's
@@ -482,7 +470,9 @@ export default function BotDeploymentPage() {
                   id="session-id"
                   value={sessionId}
                   onChange={(event) => {
-                    setSessionId(event.target.value);
+                    setSessionId(
+                      event.target.value
+                    );
                     setMessage("");
                   }}
                   placeholder="Paste your WhatsApp Session ID here"
@@ -496,10 +486,14 @@ export default function BotDeploymentPage() {
                   type="button"
                   className="deploy-show-session"
                   onClick={() =>
-                    setShowSession(!showSession)
+                    setShowSession(
+                      !showSession
+                    )
                   }
                 >
-                  {showSession ? "Hide" : "Show"}
+                  {showSession
+                    ? "Hide"
+                    : "Show"}
                 </button>
 
                 {showSession && (
@@ -511,7 +505,9 @@ export default function BotDeploymentPage() {
               </div>
 
               <div className="deploy-security-note">
-                <span>♢</span>
+                <span>
+                  ♢
+                </span>
 
                 <p>
                   Your Session ID is sensitive. Never share
@@ -527,7 +523,9 @@ export default function BotDeploymentPage() {
                 </div>
 
                 <div>
-                  <h2>Configure your service</h2>
+                  <h2>
+                    Configure your service
+                  </h2>
 
                   <p>
                     Choose a name for your{" "}
@@ -548,7 +546,9 @@ export default function BotDeploymentPage() {
                 type="text"
                 value={botName}
                 onChange={(event) => {
-                  setBotName(event.target.value);
+                  setBotName(
+                    event.target.value
+                  );
                   setMessage("");
                 }}
                 placeholder={`My ${selected.name} Bot`}
@@ -571,7 +571,9 @@ export default function BotDeploymentPage() {
                   <label
                     className="deploy-label"
                     htmlFor="bwm-duration"
-                    style={{ marginTop: "24px" }}
+                    style={{
+                      marginTop: "24px",
+                    }}
                   >
                     HOSTING DURATION
                   </label>
@@ -591,24 +593,31 @@ export default function BotDeploymentPage() {
                       }
                       className="deploy-input"
                     >
-                      {bwmPricing.map((tier, index) => (
-                        <option
-                          key={`${tier.days}-${index}`}
-                          value={String(tier.days ?? "")}
-                        >
-                          {tier.days} days
-                          {tier.price_local !==
-                          undefined
-                            ? ` — ${tier.price_local} ${tier.local_currency || "GHS"}`
-                            : tier.price_ksh !==
-                                undefined
-                              ? ` — ${tier.price_ksh} KES`
-                              : tier.price_xd !==
+                      {bwmPricing.map(
+                        (tier, index) => (
+                          <option
+                            key={`${tier.days}-${index}`}
+                            value={String(
+                              tier.days ?? ""
+                            )}
+                          >
+                            {tier.days} days
+                            {tier.price_local !==
+                            undefined
+                              ? ` — ${tier.price_local} ${
+                                  tier.local_currency ||
+                                  "GHS"
+                                }`
+                              : tier.price_ksh !==
                                   undefined
-                                ? ` — ${tier.price_xd} XD`
-                                : ""}
-                        </option>
-                      ))}
+                                ? ` — ${tier.price_ksh} KES`
+                                : tier.price_xd !==
+                                    undefined
+                                  ? ` — ${tier.price_xd} XD`
+                                  : ""}
+                          </option>
+                        )
+                      )}
                     </select>
                   ) : (
                     <div className="deploy-message error">
@@ -622,68 +631,6 @@ export default function BotDeploymentPage() {
                       </p>
                     </div>
                   )}
-
-                  {bwmTemplates.length > 0 && (
-                    <>
-                      <label
-                        className="deploy-label"
-                        htmlFor="bwm-template"
-                        style={{
-                          marginTop: "24px",
-                        }}
-                      >
-                        BOT TEMPLATE
-                      </label>
-
-                      <select
-                        id="bwm-template"
-                        value={selectedTemplate}
-                        onChange={(event) =>
-                          setSelectedTemplate(
-                            event.target.value
-                          )
-                        }
-                        className="deploy-input"
-                      >
-                        {bwmTemplates.map(
-                          (template, index) => {
-                            const templateId =
-                              template.id ??
-                              template.template_id;
-
-                            return (
-                              <option
-                                key={`${templateId}-${index}`}
-                                value={String(
-                                  templateId ?? ""
-                                )}
-                              >
-                                {template.name ||
-                                  templateId ||
-                                  `Template ${index + 1}`}
-                              </option>
-                            );
-                          }
-                        )}
-                      </select>
-
-                      {selectedTemplate && (
-                        <div className="deploy-input-footer">
-                          <span>
-                            {bwmTemplates.find(
-                              (template) =>
-                                String(
-                                  template.id ??
-                                    template.template_id
-                                ) ===
-                                selectedTemplate
-                            )?.description ||
-                              "BWM-XMD template selected."}
-                          </span>
-                        </div>
-                      )}
-                    </>
-                  )}
                 </>
               )}
             </section>
@@ -693,10 +640,14 @@ export default function BotDeploymentPage() {
                 className={`deploy-message ${messageType}`}
               >
                 <span className="deploy-message-icon">
-                  {messageType === "error" ? "!" : "i"}
+                  {messageType === "error"
+                    ? "!"
+                    : "i"}
                 </span>
 
-                <p>{message}</p>
+                <p>
+                  {message}
+                </p>
               </div>
             )}
 
@@ -719,14 +670,19 @@ export default function BotDeploymentPage() {
                   !available ||
                   (isBwm &&
                     (bwmLoading ||
-                      bwmPricing.length === 0))
+                      bwmPricing.length ===
+                        0))
                 }
               >
                 {deploying
                   ? "Deploying..."
                   : "Deploy bot"}
 
-                {!deploying && <span>→</span>}
+                {!deploying && (
+                  <span>
+                    →
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -757,7 +713,8 @@ export default function BotDeploymentPage() {
                   </strong>
 
                   <small>
-                    {selected.branch || "main"} branch
+                    {selected.branch ||
+                      "main"} branch
                   </small>
                 </div>
               </div>
@@ -765,7 +722,9 @@ export default function BotDeploymentPage() {
               <div className="deploy-summary-divider" />
 
               <div className="deploy-summary-row">
-                <span>Selected bot</span>
+                <span>
+                  Selected bot
+                </span>
 
                 <strong>
                   {selected.name}
@@ -773,7 +732,9 @@ export default function BotDeploymentPage() {
               </div>
 
               <div className="deploy-summary-row">
-                <span>Service name</span>
+                <span>
+                  Service name
+                </span>
 
                 <strong>
                   {botName.trim() ||
@@ -782,7 +743,9 @@ export default function BotDeploymentPage() {
               </div>
 
               <div className="deploy-summary-row">
-                <span>Session ID</span>
+                <span>
+                  Session ID
+                </span>
 
                 <strong>
                   {sessionId.trim()
@@ -792,7 +755,9 @@ export default function BotDeploymentPage() {
               </div>
 
               <div className="deploy-summary-row">
-                <span>Pairing</span>
+                <span>
+                  Pairing
+                </span>
 
                 <strong>
                   {selected.pairingUrl
@@ -804,7 +769,9 @@ export default function BotDeploymentPage() {
               {isBwm ? (
                 <>
                   <div className="deploy-summary-row">
-                    <span>Hosting</span>
+                    <span>
+                      Hosting
+                    </span>
 
                     <strong>
                       BWM-XMD
@@ -812,7 +779,9 @@ export default function BotDeploymentPage() {
                   </div>
 
                   <div className="deploy-summary-row">
-                    <span>Duration</span>
+                    <span>
+                      Duration
+                    </span>
 
                     <strong>
                       {selectedDays
@@ -823,7 +792,9 @@ export default function BotDeploymentPage() {
 
                   {selectedTier && (
                     <div className="deploy-summary-row">
-                      <span>Price</span>
+                      <span>
+                        Price
+                      </span>
 
                       <strong>
                         {selectedTier.price_local !==
@@ -845,7 +816,9 @@ export default function BotDeploymentPage() {
                 </>
               ) : (
                 <div className="deploy-summary-row">
-                  <span>Hosting</span>
+                  <span>
+                    Hosting
+                  </span>
 
                   <strong>
                     Enzonic
@@ -871,7 +844,7 @@ export default function BotDeploymentPage() {
 
               <p className="deploy-summary-footnote">
                 {isBwm
-                  ? "BWM-XMD handles the hosting deployment using the selected live pricing tier and template."
+                  ? "BWM-XMD handles the hosting deployment using the selected live pricing tier."
                   : "Enzonic creates the isolated service from the configured repository after the deployment request is accepted."}
               </p>
             </section>
