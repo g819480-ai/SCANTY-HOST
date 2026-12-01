@@ -2384,3 +2384,34 @@ body {
     font-size: 9px;
   }
 }
+
+@media (max-width: 650px) {
+  .content header {
+    padding: 12px 4px;
+    height: auto;
+    min-height: 75px;
+  }
+
+  .content header h1 {
+    font-size: 19px;
+  }
+
+  .content header small {
+    font-size: 8px;
+  }
+
+  .system-status {
+    padding: 7px 9px;
+    font-size: 9px;
+  }
+}
+
+@media (min-width: 651px) {
+  .content header {
+    border-bottom-color: #203b5d;
+  }
+
+  .content header h1 {
+    color: #eaf3ff;
+  }
+}
