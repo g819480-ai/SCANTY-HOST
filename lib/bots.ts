@@ -251,7 +251,7 @@ export const BOTS: Bot[] = [
     developer: "SCANTY",
     description:
       "Official SCANTY WhatsApp multi-device bot.",
-    image: "/bots/scanty-md.jpg",
+    image: "https://i.ibb.co/W4mf4Mxz/botdp.jpg",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
