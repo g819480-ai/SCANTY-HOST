@@ -80,7 +80,7 @@ export const BOTS: Bot[] = [
     developer: "IanEnigma",
     description:
       "WhatsApp multi-device bot with web pairing and session support.",
-    image: "/bots/ianenigma-md.jpg",
+    image: "https://i.ibb.co/hS166ft/IMG-1440.jpg",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
