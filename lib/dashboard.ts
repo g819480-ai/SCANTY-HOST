@@ -1,8 +1,7 @@
+
 import { getDatabase } from "./mongodb";
 
-export async function getDashboardData(
-  userId: string
-) {
+export async function getDashboardData(userId: string) {
   const db = await getDatabase();
 
   const user = await db
@@ -10,9 +9,7 @@ export async function getDashboardData(
       _id: string;
       balanceGhs?: number;
     }>("users")
-    .findOne({
-      _id: userId,
-    });
+    .findOne({ _id: userId });
 
   const allBots = await db
     .collection("bots")
@@ -20,33 +17,34 @@ export async function getDashboardData(
     .sort({ createdAt: -1 })
     .toArray();
 
-  // Exclude failed deployments from My Bots and dashboard counts.
-  // Keep uncertain deployments visible until their status is confirmed.
-  const bots = allBots.filter(
-    (bot) =>
-      String(bot.status ?? "unknown").toLowerCase() !==
-      "failed"
-  );
+  const hiddenStatuses = new Set([
+    "failed",
+    "attention_required",
+    "deployment_unknown",
+    "payment_required",
+    "unknown",
+  ]);
+
+  // Only show actual provider deployments that are not failed
+  // or awaiting confirmation/payment.
+  const bots = allBots.filter((bot) => {
+    const status = String(bot.status ?? "unknown").toLowerCase();
+    const serviceId = String(bot.serviceId ?? "").trim();
+
+    return Boolean(serviceId) && !hiddenStatuses.has(status);
+  });
 
   return {
-    walletBalance: Number(
-      user?.balanceGhs ?? 0
-    ),
+    walletBalance: Number(user?.balanceGhs ?? 0),
 
     bots: bots.map((bot) => ({
       id: String(bot._id),
       name: String(bot.name ?? ""),
       type: String(bot.type ?? ""),
-      status: String(
-        bot.status ?? "unknown"
-      ),
-      serviceId: String(
-        bot.serviceId ?? ""
-      ),
-      createdAt:
-        bot.createdAt ?? null,
-      expiresAt:
-        bot.expiresAt ?? null,
+      status: String(bot.status ?? "unknown"),
+      serviceId: String(bot.serviceId ?? ""),
+      createdAt: bot.createdAt ?? null,
+      expiresAt: bot.expiresAt ?? null,
     })),
   };
 }
