@@ -2355,3 +2355,32 @@ body {
 .bot-card a:hover {
   background: #0862d0;
 }
+
+@media (max-width: 650px) {
+  .bot-card {
+    padding: 11px;
+  }
+
+  .bot-image-wrap {
+    width: calc(100% + 22px);
+    height: 125px;
+    margin: -11px -11px 12px;
+  }
+
+  .bot-card h3 {
+    font-size: 13px;
+  }
+
+  .bot-card p {
+    font-size: 10px;
+    min-height: 54px;
+  }
+
+  .bot-requirements {
+    padding: 9px;
+  }
+
+  .bot-requirements span {
+    font-size: 9px;
+  }
+}
