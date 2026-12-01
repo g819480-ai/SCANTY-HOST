@@ -17,6 +17,7 @@ function getProviderProjectId(value: unknown): string | undefined {
 
   for (const key of ["id", "project_id", "projectId"]) {
     const item = data[key];
+
     if (typeof item === "string" || typeof item === "number") {
       return String(item);
     }
@@ -72,7 +73,10 @@ export async function POST(request: NextRequest) {
 
     if (projectName.length > 40) {
       return NextResponse.json(
-        { success: false, error: "Service name must be 40 characters or fewer." },
+        {
+          success: false,
+          error: "Service name must be 40 characters or fewer."
+        },
         { status: 400 }
       );
     }
@@ -88,16 +92,30 @@ export async function POST(request: NextRequest) {
 
     if (!bot || bot.status !== "available" || !bot.repository) {
       return NextResponse.json(
-        { success: false, error: "This bot is not available for deployment." },
+        {
+          success: false,
+          error: "This bot is not available for deployment."
+        },
         { status: 400 }
       );
     }
 
-    const installationId = process.env.ENZONIC_INSTALLATION_ID;
+    const installationValue =
+      bot.enzonic?.installationId ||
+      process.env.ENZONIC_INSTALLATION_ID;
 
-    if (!installationId) {
+    const installationId = Number(installationValue);
+
+    if (
+      !installationValue ||
+      !Number.isSafeInteger(installationId) ||
+      installationId <= 0
+    ) {
       return NextResponse.json(
-        { success: false, error: "Hosting configuration is incomplete." },
+        {
+          success: false,
+          error: "A valid Enzonic GitHub installation ID is required."
+        },
         { status: 500 }
       );
     }
@@ -106,7 +124,7 @@ export async function POST(request: NextRequest) {
     deploymentId = randomUUID();
 
     await db.collection("bots").insertOne({
-      _id: deploymentId,
+      deploymentId,
       userId: user.id,
       botId: bot.id,
       name: projectName,
@@ -118,39 +136,44 @@ export async function POST(request: NextRequest) {
     });
 
     try {
-      const envVars = {
+      const envVars: Record<string, string> = {
         ...(bot.enzonic?.envVars || {}),
         [bot.sessionEnvVar || "SESSION_ID"]: sessionId.trim()
       };
+
+      const env = Object.entries(envVars).map(([key, value]) => ({
+        key,
+        value
+      }));
 
       const result = await importEnzonicProject({
         installation_id: installationId,
         repo_full_name: bot.repository,
         branch: bot.branch || "main",
-        project_name: projectName,
+        name: projectName,
         install_command:
           bot.enzonic?.installCommand ||
           "npm install --no-audit --no-fund",
         build_command: bot.enzonic?.buildCommand,
-        start_command: bot.enzonic?.startCommand || "npm start",
         output_directory: bot.enzonic?.outputDirectory,
-        env_vars: envVars
+        env
       });
 
       const providerProjectId = getProviderProjectId(result);
 
-      const providerStatus =
-        result && typeof result.status === "string"
-          ? result.status
-          : "provisioning";
+      if (!providerProjectId) {
+        throw new Error(
+          "Enzonic accepted the import but did not return a project ID."
+        );
+      }
 
       await db.collection("bots").updateOne(
-        { _id: deploymentId, userId: user.id },
+        { deploymentId, userId: user.id },
         {
           $set: {
-            status: providerStatus,
-            serviceId: providerProjectId || "",
-            providerProjectId: providerProjectId || "",
+            status: "provisioning",
+            serviceId: providerProjectId,
+            providerProjectId,
             updatedAt: new Date()
           }
         }
@@ -159,12 +182,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         deploymentId,
-        serviceId: providerProjectId || null,
-        status: providerStatus
+        serviceId: providerProjectId,
+        status: "provisioning"
       });
     } catch (error) {
       await db.collection("bots").updateOne(
-        { deploymentId, userId: user.id }
+        { deploymentId, userId: user.id },
         {
           $set: {
             status: "failed",
