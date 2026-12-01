@@ -1,4 +1,4 @@
-"use client"; 
+"use client";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -16,6 +16,13 @@ type BwmTier = {
   [key: string]: unknown;
 };
 
+type DeploymentStatus =
+  | "provisioning"
+  | "building"
+  | "ready"
+  | "failed"
+  | "unknown";
+
 export default function BotDeploymentPage() {
   const params = useParams<{ botId: string }>();
   const selected = BOTS.find((bot) => bot.id === params.botId);
@@ -23,10 +30,19 @@ export default function BotDeploymentPage() {
   const [sessionId, setSessionId] = useState("");
   const [botName, setBotName] = useState("");
   const [showSession, setShowSession] = useState(false);
+
   const [deploying, setDeploying] = useState(false);
+
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] =
     useState<MessageType>("info");
+
+  const [deploymentId, setDeploymentId] = useState("");
+  const [deploymentStatus, setDeploymentStatus] =
+    useState<DeploymentStatus>("unknown");
+  const [deploymentProviderStatus, setDeploymentProviderStatus] =
+    useState("");
+  const [deploymentUrl, setDeploymentUrl] = useState("");
 
   const [bwmPricing, setBwmPricing] = useState<BwmTier[]>([]);
   const [selectedDays, setSelectedDays] = useState("");
@@ -106,6 +122,118 @@ export default function BotDeploymentPage() {
     };
   }, [isBwm]);
 
+  /*
+   * Live Enzonic deployment monitoring.
+   *
+   * BWM-XMD is intentionally excluded because it uses
+   * its own deployment system.
+   */
+  useEffect(() => {
+    if (!deploymentId || isBwm) {
+      return;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function pollDeployment() {
+      try {
+        const response = await fetch(
+          `/api/deploy/status?deploymentId=${encodeURIComponent(
+            deploymentId
+          )}`,
+          {
+            method: "GET",
+            credentials: "include",
+            cache: "no-store",
+          }
+        );
+
+        const data = await response.json();
+
+        if (cancelled) {
+          return;
+        }
+
+        if (!response.ok || !data.success) {
+          /*
+           * Do not immediately mark the deployment failed
+           * for a temporary polling/network error.
+           */
+          timer = setTimeout(
+            pollDeployment,
+            5000
+          );
+
+          return;
+        }
+
+        const status =
+          String(
+            data.status || "building"
+          ).toLowerCase() as DeploymentStatus;
+
+        setDeploymentStatus(
+          status
+        );
+
+        setDeploymentProviderStatus(
+          data.providerStatus || ""
+        );
+
+        if (data.url) {
+          setDeploymentUrl(
+            data.url
+          );
+        }
+
+        if (status === "ready") {
+          setDeploying(false);
+          setMessageType("success");
+
+          setMessage(
+            "Deployment is live and ready."
+          );
+
+          return;
+        }
+
+        if (status === "failed") {
+          setDeploying(false);
+          setMessageType("error");
+
+          setMessage(
+            "Deployment failed on Enzonic."
+          );
+
+          return;
+        }
+
+        timer = setTimeout(
+          pollDeployment,
+          3000
+        );
+      } catch {
+        if (!cancelled) {
+          timer = setTimeout(
+            pollDeployment,
+            5000
+          );
+        }
+      }
+    }
+
+    pollDeployment();
+
+    return () => {
+      cancelled = true;
+
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
+  }, [deploymentId, isBwm]);
+
   if (!selected) {
     return (
       <main className="deploy-page">
@@ -129,13 +257,24 @@ export default function BotDeploymentPage() {
     Boolean(selected.repository);
 
   const selectedTier = bwmPricing.find(
-    (tier) => String(tier.days) === selectedDays
+    (tier) =>
+      String(tier.days) === selectedDays
   );
 
   function resetForm() {
+    if (deploying) {
+      return;
+    }
+
     setSessionId("");
     setBotName("");
     setShowSession(false);
+
+    setDeploymentId("");
+    setDeploymentStatus("unknown");
+    setDeploymentProviderStatus("");
+    setDeploymentUrl("");
+
     setMessage("");
     setMessageType("info");
 
@@ -143,7 +282,9 @@ export default function BotDeploymentPage() {
       if (bwmPricing.length > 0) {
         setSelectedDays(
           bwmPricing[0]?.days !== undefined
-            ? String(bwmPricing[0].days)
+            ? String(
+                bwmPricing[0].days
+              )
             : ""
         );
       } else {
@@ -218,10 +359,12 @@ export default function BotDeploymentPage() {
         return;
       }
 
-      const validTier = bwmPricing.some(
-        (tier) =>
-          String(tier.days) === selectedDays
-      );
+      const validTier =
+        bwmPricing.some(
+          (tier) =>
+            String(tier.days) ===
+            selectedDays
+        );
 
       if (!validTier) {
         setMessageType("error");
@@ -234,6 +377,9 @@ export default function BotDeploymentPage() {
 
     setDeploying(true);
     setMessageType("info");
+    setDeploymentStatus("provisioning");
+    setDeploymentProviderStatus("");
+    setDeploymentUrl("");
 
     try {
       const response = await fetch(
@@ -241,44 +387,128 @@ export default function BotDeploymentPage() {
         {
           method: "POST",
           headers: {
-            "Content-Type": "application/json",
+            "Content-Type":
+              "application/json",
           },
           credentials: "include",
           body: JSON.stringify({
             bot_id: selected.id,
-            project_name: botName.trim(),
-            session_id: sessionId.trim(),
+            project_name:
+              botName.trim(),
+            session_id:
+              sessionId.trim(),
 
             ...(isBwm
               ? {
-                  days: Number(selectedDays),
+                  days: Number(
+                    selectedDays
+                  ),
                 }
               : {}),
           }),
         }
       );
 
-      const data = await response.json();
+      const data =
+        await response.json();
 
-      if (!response.ok || !data.success) {
+      if (
+        !response.ok ||
+        !data.success
+      ) {
         throw new Error(
-          data.error || "Deployment failed."
+          data.error ||
+            "Deployment failed."
         );
       }
 
+      /*
+       * Enzonic deployments remain under
+       * live polling until the provider reports
+       * a final state.
+       */
+      if (
+        !isBwm &&
+        data.deploymentId
+      ) {
+        setDeploymentId(
+          data.deploymentId
+        );
+
+        setDeploymentStatus(
+          String(
+            data.status ||
+              "provisioning"
+          ).toLowerCase() as DeploymentStatus
+        );
+
+        setDeploymentProviderStatus(
+          data.providerStatus ||
+            ""
+        );
+
+        setDeploymentUrl(
+          data.url ||
+            ""
+        );
+
+        setDeploying(true);
+
+        setMessageType("info");
+
+        setMessage(
+          "Deployment submitted. Live deployment progress is now being monitored."
+        );
+
+        return;
+      }
+
+      /*
+       * BWM-XMD keeps its existing
+       * deployment behaviour.
+       */
       setMessageType("success");
+
       setMessage(
         "Deployment request submitted. Your hosting service is being created."
       );
+
+      setDeploying(false);
     } catch (error) {
+      setDeploying(false);
+
+      setDeploymentStatus(
+        "failed"
+      );
+
       setMessageType("error");
+
       setMessage(
         error instanceof Error
           ? error.message
           : "Deployment failed."
       );
-    } finally {
-      setDeploying(false);
+    }
+  }
+
+  function deploymentStatusLabel() {
+    switch (
+      deploymentStatus
+    ) {
+      case "provisioning":
+        return "PROVISIONING";
+
+      case "building":
+        return "BUILDING";
+
+      case "ready":
+        return "LIVE";
+
+      case "failed":
+        return "FAILED";
+
+      default:
+        return "DEPLOYING";
     }
   }
 
@@ -361,7 +591,8 @@ export default function BotDeploymentPage() {
             </p>
 
             <small>
-              Developer: {selected.developer}
+              Developer:{" "}
+              {selected.developer}
             </small>
           </div>
 
@@ -425,11 +656,14 @@ export default function BotDeploymentPage() {
                     </p>
 
                     <a
-                      href={selected.pairingUrl}
+                      href={
+                        selected.pairingUrl
+                      }
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Open {selected.name} pairing
+                      Open{" "}
+                      {selected.name} pairing
                       website ↗
                     </a>
 
@@ -572,7 +806,8 @@ export default function BotDeploymentPage() {
                     className="deploy-label"
                     htmlFor="bwm-duration"
                     style={{
-                      marginTop: "24px",
+                      marginTop:
+                        "24px",
                     }}
                   >
                     HOSTING DURATION
@@ -582,26 +817,37 @@ export default function BotDeploymentPage() {
                     <div className="deploy-input">
                       Loading live BWM-XMD pricing...
                     </div>
-                  ) : bwmPricing.length > 0 ? (
+                  ) : bwmPricing.length >
+                    0 ? (
                     <select
                       id="bwm-duration"
-                      value={selectedDays}
-                      onChange={(event) =>
+                      value={
+                        selectedDays
+                      }
+                      onChange={(
+                        event
+                      ) =>
                         setSelectedDays(
-                          event.target.value
+                          event.target
+                            .value
                         )
                       }
                       className="deploy-input"
                     >
                       {bwmPricing.map(
-                        (tier, index) => (
+                        (
+                          tier,
+                          index
+                        ) => (
                           <option
                             key={`${tier.days}-${index}`}
                             value={String(
-                              tier.days ?? ""
+                              tier.days ??
+                                ""
                             )}
                           >
-                            {tier.days} days
+                            {tier.days}{" "}
+                            days
                             {tier.price_local !==
                             undefined
                               ? ` — ${tier.price_local} ${
@@ -635,14 +881,173 @@ export default function BotDeploymentPage() {
               )}
             </section>
 
+            {/*
+             * LIVE ENZONIC DEPLOYMENT PANEL
+             *
+             * This appears only after an Enzonic
+             * deployment has been accepted.
+             */}
+            {!isBwm &&
+              deploymentId && (
+                <section className="deploy-panel">
+                  <div className="deploy-panel-heading">
+                    <div className="deploy-step-number">
+                      03
+                    </div>
+
+                    <div>
+                      <h2>
+                        Live deployment
+                      </h2>
+
+                      <p>
+                        SCANTY HOST is monitoring the deployment
+                        directly through Enzonic.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="deploy-progress">
+                    <div className="deploy-progress-status">
+                      <span className="deploy-status-dot" />
+
+                      <strong>
+                        {
+                          deploymentStatusLabel()
+                        }
+                      </strong>
+
+                      {deploymentProviderStatus && (
+                        <span>
+                          {
+                            deploymentProviderStatus
+                          }
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="deploy-progress-steps">
+                      <div
+                        className={
+                          deploymentStatus !==
+                          "unknown"
+                            ? "active"
+                            : ""
+                        }
+                      >
+                        <span>
+                          1
+                        </span>
+
+                        <strong>
+                          Provisioning
+                        </strong>
+                      </div>
+
+                      <div
+                        className={
+                          deploymentStatus ===
+                            "building" ||
+                          deploymentStatus ===
+                            "ready"
+                            ? "active"
+                            : ""
+                        }
+                      >
+                        <span>
+                          2
+                        </span>
+
+                        <strong>
+                          Building
+                        </strong>
+                      </div>
+
+                      <div
+                        className={
+                          deploymentStatus ===
+                          "ready"
+                            ? "active"
+                            : ""
+                        }
+                      >
+                        <span>
+                          3
+                        </span>
+
+                        <strong>
+                          Live
+                        </strong>
+                      </div>
+                    </div>
+
+                    {deploymentStatus !==
+                      "ready" &&
+                      deploymentStatus !==
+                        "failed" && (
+                        <p
+                          style={{
+                            marginTop:
+                              "16px",
+                            marginBottom:
+                              0,
+                            opacity:
+                              0.75,
+                          }}
+                        >
+                          This page checks the provider
+                          every few seconds. You can keep
+                          this page open while the service
+                          builds.
+                        </p>
+                      )}
+
+                    {deploymentStatus ===
+                      "ready" &&
+                      deploymentUrl && (
+                        <a
+                          href={
+                            deploymentUrl
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="deploy-live-link"
+                        >
+                          Open live deployment ↗
+                        </a>
+                      )}
+
+                    {deploymentStatus ===
+                      "failed" && (
+                      <p
+                        style={{
+                          marginTop:
+                            "16px",
+                          marginBottom:
+                            0,
+                        }}
+                      >
+                        Enzonic reported that this deployment
+                        failed. Check the Enzonic deployment
+                        logs for the exact build/runtime error.
+                      </p>
+                    )}
+                  </div>
+                </section>
+              )}
+
             {message && (
               <div
                 className={`deploy-message ${messageType}`}
               >
                 <span className="deploy-message-icon">
-                  {messageType === "error"
+                  {messageType ===
+                  "error"
                     ? "!"
-                    : "i"}
+                    : messageType ===
+                        "success"
+                      ? "✓"
+                      : "i"}
                 </span>
 
                 <p>
@@ -655,8 +1060,12 @@ export default function BotDeploymentPage() {
               <button
                 type="button"
                 className="deploy-reset-button"
-                onClick={resetForm}
-                disabled={deploying}
+                onClick={
+                  resetForm
+                }
+                disabled={
+                  deploying
+                }
               >
                 Reset form
               </button>
@@ -664,7 +1073,9 @@ export default function BotDeploymentPage() {
               <button
                 type="button"
                 className="deploy-validate-button"
-                onClick={deployBot}
+                onClick={
+                  deployBot
+                }
                 disabled={
                   deploying ||
                   !available ||
@@ -675,7 +1086,12 @@ export default function BotDeploymentPage() {
                 }
               >
                 {deploying
-                  ? "Deploying..."
+                  ? isBwm
+                    ? "Deploying..."
+                    : deploymentStatus ===
+                        "building"
+                      ? "Building..."
+                      : "Deploying..."
                   : "Deploy bot"}
 
                 {!deploying && (
@@ -695,15 +1111,22 @@ export default function BotDeploymentPage() {
                 </span>
 
                 <span className="deploy-summary-live">
-                  LIVE
+                  {deploymentStatus ===
+                  "ready"
+                    ? "LIVE"
+                    : "READY"}
                 </span>
               </div>
 
               <div className="deploy-selected-bot">
                 <div className="deploy-selected-icon">
                   <img
-                    src={selected.image}
-                    alt={selected.name}
+                    src={
+                      selected.image
+                    }
+                    alt={
+                      selected.name
+                    }
                   />
                 </div>
 
@@ -714,7 +1137,8 @@ export default function BotDeploymentPage() {
 
                   <small>
                     {selected.branch ||
-                      "main"} branch
+                      "main"}{" "}
+                    branch
                   </small>
                 </div>
               </div>
@@ -815,15 +1239,29 @@ export default function BotDeploymentPage() {
                   )}
                 </>
               ) : (
-                <div className="deploy-summary-row">
-                  <span>
-                    Hosting
-                  </span>
+                <>
+                  <div className="deploy-summary-row">
+                    <span>
+                      Hosting
+                    </span>
 
-                  <strong>
-                    Enzonic
-                  </strong>
-                </div>
+                    <strong>
+                      Enzonic
+                    </strong>
+                  </div>
+
+                  {deploymentId && (
+                    <div className="deploy-summary-row">
+                      <span>
+                        Deployment
+                      </span>
+
+                      <strong>
+                        {deploymentStatusLabel()}
+                      </strong>
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="deploy-engine-status">
@@ -845,7 +1283,7 @@ export default function BotDeploymentPage() {
               <p className="deploy-summary-footnote">
                 {isBwm
                   ? "BWM-XMD handles the hosting deployment using the selected live pricing tier."
-                  : "Enzonic creates the isolated service from the configured repository after the deployment request is accepted."}
+                  : "Enzonic creates the isolated service from the configured repository and SCANTY HOST monitors the deployment status live."}
               </p>
             </section>
 
@@ -878,7 +1316,9 @@ export default function BotDeploymentPage() {
 
         <footer className="deploy-footer">
           <span>
-            © {new Date().getFullYear()} SCANTY HOST
+            ©{" "}
+            {new Date().getFullYear()}{" "}
+            SCANTY HOST
           </span>
 
           <span>
