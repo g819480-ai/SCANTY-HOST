@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
@@ -26,7 +25,10 @@ function getProviderProjectId(value: unknown): string | undefined {
 
   for (const key of ["project", "data", "result"]) {
     const nested = getProviderProjectId(data[key]);
-    if (nested) return nested;
+
+    if (nested) {
+      return nested;
+    }
   }
 
   return undefined;
@@ -52,7 +54,10 @@ export async function POST(request: NextRequest) {
 
     if (!token) {
       return NextResponse.json(
-        { success: false, error: "Please sign in first." },
+        {
+          success: false,
+          error: "Please sign in first."
+        },
         { status: 401 }
       );
     }
@@ -62,7 +67,10 @@ export async function POST(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json(
-        { success: false, error: "Account not found." },
+        {
+          success: false,
+          error: "Account not found."
+        },
         { status: 401 }
       );
     }
@@ -72,14 +80,22 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
 
     const botId = String(body.bot_id ?? "");
-    const projectName = String(body.project_name ?? "").trim();
+    const projectName = String(
+      body.project_name ?? ""
+    ).trim();
+
     const sessionId = body.session_id;
 
-    if (!botId || !projectName || typeof sessionId !== "string") {
+    if (
+      !botId ||
+      !projectName ||
+      typeof sessionId !== "string"
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Bot, service name and Session ID are required."
+          error:
+            "Bot, service name and Session ID are required."
         },
         { status: 400 }
       );
@@ -89,36 +105,56 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: "Service name must be 40 characters or fewer."
+          error:
+            "Service name must be 40 characters or fewer."
         },
         { status: 400 }
       );
     }
 
-    if (!sessionId.trim() || sessionId.length > 20000) {
+    if (
+      !sessionId.trim() ||
+      sessionId.length > 20000
+    ) {
       return NextResponse.json(
-        { success: false, error: "Please provide a valid Session ID." },
+        {
+          success: false,
+          error:
+            "Please provide a valid Session ID."
+        },
         { status: 400 }
       );
     }
 
-    const bot = BOTS.find((item) => item.id === botId);
+    const bot = BOTS.find(
+      (item) => item.id === botId
+    );
 
-    if (!bot || bot.status !== "available" || !bot.repository) {
+    if (
+      !bot ||
+      bot.status !== "available" ||
+      !bot.repository
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "This bot is not available for deployment."
+          error:
+            "This bot is not available for deployment."
         },
         { status: 400 }
       );
     }
 
     db = await getDatabase();
+
     deploymentId = randomUUID();
 
-    const isBwm = bot.id === "bwm-xmd";
-    const provider = isBwm ? "bwm" : "enzonic";
+    const isBwm =
+      bot.id === "bwm-xmd";
+
+    const provider = isBwm
+      ? "bwm"
+      : "enzonic";
 
     await db.collection("bots").insertOne({
       deploymentId,
@@ -132,12 +168,28 @@ export async function POST(request: NextRequest) {
       updatedAt: new Date()
     });
 
+    /*
+     * BWM-XMD
+     *
+     * Important:
+     * Do NOT accept a template_id from the browser.
+     *
+     * The BWM deployment API will use its normal/default
+     * template for this BWM-XMD deployment.
+     *
+     * This prevents another bot's template, such as ATASSA,
+     * from being accidentally selected by the marketplace.
+     */
     if (isBwm) {
-      const appName = createBwmAppName(projectName);
+      const appName =
+        createBwmAppName(projectName);
 
       if (appName.length < 3) {
         await db.collection("bots").updateOne(
-          { deploymentId, userId: user.id },
+          {
+            deploymentId,
+            userId: user.id
+          },
           {
             $set: {
               status: "failed",
@@ -149,88 +201,31 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             success: false,
-            error: "Service name must produce at least 3 valid characters."
+            error:
+              "Service name must produce at least 3 valid characters."
           },
           { status: 400 }
         );
       }
 
-      const requestedDays = Number(body.days ?? bot.durationDays);
+      const requestedDays = Number(
+        body.days ?? bot.durationDays
+      );
 
-      const templateId =
-        typeof body.template_id === "string"
-          ? body.template_id.trim()
-          : undefined;
-
-      try {
-        const result = await deployBwmBot({
-          app_name: appName,
-          session_id: sessionId.trim(),
-          days: requestedDays,
-          custom_name: projectName,
-          template_id: templateId
-        });
-
-        const bwmDeploymentId = result.data?.id;
-
-        if (bwmDeploymentId === undefined || bwmDeploymentId === null) {
-          await db.collection("bots").updateOne(
-            { deploymentId, userId: user.id },
-            {
-              $set: {
-                status: "deployment_unknown",
-                providerResponseReceived: true,
-                updatedAt: new Date()
-              }
-            }
-          );
-
-          return NextResponse.json(
-            {
-              success: false,
-              deploymentId,
-              status: "deployment_unknown",
-              error: "BWM accepted a response without a deployment ID. Check your BWM dashboard before trying again."
-            },
-            { status: 502 }
-          );
-        }
-
+      if (
+        !Number.isSafeInteger(
+          requestedDays
+        ) ||
+        requestedDays <= 0
+      ) {
         await db.collection("bots").updateOne(
-          { deploymentId, userId: user.id },
+          {
+            deploymentId,
+            userId: user.id
+          },
           {
             $set: {
-              status: result.data.status || "deploying",
-              serviceId: String(bwmDeploymentId),
-              providerDeploymentId: String(bwmDeploymentId),
-              appName: result.data.app_name || appName,
-              templateId: result.data.template_id || templateId || null,
-              chargedXd: result.charged_xd ?? null,
-              updatedAt: new Date()
-            }
-          }
-        );
-
-        return NextResponse.json({
-          success: true,
-          deploymentId,
-          serviceId: String(bwmDeploymentId),
-          appName: result.data.app_name || appName,
-          status: result.data.status || "deploying",
-          provider: "bwm",
-          chargedXd: result.charged_xd ?? null
-        });
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "BWM deployment failed.";
-
-        const uncertain = message.includes("Could not reach BWM-XMD");
-
-        await db.collection("bots").updateOne(
-          { deploymentId, userId: user.id },
-          {
-            $set: {
-              status: uncertain ? "deployment_unknown" : "failed",
+              status: "failed",
               updatedAt: new Date()
             }
           }
@@ -239,111 +234,362 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             success: false,
-            deploymentId,
-            status: uncertain ? "deployment_unknown" : "failed",
-            error: message
+            error:
+              "A valid BWM-XMD hosting duration is required."
           },
-          { status: uncertain ? 502 : 500 }
+          { status: 400 }
+        );
+      }
+
+      try {
+        const result =
+          await deployBwmBot({
+            app_name: appName,
+            session_id:
+              sessionId.trim(),
+            days: requestedDays,
+            custom_name:
+              projectName
+          });
+
+        const bwmDeploymentId =
+          result.data?.id;
+
+        if (
+          bwmDeploymentId ===
+            undefined ||
+          bwmDeploymentId === null
+        ) {
+          await db
+            .collection("bots")
+            .updateOne(
+              {
+                deploymentId,
+                userId: user.id
+              },
+              {
+                $set: {
+                  status:
+                    "deployment_unknown",
+                  providerResponseReceived:
+                    true,
+                  updatedAt:
+                    new Date()
+                }
+              }
+            );
+
+          return NextResponse.json(
+            {
+              success: false,
+              deploymentId,
+              status:
+                "deployment_unknown",
+              error:
+                "BWM accepted a response without a deployment ID. Check your BWM dashboard before trying again."
+            },
+            { status: 502 }
+          );
+        }
+
+        await db
+          .collection("bots")
+          .updateOne(
+            {
+              deploymentId,
+              userId: user.id
+            },
+            {
+              $set: {
+                status:
+                  result.data
+                    ?.status ||
+                  "deploying",
+
+                serviceId:
+                  String(
+                    bwmDeploymentId
+                  ),
+
+                providerDeploymentId:
+                  String(
+                    bwmDeploymentId
+                  ),
+
+                appName:
+                  result.data
+                    ?.app_name ||
+                  appName,
+
+                templateId:
+                  result.data
+                    ?.template_id ||
+                  null,
+
+                chargedXd:
+                  result
+                    .charged_xd ??
+                  null,
+
+                updatedAt:
+                  new Date()
+              }
+            }
+          );
+
+        return NextResponse.json({
+          success: true,
+          deploymentId,
+          serviceId:
+            String(
+              bwmDeploymentId
+            ),
+          appName:
+            result.data
+              ?.app_name ||
+            appName,
+          status:
+            result.data
+              ?.status ||
+            "deploying",
+          provider:
+            "bwm",
+          chargedXd:
+            result
+              .charged_xd ??
+            null
+        });
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error
+            ? error.message
+            : "BWM deployment failed.";
+
+        const uncertain =
+          errorMessage.includes(
+            "Could not reach BWM-XMD"
+          );
+
+        await db
+          .collection("bots")
+          .updateOne(
+            {
+              deploymentId,
+              userId: user.id
+            },
+            {
+              $set: {
+                status:
+                  uncertain
+                    ? "deployment_unknown"
+                    : "failed",
+                updatedAt:
+                  new Date()
+              }
+            }
+          );
+
+        return NextResponse.json(
+          {
+            success: false,
+            deploymentId,
+            status:
+              uncertain
+                ? "deployment_unknown"
+                : "failed",
+            error:
+              errorMessage
+          },
+          {
+            status:
+              uncertain
+                ? 502
+                : 500
+          }
         );
       }
     }
 
+    /*
+     * Enzonic deployment
+     * Existing non-BWM bots continue using
+     * the normal Enzonic workflow.
+     */
     const installationValue =
       bot.enzonic?.installationId ||
-      process.env.ENZONIC_INSTALLATION_ID;
+      process.env
+        .ENZONIC_INSTALLATION_ID;
 
-    const installationId = Number(installationValue);
+    const installationId =
+      Number(
+        installationValue
+      );
 
     if (
       !installationValue ||
-      !Number.isSafeInteger(installationId) ||
+      !Number.isSafeInteger(
+        installationId
+      ) ||
       installationId <= 0
     ) {
-      await db.collection("bots").updateOne(
-        { deploymentId, userId: user.id },
-        {
-          $set: {
-            status: "failed",
-            updatedAt: new Date()
+      await db
+        .collection("bots")
+        .updateOne(
+          {
+            deploymentId,
+            userId: user.id
+          },
+          {
+            $set: {
+              status:
+                "failed",
+              updatedAt:
+                new Date()
+            }
           }
-        }
-      );
+        );
 
       return NextResponse.json(
         {
           success: false,
-          error: "A valid Enzonic GitHub installation ID is required."
+          error:
+            "A valid Enzonic GitHub installation ID is required."
         },
         { status: 500 }
       );
     }
 
     try {
-      const envVars: Record<string, string> = {
-        ...(bot.enzonic?.envVars || {}),
-        [bot.sessionEnvVar || "SESSION_ID"]: sessionId.trim()
+      const envVars: Record<
+        string,
+        string
+      > = {
+        ...(bot.enzonic
+          ?.envVars ||
+          {}),
+
+        [
+          bot.sessionEnvVar ||
+            "SESSION_ID"
+        ]:
+          sessionId.trim()
       };
 
-      const env = Object.entries(envVars).map(([key, value]) => ({
-        key,
-        value
-      }));
+      const env =
+        Object.entries(
+          envVars
+        ).map(
+          ([
+            key,
+            value
+          ]) => ({
+            key,
+            value
+          })
+        );
 
-      const result = await importEnzonicProject({
-        installation_id: installationId,
-        repo_full_name: bot.repository,
-        branch: bot.branch || "main",
-        name: projectName,
-        install_command:
-          bot.enzonic?.installCommand ||
-          "npm install --no-audit --no-fund",
-        build_command: bot.enzonic?.buildCommand,
-        output_directory: bot.enzonic?.outputDirectory,
-        env
-      });
+      const result =
+        await importEnzonicProject({
+          installation_id:
+            installationId,
 
-      const providerProjectId = getProviderProjectId(result);
+          repo_full_name:
+            bot.repository,
 
-      if (!providerProjectId) {
+          branch:
+            bot.branch ||
+            "main",
+
+          name:
+            projectName,
+
+          install_command:
+            bot.enzonic
+              ?.installCommand ||
+            "npm install --no-audit --no-fund",
+
+          build_command:
+            bot.enzonic
+              ?.buildCommand,
+
+          output_directory:
+            bot.enzonic
+              ?.outputDirectory,
+
+          env
+        });
+
+      const providerProjectId =
+        getProviderProjectId(
+          result
+        );
+
+      if (
+        !providerProjectId
+      ) {
         throw new Error(
           "Enzonic accepted the import but did not return a project ID."
         );
       }
 
-      await db.collection("bots").updateOne(
-        { deploymentId, userId: user.id },
-        {
-          $set: {
-            status: "provisioning",
-            serviceId: providerProjectId,
-            providerProjectId,
-            updatedAt: new Date()
+      await db
+        .collection("bots")
+        .updateOne(
+          {
+            deploymentId,
+            userId: user.id
+          },
+          {
+            $set: {
+              status:
+                "provisioning",
+
+              serviceId:
+                providerProjectId,
+
+              providerProjectId,
+
+              updatedAt:
+                new Date()
+            }
           }
-        }
-      );
+        );
 
       return NextResponse.json({
         success: true,
         deploymentId,
-        serviceId: providerProjectId,
-        status: "provisioning",
-        provider: "enzonic"
+        serviceId:
+          providerProjectId,
+        status:
+          "provisioning",
+        provider:
+          "enzonic"
       });
     } catch (error) {
-      await db.collection("bots").updateOne(
-        { deploymentId, userId: user.id },
-        {
-          $set: {
-            status: "failed",
-            updatedAt: new Date()
+      await db
+        .collection("bots")
+        .updateOne(
+          {
+            deploymentId,
+            userId: user.id
+          },
+          {
+            $set: {
+              status:
+                "failed",
+              updatedAt:
+                new Date()
+            }
           }
-        }
-      );
+        );
 
       throw error;
     }
   } catch (error) {
-    console.error("Deployment error:", error);
+    console.error(
+      "Deployment error:",
+      error
+    );
 
     return NextResponse.json(
       {
