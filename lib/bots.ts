@@ -166,7 +166,7 @@ export const BOTS: Bot[] = [
     developer: "NOX",
     description:
       "Lightweight WhatsApp multi-device bot with persistent sessions.",
-    image: "/bots/nox-free-mini.jpg",
+    image: "https://i.ibb.co/jkF4S2Yn/B8255-FFD-8400-4936-9-B96-0-EDCDD68-A0-D8.png",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
@@ -229,7 +229,7 @@ export const BOTS: Bot[] = [
     developer: "TITAN",
     description:
       "WhatsApp multi-device bot with pairing code and QR support.",
-    image: "/bots/titan-md.jpg",
+    image: "https://i.ibb.co/7dNsts8j/7-E0249-B8-FF58-4-B8-D-A968-85331-AFE1503.png",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
