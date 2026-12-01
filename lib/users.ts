@@ -8,6 +8,7 @@ export type UserRecord = {
   email: string;
   name?: string;
   role: UserRole;
+  balanceGhs: number;
   createdAt?: Date;
 };
 
@@ -16,6 +17,7 @@ export type PublicUser = {
   email: string;
   name?: string;
   role: UserRole;
+  balanceGhs: number;
 };
 
 type MongoUser = {
@@ -24,11 +26,25 @@ type MongoUser = {
   name?: string;
   passwordHash: string;
   role: UserRole;
+  balanceGhs?: number;
   createdAt?: Date;
 };
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
+}
+
+function normalizeBalance(value: unknown): number {
+  const balance =
+    typeof value === "number"
+      ? value
+      : Number(value ?? 0);
+
+  if (!Number.isFinite(balance) || balance < 0) {
+    return 0;
+  }
+
+  return Math.round(balance * 100) / 100;
 }
 
 export async function ensureUsersIndexes() {
@@ -56,7 +72,9 @@ export async function createUser(
   });
 
   if (existing) {
-    throw new Error("An account with this email already exists");
+    throw new Error(
+      "An account with this email already exists"
+    );
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
@@ -67,10 +85,13 @@ export async function createUser(
     name: name?.trim() || undefined,
     passwordHash,
     role: "customer",
+    balanceGhs: 0,
     createdAt: new Date(),
   };
 
-  await db.collection<MongoUser>("users").insertOne(document);
+  await db
+    .collection<MongoUser>("users")
+    .insertOne(document);
 
   return toPublicUser(document);
 }
@@ -94,6 +115,9 @@ export async function findUserByEmail(email: string) {
     name: user.name,
     role: user.role,
     passwordHash: String(user.passwordHash),
+    balanceGhs: normalizeBalance(
+      user.balanceGhs
+    ),
     createdAt: user.createdAt,
   };
 }
@@ -129,6 +153,7 @@ export async function authenticateUser(
     email: user.email,
     name: user.name,
     role: user.role,
+    balanceGhs: user.balanceGhs,
   };
 }
 
@@ -152,8 +177,137 @@ export async function getUserById(
     email: String(user.email),
     name: user.name,
     role: user.role,
+    balanceGhs: normalizeBalance(
+      user.balanceGhs
+    ),
     createdAt: user.createdAt,
   };
+}
+
+export async function getUserBalance(
+  userId: string
+): Promise<number> {
+  const db = await getDatabase();
+
+  const user = await db
+    .collection<MongoUser>("users")
+    .findOne(
+      { _id: userId },
+      { projection: { balanceGhs: 1 } }
+    );
+
+  if (!user) {
+    throw new Error("Account not found.");
+  }
+
+  return normalizeBalance(
+    user.balanceGhs
+  );
+}
+
+export async function creditUserBalance(
+  userId: string,
+  amountGhs: number
+): Promise<number> {
+  const amount = normalizeBalance(
+    amountGhs
+  );
+
+  if (amount <= 0) {
+    throw new Error(
+      "Credit amount must be greater than zero."
+    );
+  }
+
+  const db = await getDatabase();
+
+  const result = await db
+    .collection<MongoUser>("users")
+    .findOneAndUpdate(
+      {
+        _id: userId,
+      },
+      {
+        $inc: {
+          balanceGhs: amount,
+        },
+      },
+      {
+        returnDocument: "after",
+      }
+    );
+
+  if (!result) {
+    throw new Error("Account not found.");
+  }
+
+  return normalizeBalance(
+    result.balanceGhs
+  );
+}
+
+export async function debitUserBalance(
+  userId: string,
+  amountGhs: number
+): Promise<number> {
+  const amount = normalizeBalance(
+    amountGhs
+  );
+
+  if (amount <= 0) {
+    throw new Error(
+      "Debit amount must be greater than zero."
+    );
+  }
+
+  const db = await getDatabase();
+
+  const result = await db
+    .collection<MongoUser>("users")
+    .findOneAndUpdate(
+      {
+        _id: userId,
+        $expr: {
+          $gte: [
+            {
+              $ifNull: [
+                "$balanceGhs",
+                0,
+              ],
+            },
+            amount,
+          ],
+        },
+      },
+      {
+        $inc: {
+          balanceGhs: -amount,
+        },
+      },
+      {
+        returnDocument: "after",
+      }
+    );
+
+  if (!result) {
+    throw new Error(
+      "Insufficient SCANTY HOST balance."
+    );
+  }
+
+  return normalizeBalance(
+    result.balanceGhs
+  );
+}
+
+export async function refundUserBalance(
+  userId: string,
+  amountGhs: number
+): Promise<number> {
+  return creditUserBalance(
+    userId,
+    amountGhs
+  );
 }
 
 export function toPublicUser(user: {
@@ -162,12 +316,25 @@ export function toPublicUser(user: {
   email: string;
   name?: string;
   role?: UserRole;
+  balanceGhs?: number;
   createdAt?: Date;
 }): PublicUser {
   return {
-    id: String(user.id ?? user._id ?? ""),
-    email: String(user.email),
+    id: String(
+      user.id ??
+        user._id ??
+        ""
+    ),
+    email: String(
+      user.email
+    ),
     name: user.name,
-    role: user.role ?? "customer",
+    role:
+      user.role ??
+      "customer",
+    balanceGhs:
+      normalizeBalance(
+        user.balanceGhs
+      ),
   };
 }
