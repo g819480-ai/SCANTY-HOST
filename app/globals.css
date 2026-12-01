@@ -1814,3 +1814,101 @@ footer span {
   margin-top: 15px;
 }
 
+
+/* Individual bot deployment page */
+
+.deploy-selected-hero {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 22px;
+  margin-bottom: 22px;
+  background: linear-gradient(110deg, #211b40, #17273a);
+  border: 1px solid #3b3260;
+  border-radius: 14px;
+}
+
+.deploy-selected-hero > img {
+  width: 92px;
+  height: 92px;
+  object-fit: cover;
+  border-radius: 13px;
+  border: 1px solid #55477e;
+}
+
+.deploy-selected-hero > div {
+  flex: 1;
+}
+
+.deploy-selected-hero > div > span {
+  color: #b99aff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.deploy-selected-hero h2 {
+  margin: 6px 0;
+  font-size: 22px;
+}
+
+.deploy-selected-hero p,
+.deploy-selected-hero small {
+  color: #b5bfd0;
+  font-size: 12px;
+}
+
+.deploy-selected-hero > a {
+  padding: 11px 15px;
+  border: 1px solid #65538e;
+  border-radius: 8px;
+  color: white;
+  text-decoration: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.deploy-selected-icon img {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.deploy-pairing-card-copy > a {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 11px 15px;
+  border-radius: 8px;
+  background: #9270ef;
+  color: white;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.deploy-pairing-card-copy > a:hover {
+  background: #a58aff;
+}
+
+.deploy-pairing-hint {
+  margin-top: 13px;
+}
+
+@media (max-width: 650px) {
+  .deploy-selected-hero {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .deploy-selected-hero > img {
+    width: 72px;
+    height: 72px;
+  }
+
+  .deploy-selected-hero > a {
+    width: 100%;
+    text-align: center;
+  }
+}
+
