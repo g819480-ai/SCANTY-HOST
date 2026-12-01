@@ -13,10 +13,7 @@ export const runtime = "nodejs";
 const BOT_PRICE_GHS = 10;
 const DEPLOYMENT_DAYS = 35;
 
-function createBwmAppName(
-  projectName: string,
-  deploymentId: string
-): string {
+function createBwmAppName(projectName: string, deploymentId: string) {
   const base = projectName
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
@@ -24,10 +21,8 @@ function createBwmAppName(
     .replace(/^-|-$/g, "");
 
   const suffix = deploymentId.slice(0, 8);
-  const availableLength = 40 - suffix.length - 1;
-
   const safeBase = (base || "scanty-bot")
-    .slice(0, availableLength)
+    .slice(0, 40 - suffix.length - 1)
     .replace(/-+$/g, "");
 
   return `${safeBase}-${suffix}`;
@@ -61,16 +56,11 @@ export async function POST(request: NextRequest) {
     userId = user.id;
 
     const body = await request.json();
-
     const botId = String(body.bot_id ?? "");
     const projectName = String(body.project_name ?? "").trim();
     const sessionId = body.session_id;
 
-    if (
-      !botId ||
-      !projectName ||
-      typeof sessionId !== "string"
-    ) {
+    if (!botId || !projectName || typeof sessionId !== "string") {
       return NextResponse.json(
         {
           success: false,
@@ -80,11 +70,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (projectName.length > 40) {
+    if (
+      projectName.length > 40 ||
+      !/^[a-zA-Z0-9 _-]+$/.test(projectName)
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Service name must be 40 characters or fewer.",
+          error: "Service name must be 40 characters or fewer and use letters, numbers, spaces, or hyphens.",
         },
         { status: 400 }
       );
@@ -92,21 +85,14 @@ export async function POST(request: NextRequest) {
 
     if (!sessionId.trim() || sessionId.length > 20000) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Please provide a valid Session ID.",
-        },
+        { success: false, error: "Please provide a valid Session ID." },
         { status: 400 }
       );
     }
 
     const bot = BOTS.find((item) => item.id === botId);
 
-    if (
-      !bot ||
-      bot.status !== "available" ||
-      !bot.bwmTemplateId
-    ) {
+    if (!bot || bot.status !== "available" || !bot.bwmTemplateId) {
       return NextResponse.json(
         {
           success: false,
@@ -118,35 +104,17 @@ export async function POST(request: NextRequest) {
 
     db = await getDatabase();
 
-    // Keep the existing SCANTY HOST customer charge unchanged.
-    const debitResult = await db
-      .collection<{
-        _id: string;
-        balanceGhs?: number;
-      }>("users")
-      .updateOne(
-        {
-          _id: user.id,
-          $expr: {
-            $gte: [
-              { $ifNull: ["$balanceGhs", 0] },
-              BOT_PRICE_GHS,
-            ],
-          },
-        },
-        {
-          $inc: {
-            balanceGhs: -BOT_PRICE_GHS,
-          },
-        }
-      );
+    // Check the wallet without deducting anything.
+    const wallet = await db.collection("users").findOne(
+      { _id: user.id },
+      { projection: { balanceGhs: 1 } }
+    );
 
-    if (debitResult.modifiedCount !== 1) {
+    if (Number(wallet?.balanceGhs ?? 0) < BOT_PRICE_GHS) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Insufficient SCANTY HOST balance. You need GHS 10.00 to deploy a bot.",
+          error: "Insufficient SCANTY HOST balance. You need GHS 10.00 to deploy a bot.",
         },
         { status: 402 }
       );
@@ -156,17 +124,12 @@ export async function POST(request: NextRequest) {
 
     const createdAt = new Date();
     const initialExpiry = new Date(
-      createdAt.getTime() +
-        DEPLOYMENT_DAYS * 24 * 60 * 60 * 1000
+      createdAt.getTime() + DEPLOYMENT_DAYS * 24 * 60 * 60 * 1000
     );
 
-    const appName = createBwmAppName(
-      projectName,
-      deploymentId
-    );
+    const appName = createBwmAppName(projectName, deploymentId);
 
-    // Save the deployment before calling the provider.
-    // Customer charges are never automatically refunded.
+    // Create an uncharged deployment record first.
     await db.collection("bots").insertOne({
       deploymentId,
       userId: user.id,
@@ -180,6 +143,8 @@ export async function POST(request: NextRequest) {
       appName,
       templateId: bot.bwmTemplateId,
       priceGhs: BOT_PRICE_GHS,
+      chargedGhs: 0,
+      paymentStatus: "pending",
       days: DEPLOYMENT_DAYS,
       createdAt,
       expiresAt: initialExpiry,
@@ -197,32 +162,31 @@ export async function POST(request: NextRequest) {
         template_id: bot.bwmTemplateId,
       });
     } catch (error) {
+      // No customer charge has been taken.
       await db.collection("bots").updateOne(
-        {
-          deploymentId,
-          userId: user.id,
-        },
+        { deploymentId, userId: user.id },
         {
           $set: {
-            status: "attention_required",
+            status: "failed",
+            paymentStatus: "not_charged",
             deploymentError:
               error instanceof Error
                 ? error.message
-                : "Deployment request needs checking.",
+                : "The deployment could not be completed.",
             updatedAt: new Date(),
           },
         }
       );
 
-      console.error("BWM deployment request:", error);
+      console.error("BWM deployment error:", error);
 
       return NextResponse.json(
         {
           success: false,
           deploymentId,
-          status: "attention_required",
-          error:
-            "The deployment request needs checking. Your customer charge has not been refunded. Check the deployment before submitting another request.",
+          status: "failed",
+          chargedGhs: 0,
+          error: "Deployment failed. Your wallet was not charged.",
         },
         { status: 502 }
       );
@@ -235,13 +199,12 @@ export async function POST(request: NextRequest) {
       providerDeploymentId === null
     ) {
       await db.collection("bots").updateOne(
-        {
-          deploymentId,
-          userId: user.id,
-        },
+        { deploymentId, userId: user.id },
         {
           $set: {
             status: "deployment_unknown",
+            paymentStatus: "not_charged",
+            chargedGhs: 0,
             updatedAt: new Date(),
           },
         }
@@ -252,39 +215,39 @@ export async function POST(request: NextRequest) {
           success: false,
           deploymentId,
           status: "deployment_unknown",
-          error:
-            "The hosting service did not return a deployment ID. Check the deployment before trying again.",
+          chargedGhs: 0,
+          error: "The hosting service did not confirm a bot was created. No wallet charge was taken. Please check before trying again.",
         },
         { status: 502 }
       );
     }
 
+    const providerStatus = String(result.data?.status || "building").toLowerCase();
+    const failed =
+      providerStatus.includes("fail") ||
+      providerStatus.includes("error") ||
+      providerStatus.includes("cancel");
+
     const actualExpiry = result.data?.expires_at
       ? new Date(result.data.expires_at)
       : initialExpiry;
 
-    const expiresAt =
-      Number.isNaN(actualExpiry.getTime())
-        ? initialExpiry
-        : actualExpiry;
-
-    const providerStatus =
-      result.data?.status || "deploying";
+    const expiresAt = Number.isNaN(actualExpiry.getTime())
+      ? initialExpiry
+      : actualExpiry;
 
     await db.collection("bots").updateOne(
-      {
-        deploymentId,
-        userId: user.id,
-      },
+      { deploymentId, userId: user.id },
       {
         $set: {
-          status: providerStatus,
+          status: failed ? "failed" : providerStatus,
+          paymentStatus: "pending",
           serviceId: String(providerDeploymentId),
           providerDeploymentId: String(providerDeploymentId),
           appName: result.data?.app_name || appName,
-          templateId:
-            result.data?.template_id || bot.bwmTemplateId,
+          templateId: result.data?.template_id || bot.bwmTemplateId,
           chargedXd: result.charged_xd ?? null,
+          chargedGhs: 0,
           expiresAt,
           days: DEPLOYMENT_DAYS,
           updatedAt: new Date(),
@@ -292,13 +255,27 @@ export async function POST(request: NextRequest) {
       }
     );
 
+    if (failed) {
+      return NextResponse.json(
+        {
+          success: false,
+          deploymentId,
+          status: "failed",
+          chargedGhs: 0,
+          error: "The bot deployment failed. Your wallet was not charged.",
+        },
+        { status: 502 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
       deploymentId,
       serviceId: String(providerDeploymentId),
       appName: result.data?.app_name || appName,
       status: providerStatus,
-      chargedGhs: BOT_PRICE_GHS,
+      chargedGhs: 0,
+      chargePending: true,
       days: DEPLOYMENT_DAYS,
       expiresAt: expiresAt.toISOString(),
     });
@@ -308,13 +285,12 @@ export async function POST(request: NextRequest) {
     if (db && deploymentId && userId) {
       try {
         await db.collection("bots").updateOne(
-          {
-            deploymentId,
-            userId,
-          },
+          { deploymentId, userId },
           {
             $set: {
-              status: "attention_required",
+              status: "failed",
+              paymentStatus: "not_charged",
+              chargedGhs: 0,
               updatedAt: new Date(),
             },
           }
@@ -328,8 +304,8 @@ export async function POST(request: NextRequest) {
       {
         success: false,
         deploymentId: deploymentId ?? null,
-        error:
-          "Unable to complete the deployment request. Check your deployment dashboard.",
+        chargedGhs: 0,
+        error: "Unable to complete the deployment request. Your wallet was not charged.",
       },
       { status: 500 }
     );
