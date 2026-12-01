@@ -77,7 +77,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: "Service name must be 40 characters or fewer and use letters, numbers, spaces, or hyphens.",
+          error:
+            "Service name must be 40 characters or fewer and use letters, numbers, spaces, or hyphens.",
         },
         { status: 400 }
       );
@@ -104,8 +105,13 @@ export async function POST(request: NextRequest) {
 
     db = await getDatabase();
 
+    // User IDs are strings in this application, not MongoDB ObjectIds.
+    const users = db.collection<{ _id: string; balanceGhs?: number }>(
+      "users"
+    );
+
     // Check funds only. No deduction happens during deployment submission.
-    const wallet = await db.collection("users").findOne(
+    const wallet = await users.findOne(
       { _id: user.id },
       { projection: { balanceGhs: 1 } }
     );
@@ -114,7 +120,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: "Insufficient SCANTY HOST balance. You need GHS 10.00 to deploy a bot.",
+          error:
+            "Insufficient SCANTY HOST balance. You need GHS 10.00 to deploy a bot.",
         },
         { status: 402 }
       );
@@ -188,7 +195,8 @@ export async function POST(request: NextRequest) {
           deploymentId,
           status: "deployment_unknown",
           chargedGhs: 0,
-          error: "We could not confirm the deployment. Your wallet was not charged. Please check the deployment before trying again.",
+          error:
+            "We could not confirm the deployment. Your wallet was not charged. Please check the deployment before trying again.",
         },
         { status: 502 }
       );
@@ -218,7 +226,8 @@ export async function POST(request: NextRequest) {
           deploymentId,
           status: "deployment_unknown",
           chargedGhs: 0,
-          error: "The hosting service did not confirm a bot was created. Your wallet was not charged. Please check before trying again.",
+          error:
+            "The hosting service did not confirm a bot was created. Your wallet was not charged. Please check before trying again.",
         },
         { status: 502 }
       );
@@ -311,7 +320,8 @@ export async function POST(request: NextRequest) {
         success: false,
         deploymentId: deploymentId ?? null,
         chargedGhs: 0,
-        error: "Unable to confirm the deployment request. Your wallet was not charged.",
+        error:
+          "Unable to confirm the deployment request. Your wallet was not charged.",
       },
       { status: 500 }
     );
