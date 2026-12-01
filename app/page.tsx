@@ -5,6 +5,7 @@ import { verifySession } from "@/lib/auth";
 import { getUserById } from "@/lib/users";
 import { getDashboardData } from "@/lib/dashboard";
 import { BOTS } from "@/lib/bots";
+import MobileSidebar from "@/components/mobile-sidebar";
 import AddDaysButton from "@/components/add-days-button";
 
 export default async function DashboardPage() {
@@ -98,6 +99,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="layout">
+      <MobileSidebar email={user.email} />
       <aside className="sidebar">
         <div className="brand">
           <b>S</b> SCANTY
