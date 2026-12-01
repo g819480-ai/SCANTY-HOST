@@ -102,7 +102,7 @@ export const BOTS: Bot[] = [
     developer: "CypherX",
     description:
       "WhatsApp multi-device bot with dedicated pairing service.",
-    image: "/bots/cypherx.jpg",
+    image: "https://i.ibb.co/cSG1zkV4/IMG-1437.png",
     priceXmd: 50,
     durationDays: 20,
     deployedCount: 0,
