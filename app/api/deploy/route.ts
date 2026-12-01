@@ -1,67 +1,49 @@
+
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
 import { getUserById } from "@/lib/users";
 import { getDatabase } from "@/lib/mongodb";
 import { BOTS } from "@/lib/bots";
-import { importEnzonicProject } from "@/lib/enzonic";
 import { deployBwmBot } from "@/lib/bwm";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const BOT_PRICE_GHS = 10;
-const DEFAULT_DAYS = 35;
+const DEPLOYMENT_DAYS = 35;
 
-function getProviderProjectId(value: unknown): string | undefined {
-  if (!value || typeof value !== "object") return undefined;
-
-  const data = value as Record<string, unknown>;
-
-  for (const key of ["id", "project_id", "projectId"]) {
-    const item = data[key];
-
-    if (typeof item === "string" || typeof item === "number") {
-      return String(item);
-    }
-  }
-
-  for (const key of ["project", "data", "result"]) {
-    const nested = getProviderProjectId(data[key]);
-
-    if (nested) {
-      return nested;
-    }
-  }
-
-  return undefined;
-}
-
-function createBwmAppName(value: string): string {
-  return value
+function createBwmAppName(
+  projectName: string,
+  deploymentId: string
+): string {
+  const base = projectName
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
     .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 40)
+    .replace(/^-|-$/g, "");
+
+  const suffix = deploymentId.slice(0, 8);
+  const availableLength = 40 - suffix.length - 1;
+
+  const safeBase = (base || "scanty-bot")
+    .slice(0, availableLength)
     .replace(/-+$/g, "");
+
+  return `${safeBase}-${suffix}`;
 }
 
 export async function POST(request: NextRequest) {
   let deploymentId: string | undefined;
   let db: Awaited<ReturnType<typeof getDatabase>> | undefined;
   let userId: string | undefined;
-  let balanceCharged = false;
 
   try {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
 
     if (!token) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Please sign in first.",
-        },
+        { success: false, error: "Please sign in first." },
         { status: 401 }
       );
     }
@@ -71,10 +53,7 @@ export async function POST(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Account not found.",
-        },
+        { success: false, error: "Account not found." },
         { status: 401 }
       );
     }
@@ -95,8 +74,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Bot, service name and Session ID are required.",
+          error: "Bot, service name and Session ID are required.",
         },
         { status: 400 }
       );
@@ -106,41 +84,33 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Service name must be 40 characters or fewer.",
+          error: "Service name must be 40 characters or fewer.",
         },
         { status: 400 }
       );
     }
 
-    if (
-      !sessionId.trim() ||
-      sessionId.length > 20000
-    ) {
+    if (!sessionId.trim() || sessionId.length > 20000) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Please provide a valid Session ID.",
+          error: "Please provide a valid Session ID.",
         },
         { status: 400 }
       );
     }
 
-    const bot = BOTS.find(
-      (item) => item.id === botId
-    );
+    const bot = BOTS.find((item) => item.id === botId);
 
     if (
       !bot ||
       bot.status !== "available" ||
-      !bot.repository
+      !bot.bwmTemplateId
     ) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "This bot is not available for deployment.",
+          error: "This bot is not currently available for deployment.",
         },
         { status: 400 }
       );
@@ -148,10 +118,7 @@ export async function POST(request: NextRequest) {
 
     db = await getDatabase();
 
-    /*
-     * Every new bot deployment costs GHS 10.
-     * BWM-XMD's own XD charge remains separate.
-     */
+    // Keep the existing SCANTY HOST customer charge unchanged.
     const debitResult = await db
       .collection<{
         _id: string;
@@ -162,20 +129,14 @@ export async function POST(request: NextRequest) {
           _id: user.id,
           $expr: {
             $gte: [
-              {
-                $ifNull: [
-                  "$balanceGhs",
-                  0,
-                ],
-              },
+              { $ifNull: ["$balanceGhs", 0] },
               BOT_PRICE_GHS,
             ],
           },
         },
         {
           $inc: {
-            balanceGhs:
-              -BOT_PRICE_GHS,
+            balanceGhs: -BOT_PRICE_GHS,
           },
         }
       );
@@ -191,734 +152,186 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    balanceCharged = true;
-
     deploymentId = randomUUID();
 
-    const isBwm =
-      bot.id === "bwm-xmd";
-
-    const provider =
-      isBwm
-        ? "bwm"
-        : "enzonic";
-
     const createdAt = new Date();
+    const initialExpiry = new Date(
+      createdAt.getTime() +
+        DEPLOYMENT_DAYS * 24 * 60 * 60 * 1000
+    );
 
-    const expiresAt =
-      new Date(
-        createdAt.getTime() +
-          DEFAULT_DAYS *
-            24 *
-            60 *
-            60 *
-            1000
-      );
+    const appName = createBwmAppName(
+      projectName,
+      deploymentId
+    );
+
+    // Save the deployment before calling the provider.
+    // Customer charges are never automatically refunded.
+    await db.collection("bots").insertOne({
+      deploymentId,
+      userId: user.id,
+      botId: bot.id,
+      name: projectName,
+      type: bot.name,
+      status: "provisioning",
+      provider: "bwm",
+      serviceId: null,
+      providerDeploymentId: null,
+      appName,
+      templateId: bot.bwmTemplateId,
+      priceGhs: BOT_PRICE_GHS,
+      days: DEPLOYMENT_DAYS,
+      createdAt,
+      expiresAt: initialExpiry,
+      updatedAt: createdAt,
+    });
+
+    let result;
 
     try {
-      await db
-        .collection("bots")
-        .insertOne({
+      result = await deployBwmBot({
+        app_name: appName,
+        session_id: sessionId.trim(),
+        days: DEPLOYMENT_DAYS,
+        custom_name: projectName,
+        template_id: bot.bwmTemplateId,
+      });
+    } catch (error) {
+      await db.collection("bots").updateOne(
+        {
           deploymentId,
           userId: user.id,
-          botId: bot.id,
-          name: projectName,
-          type: bot.name,
-          status: "provisioning",
-          provider,
-          priceGhs:
-            BOT_PRICE_GHS,
-
-          createdAt,
-          expiresAt,
-
-          updatedAt:
-            new Date(),
-        });
-    } catch (error) {
-      /*
-       * Deployment record failed,
-       * so refund GHS 10.
-       */
-      await db
-        .collection<{
-          _id: string;
-          balanceGhs?: number;
-        }>("users")
-        .updateOne(
-          {
-            _id: user.id,
+        },
+        {
+          $set: {
+            status: "attention_required",
+            deploymentError:
+              error instanceof Error
+                ? error.message
+                : "Deployment request needs checking.",
+            updatedAt: new Date(),
           },
-          {
-            $inc: {
-              balanceGhs:
-                BOT_PRICE_GHS,
-            },
-          }
-        );
-
-      balanceCharged =
-        false;
-
-      throw error;
-    }
-
-    /*
-     * BWM-XMD deployment.
-     *
-     * Customer pays SCANTY HOST GHS 10.
-     * BWM provider billing remains separate.
-     */
-    if (isBwm) {
-      const appName =
-        createBwmAppName(
-          projectName
-        );
-
-      if (appName.length < 3) {
-        await db
-          .collection("bots")
-          .updateOne(
-            {
-              deploymentId,
-              userId:
-                user.id,
-            },
-            {
-              $set: {
-                status:
-                  "failed",
-                updatedAt:
-                  new Date(),
-              },
-            }
-          );
-
-        await db
-          .collection<{
-            _id: string;
-            balanceGhs?: number;
-          }>("users")
-          .updateOne(
-            {
-              _id:
-                user.id,
-            },
-            {
-              $inc: {
-                balanceGhs:
-                  BOT_PRICE_GHS,
-              },
-            }
-          );
-
-        balanceCharged =
-          false;
-
-        return NextResponse.json(
-          {
-            success:
-              false,
-            error:
-              "Service name must produce at least 3 valid characters.",
-          },
-          {
-            status:
-              400,
-          }
-        );
-      }
-
-      const requestedDays =
-        Number(
-          body.days ??
-            bot.durationDays
-        );
-
-      if (
-        !Number.isSafeInteger(
-          requestedDays
-        ) ||
-        requestedDays <= 0
-      ) {
-        await db
-          .collection("bots")
-          .updateOne(
-            {
-              deploymentId,
-              userId:
-                user.id,
-            },
-            {
-              $set: {
-                status:
-                  "failed",
-                updatedAt:
-                  new Date(),
-              },
-            }
-          );
-
-        await db
-          .collection<{
-            _id: string;
-            balanceGhs?: number;
-          }>("users")
-          .updateOne(
-            {
-              _id:
-                user.id,
-            },
-            {
-              $inc: {
-                balanceGhs:
-                  BOT_PRICE_GHS,
-              },
-            }
-          );
-
-        balanceCharged =
-          false;
-
-        return NextResponse.json(
-          {
-            success:
-              false,
-            error:
-              "A valid BWM-XMD hosting duration is required.",
-          },
-          {
-            status:
-              400,
-          }
-        );
-      }
-
-      try {
-        const result =
-          await deployBwmBot({
-            app_name:
-              appName,
-
-            session_id:
-              sessionId.trim(),
-
-            days:
-              requestedDays,
-
-            custom_name:
-              projectName,
-          });
-
-        const bwmDeploymentId =
-          result.data?.id;
-
-        if (
-          bwmDeploymentId ===
-            undefined ||
-          bwmDeploymentId ===
-            null
-        ) {
-          await db
-            .collection("bots")
-            .updateOne(
-              {
-                deploymentId,
-                userId:
-                  user.id,
-              },
-              {
-                $set: {
-                  status:
-                    "deployment_unknown",
-                  providerResponseReceived:
-                    true,
-                  updatedAt:
-                    new Date(),
-                },
-              }
-            );
-
-          return NextResponse.json(
-            {
-              success:
-                false,
-              deploymentId,
-              status:
-                "deployment_unknown",
-              error:
-                "BWM accepted a response without a deployment ID. Check your BWM dashboard before trying again.",
-            },
-            {
-              status:
-                502,
-            }
-          );
         }
-
-        await db
-          .collection("bots")
-          .updateOne(
-            {
-              deploymentId,
-              userId:
-                user.id,
-            },
-            {
-              $set: {
-                status:
-                  result.data
-                    ?.status ||
-                  "deploying",
-
-                serviceId:
-                  String(
-                    bwmDeploymentId
-                  ),
-
-                providerDeploymentId:
-                  String(
-                    bwmDeploymentId
-                  ),
-
-                appName:
-                  result.data
-                    ?.app_name ||
-                  appName,
-
-                templateId:
-                  result.data
-                    ?.template_id ||
-                  null,
-
-                chargedXd:
-                  result
-                    .charged_xd ??
-                  null,
-
-                updatedAt:
-                  new Date(),
-              },
-            }
-          );
-
-        return NextResponse.json({
-          success:
-            true,
-
-          deploymentId,
-
-          serviceId:
-            String(
-              bwmDeploymentId
-            ),
-
-          appName:
-            result.data
-              ?.app_name ||
-            appName,
-
-          status:
-            result.data
-              ?.status ||
-            "deploying",
-
-          provider:
-            "bwm",
-
-          chargedXd:
-            result
-              .charged_xd ??
-            null,
-
-          chargedGhs:
-            BOT_PRICE_GHS,
-
-          expiresAt:
-            expiresAt.toISOString(),
-
-          days:
-            DEFAULT_DAYS,
-        });
-      } catch (error) {
-        const errorMessage =
-          error instanceof Error
-            ? error.message
-            : "BWM deployment failed.";
-
-        const uncertain =
-          errorMessage.includes(
-            "Could not reach BWM-XMD"
-          );
-
-        await db
-          .collection("bots")
-          .updateOne(
-            {
-              deploymentId,
-              userId:
-                user.id,
-            },
-            {
-              $set: {
-                status:
-                  uncertain
-                    ? "deployment_unknown"
-                    : "failed",
-
-                updatedAt:
-                  new Date(),
-              },
-            }
-          );
-
-        if (
-          !uncertain &&
-          balanceCharged
-        ) {
-          await db
-            .collection<{
-              _id: string;
-              balanceGhs?: number;
-            }>("users")
-            .updateOne(
-              {
-                _id:
-                  user.id,
-              },
-              {
-                $inc: {
-                  balanceGhs:
-                    BOT_PRICE_GHS,
-                },
-              }
-            );
-
-          balanceCharged =
-            false;
-        }
-
-        return NextResponse.json(
-          {
-            success:
-              false,
-
-            deploymentId,
-
-            status:
-              uncertain
-                ? "deployment_unknown"
-                : "failed",
-
-            error:
-              errorMessage,
-          },
-          {
-            status:
-              uncertain
-                ? 502
-                : 500,
-          }
-        );
-      }
-    }
-
-    /*
-     * Enzonic deployment.
-     */
-    const installationValue =
-      bot.enzonic
-        ?.installationId ||
-      process.env
-        .ENZONIC_INSTALLATION_ID;
-
-    const installationId =
-      Number(
-        installationValue
       );
 
-    if (
-      !installationValue ||
-      !Number.isSafeInteger(
-        installationId
-      ) ||
-      installationId <= 0
-    ) {
-      await db
-        .collection("bots")
-        .updateOne(
-          {
-            deploymentId,
-            userId:
-              user.id,
-          },
-          {
-            $set: {
-              status:
-                "failed",
-              updatedAt:
-                new Date(),
-            },
-          }
-        );
-
-      await db
-        .collection<{
-          _id: string;
-          balanceGhs?: number;
-        }>("users")
-        .updateOne(
-          {
-            _id:
-              user.id,
-          },
-          {
-            $inc: {
-              balanceGhs:
-                BOT_PRICE_GHS,
-            },
-          }
-        );
-
-      balanceCharged =
-        false;
+      console.error("BWM deployment request:", error);
 
       return NextResponse.json(
         {
-          success:
-            false,
+          success: false,
+          deploymentId,
+          status: "attention_required",
           error:
-            "A valid Enzonic GitHub installation ID is required.",
+            "The deployment request needs checking. Your customer charge has not been refunded. Check the deployment before submitting another request.",
         },
-        {
-          status:
-            500,
-        }
+        { status: 502 }
       );
     }
 
-    try {
-      const envVars: Record<
-        string,
-        string
-      > = {
-        ...(bot.enzonic
-          ?.envVars ||
-          {}),
-
-        [
-          bot.sessionEnvVar ||
-            "SESSION_ID"
-        ]:
-          sessionId.trim(),
-      };
-
-      const env =
-        Object.entries(
-          envVars
-        ).map(
-          ([
-            key,
-            value,
-          ]) => ({
-            key,
-            value,
-          })
-        );
-
-      const result =
-        await importEnzonicProject({
-          installation_id:
-            installationId,
-
-          repo_full_name:
-            bot.repository,
-
-          branch:
-            bot.branch ||
-            "main",
-
-          name:
-            projectName,
-
-          install_command:
-            bot.enzonic
-              ?.installCommand ||
-            "npm install --no-audit --no-fund",
-
-                    build_command:
-            bot.enzonic
-              ?.buildCommand,
-
-          start_command:
-            bot.enzonic
-              ?.startCommand ||
-            "npm start",
-
-          output_directory:
-            bot.enzonic
-              ?.outputDirectory,
-
-          env,
-        });
-
-      const providerProjectId =
-        getProviderProjectId(
-          result
-        );
-
-      if (
-        !providerProjectId
-      ) {
-        throw new Error(
-          "Enzonic accepted the import but did not return a project ID."
-        );
-      }
-
-      await db
-        .collection("bots")
-        .updateOne(
-          {
-            deploymentId,
-            userId:
-              user.id,
-          },
-          {
-            $set: {
-              status:
-                "provisioning",
-
-              serviceId:
-                providerProjectId,
-
-              providerProjectId,
-
-              updatedAt:
-                new Date(),
-            },
-          }
-        );
-
-      return NextResponse.json({
-        success:
-          true,
-
-        deploymentId,
-
-        serviceId:
-          providerProjectId,
-
-        status:
-          "provisioning",
-
-        provider:
-          "enzonic",
-
-        chargedGhs:
-          BOT_PRICE_GHS,
-
-        expiresAt:
-          expiresAt.toISOString(),
-
-        days:
-          DEFAULT_DAYS,
-      });
-    } catch (error) {
-      await db
-        .collection("bots")
-        .updateOne(
-          {
-            deploymentId,
-            userId:
-              user.id,
-          },
-          {
-            $set: {
-              status:
-                "failed",
-              updatedAt:
-                new Date(),
-            },
-          }
-        );
-
-      if (
-        balanceCharged
-      ) {
-        await db
-          .collection<{
-            _id: string;
-            balanceGhs?: number;
-          }>("users")
-          .updateOne(
-            {
-              _id:
-                user.id,
-            },
-            {
-              $inc: {
-                balanceGhs:
-                  BOT_PRICE_GHS,
-              },
-            }
-          );
-
-        balanceCharged =
-          false;
-      }
-
-      throw error;
-    }
-  } catch (error) {
-    console.error(
-      "Deployment error:",
-      error
-    );
+    const providerDeploymentId = result.data?.id;
 
     if (
-      db &&
-      userId &&
-      balanceCharged
+      providerDeploymentId === undefined ||
+      providerDeploymentId === null
     ) {
+      await db.collection("bots").updateOne(
+        {
+          deploymentId,
+          userId: user.id,
+        },
+        {
+          $set: {
+            status: "deployment_unknown",
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      return NextResponse.json(
+        {
+          success: false,
+          deploymentId,
+          status: "deployment_unknown",
+          error:
+            "The hosting service did not return a deployment ID. Check the deployment before trying again.",
+        },
+        { status: 502 }
+      );
+    }
+
+    const actualExpiry = result.data?.expires_at
+      ? new Date(result.data.expires_at)
+      : initialExpiry;
+
+    const expiresAt =
+      Number.isNaN(actualExpiry.getTime())
+        ? initialExpiry
+        : actualExpiry;
+
+    const providerStatus =
+      result.data?.status || "deploying";
+
+    await db.collection("bots").updateOne(
+      {
+        deploymentId,
+        userId: user.id,
+      },
+      {
+        $set: {
+          status: providerStatus,
+          serviceId: String(providerDeploymentId),
+          providerDeploymentId: String(providerDeploymentId),
+          appName: result.data?.app_name || appName,
+          templateId:
+            result.data?.template_id || bot.bwmTemplateId,
+          chargedXd: result.charged_xd ?? null,
+          expiresAt,
+          days: DEPLOYMENT_DAYS,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    return NextResponse.json({
+      success: true,
+      deploymentId,
+      serviceId: String(providerDeploymentId),
+      appName: result.data?.app_name || appName,
+      status: providerStatus,
+      chargedGhs: BOT_PRICE_GHS,
+      days: DEPLOYMENT_DAYS,
+      expiresAt: expiresAt.toISOString(),
+    });
+  } catch (error) {
+    console.error("Deployment request error:", error);
+
+    if (db && deploymentId && userId) {
       try {
-        await db
-          .collection<{
-            _id: string;
-            balanceGhs?: number;
-          }>("users")
-          .updateOne(
-            {
-              _id:
-                userId,
+        await db.collection("bots").updateOne(
+          {
+            deploymentId,
+            userId,
+          },
+          {
+            $set: {
+              status: "attention_required",
+              updatedAt: new Date(),
             },
-            {
-              $inc: {
-                balanceGhs:
-                  BOT_PRICE_GHS,
-              },
-            }
-          );
-      } catch (refundError) {
-        console.error(
-          "Failed to refund deployment charge:",
-          refundError
+          }
         );
+      } catch (updateError) {
+        console.error("Deployment record update error:", updateError);
       }
     }
 
     return NextResponse.json(
       {
-        success:
-          false,
+        success: false,
+        deploymentId: deploymentId ?? null,
         error:
-          error instanceof Error
-            ? error.message
-            : "Deployment failed.",
+          "Unable to complete the deployment request. Check your deployment dashboard.",
       },
-      {
-        status:
-          500,
-      }
+      { status: 500 }
     );
   }
 }
