@@ -1,4 +1,3 @@
-
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -9,11 +8,16 @@ import { BOTS } from "@/lib/bots";
 import MobileSidebar from "@/components/mobile-sidebar";
 import AddDaysButton from "@/components/add-days-button";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export default async function DashboardPage() {
   const cookieStore = await cookies();
   const token = cookieStore.get("scanty_session")?.value;
 
-  if (!token) redirect("/login");
+  if (!token) {
+    redirect("/login");
+  }
 
   let session;
 
@@ -23,10 +27,30 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  const user = await getUserById(session.sub);
-  if (!user) redirect("/login");
+  let user;
 
-  const dashboard = await getDashboardData(session.sub);
+  try {
+    user = await getUserById(session.sub);
+  } catch {
+    redirect("/login");
+  }
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  let dashboard;
+
+  try {
+    dashboard = await getDashboardData(session.sub);
+  } catch (error) {
+    console.error("Dashboard data error:", error);
+
+    dashboard = {
+      walletBalance: 0,
+      bots: [],
+    };
+  }
 
   const name =
     user.name?.trim() ||
@@ -70,7 +94,8 @@ export default async function DashboardPage() {
     }
 
     const now = new Date();
-    const difference = expiry.getTime() - now.getTime();
+    const difference =
+      expiry.getTime() - now.getTime();
 
     const days = Math.ceil(
       difference / (1000 * 60 * 60 * 24)
@@ -131,9 +156,7 @@ export default async function DashboardPage() {
 
         <div className="side-bottom">
           <strong>ACCOUNT STATUS</strong>
-
           <span>● Account active</span>
-
           <small>{user.email}</small>
         </div>
       </aside>
@@ -175,7 +198,7 @@ export default async function DashboardPage() {
             <small>WALLET BALANCE</small>
 
             <strong>
-              GHS {dashboard.walletBalance.toFixed(2)}
+              GHS {Number(dashboard.walletBalance || 0).toFixed(2)}
             </strong>
 
             <span>Current account balance</span>
@@ -200,30 +223,22 @@ export default async function DashboardPage() {
 
           <article>
             <small>TOTAL BOTS</small>
-
             <strong>{dashboard.bots.length}</strong>
-
             <span>Registered deployments</span>
           </article>
 
           <article>
             <small>ACTIVE BOTS</small>
-
             <strong>{activeBots}</strong>
-
             <span>Running or online</span>
           </article>
 
           <article>
             <small>OTHER STATUSES</small>
-
             <strong>{stoppedBots}</strong>
-
             <span>Not currently running</span>
           </article>
         </section>
-
-        {/* BOT MARKETPLACE */}
 
         <section id="marketplace">
           <h2>Bot Marketplace</h2>
@@ -234,10 +249,12 @@ export default async function DashboardPage() {
 
           <div className="bot-grid">
             {BOTS.map((bot) => {
-              const available = bot.status === "available";
+              const available =
+                bot.status === "available";
 
               const canDeploy =
-                available && Boolean(bot.repository);
+                available &&
+                Boolean(bot.repository);
 
               return (
                 <article
@@ -309,9 +326,10 @@ export default async function DashboardPage() {
           </div>
         </section>
 
-        {/* DEPLOYED BOTS */}
-
-        <section className="instances" id="my-bots">
+        <section
+          className="instances"
+          id="my-bots"
+        >
           <h2>My Deployed Bots</h2>
 
           <p className="sub">
@@ -320,7 +338,9 @@ export default async function DashboardPage() {
 
           {dashboard.bots.length === 0 ? (
             <div className="empty">
-              <strong>No deployed bots yet</strong>
+              <strong>
+                No deployed bots yet
+              </strong>
 
               <span>
                 Your actual deployments will appear here
@@ -334,7 +354,8 @@ export default async function DashboardPage() {
           ) : (
             <div className="bot-grid">
               {dashboard.bots.map((bot) => {
-                const expiry = getExpiryInfo(bot.expiresAt);
+                const expiry =
+                  getExpiryInfo(bot.expiresAt);
 
                 return (
                   <article
@@ -356,7 +377,9 @@ export default async function DashboardPage() {
                             "running",
                             "online",
                             "active",
-                          ].includes(bot.status.toLowerCase())
+                          ].includes(
+                            bot.status.toLowerCase()
+                          )
                             ? "available"
                             : "coming"
                         }
@@ -371,28 +394,40 @@ export default async function DashboardPage() {
 
                     {bot.serviceId && (
                       <div className="bot-requirements">
-                        <small>SERVICE ID</small>
+                        <small>
+                          SERVICE ID
+                        </small>
 
-                        <span>{bot.serviceId}</span>
+                        <span>
+                          {bot.serviceId}
+                        </span>
                       </div>
                     )}
 
                     <div className="bot-requirements">
-                      <small>HOSTING EXPIRY</small>
+                      <small>
+                        HOSTING EXPIRY
+                      </small>
 
-                      <span>{expiry.text}</span>
+                      <span>
+                        {expiry.text}
+                      </span>
 
                       {bot.expiresAt && (
                         <span>
                           Expires:{" "}
                           {new Date(
-                            String(bot.expiresAt)
+                            String(
+                              bot.expiresAt
+                            )
                           ).toLocaleString()}
                         </span>
                       )}
                     </div>
 
-                    <AddDaysButton botId={bot.id} />
+                    <AddDaysButton
+                      botId={bot.id}
+                    />
                   </article>
                 );
               })}
@@ -400,23 +435,21 @@ export default async function DashboardPage() {
           )}
         </section>
 
-        {/* ACCOUNT INFORMATION */}
-
-        <section className="instances" id="account">
+        <section
+          className="instances"
+          id="account"
+        >
           <h2>Account Information</h2>
 
           <div className="bot-card">
             <div className="bot-requirements">
               <small>ACCOUNT NAME</small>
-
               <span>{name}</span>
 
               <small>EMAIL ADDRESS</small>
-
               <span>{user.email}</span>
 
               <small>ACCOUNT ROLE</small>
-
               <span>{user.role}</span>
             </div>
           </div>
@@ -424,7 +457,9 @@ export default async function DashboardPage() {
 
         <footer>
           © {new Date().getFullYear()} SCANTY HOST.
-          <span>WhatsApp Bot Hosting Platform</span>
+          <span>
+            WhatsApp Bot Hosting Platform
+          </span>
         </footer>
       </main>
     </div>
