@@ -1,242 +1,296 @@
+"use client";
+
+import { FormEvent, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export const dynamic = "force-dynamic";
-export const revalidate = 0;
 
 export default function LoginPage() {
+  const router = useRouter();
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(
+    event: FormEvent<HTMLFormElement>
+  ) {
+    event.preventDefault();
+
+    if (loading) return;
+
+    setError("");
+    setLoading(true);
+
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(
+          data.error ||
+            data.message ||
+            "Invalid email or password."
+        );
+        return;
+      }
+
+      if (data.user?.role === "admin") {
+        window.location.href = "/admin/deposits";
+      } else {
+        window.location.href = "/";
+      }
+    } catch (error) {
+      console.error("Login request failed:", error);
+
+      setError(
+        "Unable to connect to SCANTY HOST. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        background:
-          "linear-gradient(135deg, #070b14 0%, #0d1628 55%, #101a32 100%)",
-        color: "#ffffff",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "24px",
-        fontFamily:
-          "Arial, Helvetica, sans-serif",
-      }}
-    >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: "430px",
-          background: "#0d1728",
-          border: "1px solid #253957",
-          borderRadius: "20px",
-          padding: "32px",
-          boxShadow:
-            "0 25px 80px rgba(0,0,0,.45)",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            marginBottom: "30px",
-          }}
-        >
-          <div
-            style={{
-              width: "42px",
-              height: "42px",
-              borderRadius: "12px",
-              display: "grid",
-              placeItems: "center",
-              background:
-                "linear-gradient(135deg,#398bff,#1749c9)",
-              fontSize: "20px",
-              fontWeight: 800,
-            }}
-          >
-            S
-          </div>
-
-          <div
-            style={{
-              fontSize: "17px",
-              fontWeight: 800,
-              letterSpacing: ".8px",
-            }}
-          >
-            SCANTY
-            <span style={{ color: "#65a2ff" }}>
-              HOST
+    <main className="auth-page">
+      <div className="auth-shell">
+        <section className="auth-showcase">
+          <Link href="/" className="auth-brand">
+            <span className="auth-brand-mark">
+              S
             </span>
+
+            <span className="auth-brand-name">
+              SCANTY<span>HOST</span>
+            </span>
+          </Link>
+
+          <div className="auth-showcase-copy">
+            <span className="auth-kicker">
+              <i />
+              WHATSAPP BOT CONTROL CENTER
+            </span>
+
+            <h1>
+              One place to manage your{" "}
+              <span>bot hosting.</span>
+            </h1>
+
+            <p>
+              Connect your WhatsApp, manage deployments
+              and organise your bot workspace from one
+              clean dashboard.
+            </p>
+
+            <div className="auth-feature-list">
+              <div>
+                <span className="auth-feature-icon">
+                  ⌁
+                </span>
+
+                <span>
+                  <strong>
+                    Simple connections
+                  </strong>
+
+                  <small>
+                    Connect using supported WhatsApp
+                    methods.
+                  </small>
+                </span>
+              </div>
+
+              <div>
+                <span className="auth-feature-icon">
+                  ▦
+                </span>
+
+                <span>
+                  <strong>
+                    One control panel
+                  </strong>
+
+                  <small>
+                    Manage your bots from one workspace.
+                  </small>
+                </span>
+              </div>
+
+              <div>
+                <span className="auth-feature-icon">
+                  ◈
+                </span>
+
+                <span>
+                  <strong>
+                    Built for your workflow
+                  </strong>
+
+                  <small>
+                    A clean experience on desktop and
+                    mobile.
+                  </small>
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div style={{ marginBottom: "26px" }}>
-          <div
-            style={{
-              color: "#70a5ff",
-              fontSize: "10px",
-              fontWeight: 800,
-              letterSpacing: "2px",
-              marginBottom: "10px",
-            }}
-          >
-            WELCOME BACK
+          <div className="auth-showcase-footer">
+            SCANTY HOST <span>·</span> BOT MANAGEMENT
+            PLATFORM
           </div>
 
-          <h1
-            style={{
-              margin: 0,
-              fontSize: "30px",
-              lineHeight: 1.2,
-            }}
-          >
-            Sign in to your account
-          </h1>
+          <div className="auth-orb auth-orb-one" />
+          <div className="auth-orb auth-orb-two" />
+        </section>
 
-          <p
-            style={{
-              marginTop: "10px",
-              color: "#8998ae",
-              fontSize: "13px",
-              lineHeight: 1.6,
-            }}
-          >
-            Access your SCANTY HOST
-            bot-hosting workspace.
+        <section className="auth-form-side">
+          <div className="auth-card">
+            <div className="auth-mobile-brand">
+              <span className="auth-brand-mark">
+                S
+              </span>
+
+              <span className="auth-brand-name">
+                SCANTY<span>HOST</span>
+              </span>
+            </div>
+
+            <div className="auth-heading">
+              <span className="auth-form-eyebrow">
+                WELCOME BACK
+              </span>
+
+              <h2>
+                Sign in to your account
+              </h2>
+
+              <p>
+                Enter your details to access your
+                hosting workspace.
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleSubmit}
+              className="auth-form"
+            >
+              <label className="auth-field">
+                <span>Email address</span>
+
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(event) =>
+                    setEmail(event.target.value)
+                  }
+                  placeholder="name@example.com"
+                  autoComplete="email"
+                  required
+                />
+              </label>
+
+              <label className="auth-field">
+                <span>Password</span>
+
+                <div className="auth-password-wrap">
+                  <input
+                    type={
+                      showPassword
+                        ? "text"
+                        : "password"
+                    }
+                    value={password}
+                    onChange={(event) =>
+                      setPassword(
+                        event.target.value
+                      )
+                    }
+                    placeholder="Enter your password"
+                    autoComplete="current-password"
+                    required
+                  />
+
+                  <button
+                    type="button"
+                    className="auth-password-toggle"
+                    onClick={() =>
+                      setShowPassword(
+                        (value) => !value
+                      )
+                    }
+                  >
+                    {showPassword
+                      ? "Hide"
+                      : "Show"}
+                  </button>
+                </div>
+              </label>
+
+              {error && (
+                <div
+                  className="auth-error"
+                  role="alert"
+                >
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="auth-submit"
+                disabled={loading}
+              >
+                {loading
+                  ? "Signing in..."
+                  : "Sign in"}
+
+                {!loading && (
+                  <span>→</span>
+                )}
+              </button>
+            </form>
+
+            <div className="auth-switch">
+              New to SCANTY HOST?{" "}
+              <Link href="/register">
+                Create account
+              </Link>
+            </div>
+
+            <div className="auth-divider">
+              <span>
+                YOUR WORKSPACE
+              </span>
+            </div>
+
+            <Link
+              href="/"
+              className="auth-back"
+            >
+              ← Back to SCANTY HOST
+            </Link>
+          </div>
+
+          <p className="auth-legal">
+            Keep your account credentials private
+            and secure.
           </p>
-        </div>
-
-        <form
-          action="/api/auth/login"
-          method="POST"
-          style={{
-            display: "grid",
-            gap: "17px",
-          }}
-        >
-          <label
-            style={{
-              display: "grid",
-              gap: "8px",
-              fontSize: "11px",
-              fontWeight: 700,
-              color: "#cbd6e8",
-            }}
-          >
-            Email address
-
-            <input
-              name="email"
-              type="email"
-              placeholder="name@example.com"
-              autoComplete="email"
-              required
-              style={{
-                width: "100%",
-                height: "50px",
-                boxSizing: "border-box",
-                padding: "0 14px",
-                borderRadius: "9px",
-                border: "1px solid #293b58",
-                outline: "none",
-                background: "#08111f",
-                color: "#ffffff",
-                fontSize: "13px",
-              }}
-            />
-          </label>
-
-          <label
-            style={{
-              display: "grid",
-              gap: "8px",
-              fontSize: "11px",
-              fontWeight: 700,
-              color: "#cbd6e8",
-            }}
-          >
-            Password
-
-            <input
-              name="password"
-              type="password"
-              placeholder="Enter your password"
-              autoComplete="current-password"
-              required
-              style={{
-                width: "100%",
-                height: "50px",
-                boxSizing: "border-box",
-                padding: "0 14px",
-                borderRadius: "9px",
-                border: "1px solid #293b58",
-                outline: "none",
-                background: "#08111f",
-                color: "#ffffff",
-                fontSize: "13px",
-              }}
-            />
-          </label>
-
-          <button
-            type="submit"
-            style={{
-              width: "100%",
-              height: "51px",
-              marginTop: "4px",
-              border: 0,
-              borderRadius: "9px",
-              background:
-                "linear-gradient(105deg,#2477ed,#5360df)",
-              color: "#ffffff",
-              fontSize: "13px",
-              fontWeight: 800,
-              cursor: "pointer",
-            }}
-          >
-            Sign in →
-          </button>
-        </form>
-
-        <div
-          style={{
-            marginTop: "25px",
-            textAlign: "center",
-            color: "#8998ae",
-            fontSize: "11px",
-          }}
-        >
-          New to SCANTY HOST?{" "}
-          <Link
-            href="/register"
-            style={{
-              color: "#8fb0ff",
-              fontWeight: 800,
-              textDecoration: "none",
-            }}
-          >
-            Create account
-          </Link>
-        </div>
-
-        <div
-          style={{
-            marginTop: "25px",
-            paddingTop: "20px",
-            borderTop: "1px solid #25334b",
-            textAlign: "center",
-          }}
-        >
-          <Link
-            href="/"
-            style={{
-              color: "#71839e",
-              fontSize: "10px",
-              textDecoration: "none",
-            }}
-          >
-            ← Back to SCANTY HOST
-          </Link>
-        </div>
+        </section>
       </div>
     </main>
   );
