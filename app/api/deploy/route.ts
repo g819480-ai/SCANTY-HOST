@@ -21,15 +21,22 @@ function createSafeName(projectName: string, deploymentId: string) {
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
     .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replace(/-git-/g, "-source-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 28)
+    .replace(/-git$/g, "-source")
+    .replace(/-+$/g, "");
 
-  return `${(base || "scanty-bot").slice(0, 36)}-${deploymentId.slice(0, 8)}`;
+  const uniqueSuffix = deploymentId.replace(/-/g, "").slice(0, 10);
+
+  return `${base || "scanty-bot"}-${uniqueSuffix}`;
 }
 
 function getObject(value: unknown): Record<string, unknown> | undefined {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return value as Record<string, unknown>;
   }
+
   return undefined;
 }
 
@@ -51,10 +58,12 @@ function getResponseId(
 ): string | undefined {
   for (const key of keys) {
     const value = data[key];
+
     if (typeof value === "string" || typeof value === "number") {
       return String(value);
     }
   }
+
   return undefined;
 }
 
@@ -324,18 +333,24 @@ export async function POST(request: NextRequest) {
     } catch (error) {
       console.error("Enzonic deployment error:", error);
 
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : "Unable to confirm Enzonic deployment.";
+
+      const rejectedName =
+        errorMessage.includes("409") &&
+        errorMessage.includes("name_unavailable");
+
       await db.collection("bots").updateOne(
         { deploymentId, userId: user.id },
         {
           $set: {
-            status: "deployment_unknown",
+            status: rejectedName ? "failed" : "deployment_unknown",
             provider: "enzonic",
             paymentStatus: "not_charged",
             chargedGhs: 0,
-            deploymentError:
-              error instanceof Error
-                ? error.message
-                : "Unable to confirm Enzonic deployment.",
+            deploymentError: errorMessage,
             updatedAt: new Date(),
           },
         }
@@ -345,10 +360,11 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           deploymentId,
-          status: "deployment_unknown",
+          status: rejectedName ? "failed" : "deployment_unknown",
           chargedGhs: 0,
-          error:
-            "Unable to confirm the Enzonic deployment. Your wallet was not charged.",
+          error: rejectedName
+            ? "Enzonic rejected this project name. Please choose another name."
+            : "Unable to confirm the Enzonic deployment. Your wallet was not charged.",
         },
         { status: 502 }
       );
