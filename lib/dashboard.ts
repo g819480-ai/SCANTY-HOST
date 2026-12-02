@@ -28,20 +28,26 @@ export async function getDashboardData(userId: string) {
 
   const bots = allBots.filter((bot) => {
     const status = String(bot.status ?? "unknown").toLowerCase();
-    const serviceId = String(bot.serviceId ?? "").trim();
+    const providerId = String(
+      bot.providerProjectId ?? bot.serviceId ?? ""
+    ).trim();
 
-    return serviceId.length > 0 && !hiddenStatuses.has(status);
+    return providerId.length > 0 && !hiddenStatuses.has(status);
   });
 
   return {
     walletBalance: Number(user?.balanceGhs ?? 0),
 
     bots: bots.map((bot) => ({
-      id: String(bot._id),
+      id: String(bot._id ?? bot.deploymentId),
       name: String(bot.name ?? ""),
       type: String(bot.type ?? ""),
       status: String(bot.status ?? "unknown"),
-      serviceId: String(bot.serviceId ?? ""),
+      provider: String(bot.provider ?? "railway"),
+      serviceId: String(
+        bot.serviceId ?? bot.providerProjectId ?? ""
+      ),
+      providerProjectId: bot.providerProjectId ?? null,
       createdAt: bot.createdAt ?? null,
       expiresAt: bot.expiresAt ?? null,
     })),
