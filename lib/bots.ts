@@ -52,7 +52,7 @@ export const BOTS: Bot[] = [
     name: "IANENIGMA MD",
     developer: "IanEnigma",
     description: "WhatsApp multi-device bot with pairing support.",
-    image: "https://github.com/ianenigma4-rgb.png",
+    image: "https://i.ibb.co/hS166ft/IMG-1440.jpg",
     priceXmd: 50,
     priceGhs: HOST_PRICE_GHS,
     durationDays: HOST_DURATION_DAYS,
