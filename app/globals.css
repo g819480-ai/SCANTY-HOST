@@ -2450,3 +2450,58 @@ body {
   background: #0b2342 !important;
   border-color: #245487 !important;
 }
+
+/* SCANTY HOST — BLUE DASHBOARD THEME */
+:root {
+  --bg: #080f1d;
+  --panel: #101c30;
+  --line: #223653;
+  --muted: #91a4c0;
+  --purple: #4f8cff;
+}
+
+.brand b,
+.deploy-brand-icon {
+  background: linear-gradient(135deg, #4f8cff, #245bd6);
+}
+
+.brand span,
+.hero h2 span {
+  color: #8bb8ff;
+}
+
+.sidebar nav a.active,
+.sidebar nav a:hover {
+  background: #142b4d;
+}
+
+.hero {
+  border-color: #28518b;
+  background:
+    radial-gradient(ellipse at 80% 30%, #2765c455, transparent 42%),
+    linear-gradient(110deg, #10264a, #102b50);
+}
+
+.hero a,
+.deploy-link {
+  background: #3478f6;
+  color: white;
+}
+
+.bot-logo {
+  background: #1d3e70;
+}
+
+.bot-card button {
+  background: #172e50;
+  color: #a8c5ff;
+}
+
+.empty a {
+  color: #8bb8ff;
+}
+
+.stats article a {
+  background: #3478f6 !important;
+  color: white !important;
+}
