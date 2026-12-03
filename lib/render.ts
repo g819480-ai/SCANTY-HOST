@@ -1,3 +1,4 @@
+
 // lib/render.ts
 
 const RENDER_API_URL = "https://api.render.com/v1";
@@ -10,6 +11,16 @@ function getRenderApiKey(): string {
   }
 
   return key;
+}
+
+function getRenderOwnerId(): string {
+  const ownerId = process.env.RENDER_OWNER_ID?.trim();
+
+  if (!ownerId) {
+    throw new Error("RENDER_OWNER_ID is not configured.");
+  }
+
+  return ownerId;
 }
 
 function renderHeaders() {
@@ -33,33 +44,65 @@ async function renderRequest<T>(
     cache: "no-store",
   });
 
-  const text = await response.text();
+  const responseText = await response.text();
+  let data: any = null;
 
-  let data: unknown = null;
-
-  if (text) {
+  if (responseText) {
     try {
-      data = JSON.parse(text);
+      data = JSON.parse(responseText);
     } catch {
-      data = text;
+      data = responseText;
     }
   }
 
   if (!response.ok) {
     const message =
+      data &&
       typeof data === "object" &&
-      data !== null &&
-      "message" in data &&
-      typeof (data as { message?: unknown }).message === "string"
-        ? String((data as { message: string }).message)
+      typeof data.message === "string"
+        ? data.message
         : typeof data === "string"
           ? data
-          : `Render API request failed with status ${response.status}.`;
+          : `Render API request failed (${response.status}).`;
 
     throw new Error(message);
   }
 
   return data as T;
+}
+
+function asObject(value: unknown): Record<string, any> {
+  if (
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value)
+  ) {
+    return value as Record<string, any>;
+  }
+
+  return {};
+}
+
+function unwrapService(value: unknown): RenderService {
+  const root = asObject(value);
+  const service = asObject(root.service);
+
+  return (
+    Object.keys(service).length > 0
+      ? service
+      : root
+  ) as RenderService;
+}
+
+function unwrapDeployment(value: unknown): RenderDeployment {
+  const root = asObject(value);
+  const deployment = asObject(root.deploy);
+
+  return (
+    Object.keys(deployment).length > 0
+      ? deployment
+      : root
+  ) as RenderDeployment;
 }
 
 export type RenderEnvironmentVariable = {
@@ -71,12 +114,9 @@ export type CreateRenderServiceOptions = {
   name: string;
   repoFullName: string;
   branch?: string;
-
   buildCommand?: string;
   startCommand?: string;
-
   envVars?: RenderEnvironmentVariable[];
-
   autoDeploy?: boolean;
   plan?: string;
   region?: string;
@@ -86,14 +126,15 @@ export type RenderService = {
   id?: string;
   name?: string;
   slug?: string;
+  ownerId?: string;
+  dashboardUrl?: string;
+  url?: string;
   serviceDetails?: {
     url?: string;
     env?: string;
     plan?: string;
     region?: string;
   };
-  url?: string;
-  dashboardUrl?: string;
 };
 
 export type RenderDeployment = {
@@ -108,7 +149,9 @@ export type RenderDeployment = {
   updatedAt?: string;
 };
 
-function getServiceUrl(service: RenderService): string | null {
+function getServiceUrl(
+  service: RenderService
+): string | null {
   if (typeof service.url === "string" && service.url) {
     return service.url;
   }
@@ -128,9 +171,6 @@ function getServiceUrl(service: RenderService): string | null {
 
 /**
  * Create a Render Web Service.
- *
- * The GitHub repository remains hidden from the customer.
- * SCANTY HOST sends it directly to Render.
  */
 export async function createRenderService(
   options: CreateRenderServiceOptions
@@ -147,8 +187,8 @@ export async function createRenderService(
     region = "oregon",
   } = options;
 
-  const githubOwner = repoFullName.split("/")[0];
-  const githubRepo = repoFullName.split("/")[1];
+  const [githubOwner, githubRepo] =
+    repoFullName.split("/");
 
   if (!githubOwner || !githubRepo) {
     throw new Error(
@@ -158,15 +198,11 @@ export async function createRenderService(
 
   const body = {
     type: "web_service",
-
     name,
-
+    ownerId: getRenderOwnerId(),
     repo: `https://github.com/${githubOwner}/${githubRepo}`,
-
     branch,
-
     autoDeployTrigger: autoDeploy ? "commit" : "off",
-
     serviceDetails: {
       env: "node",
       plan,
@@ -174,21 +210,33 @@ export async function createRenderService(
       buildCommand,
       startCommand,
     },
-
-    envVars: envVars.map((item) => ({
-      key: item.key,
-      value: item.value,
+    envVars: envVars.map(({ key, value }) => ({
+      key,
+      value,
     })),
   };
 
-  return renderRequest<RenderService>("/services", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+  const response = await renderRequest<unknown>(
+    "/services",
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    }
+  );
+
+  const service = unwrapService(response);
+
+  if (!service.id) {
+    throw new Error(
+      "Render response did not contain a service ID."
+    );
+  }
+
+  return service;
 }
 
 /**
- * Add or update environment variables on an existing Render service.
+ * Update environment variables on a Render service.
  */
 export async function updateRenderEnvironment(
   serviceId: string,
@@ -199,9 +247,9 @@ export async function updateRenderEnvironment(
     {
       method: "PUT",
       body: JSON.stringify(
-        envVars.map((item) => ({
-          key: item.key,
-          value: item.value,
+        envVars.map(({ key, value }) => ({
+          key,
+          value,
         }))
       ),
     }
@@ -209,12 +257,12 @@ export async function updateRenderEnvironment(
 }
 
 /**
- * Trigger a new Render deployment.
+ * Trigger a deployment manually.
  */
 export async function triggerRenderDeployment(
   serviceId: string
 ): Promise<RenderDeployment> {
-  return renderRequest<RenderDeployment>(
+  const response = await renderRequest<unknown>(
     `/services/${encodeURIComponent(serviceId)}/deploys`,
     {
       method: "POST",
@@ -223,6 +271,8 @@ export async function triggerRenderDeployment(
       }),
     }
   );
+
+  return unwrapDeployment(response);
 }
 
 /**
@@ -231,50 +281,53 @@ export async function triggerRenderDeployment(
 export async function getLatestRenderDeployment(
   serviceId: string
 ): Promise<RenderDeployment | null> {
-  const deployments = await renderRequest<
-    Array<RenderDeployment> | {
-      deployments?: RenderDeployment[];
-    }
-  >(
+  const response = await renderRequest<unknown>(
     `/services/${encodeURIComponent(serviceId)}/deploys?limit=1`,
-    {
-      method: "GET",
-    }
+    { method: "GET" }
   );
 
-  if (Array.isArray(deployments)) {
-    return deployments[0] ?? null;
+  if (Array.isArray(response)) {
+    if (!response.length) return null;
+    return unwrapDeployment(response[0]);
   }
 
-  return deployments.deployments?.[0] ?? null;
+  const root = asObject(response);
+
+  const deployments = Array.isArray(root.deployments)
+    ? root.deployments
+    : [];
+
+  if (!deployments.length) return null;
+
+  return unwrapDeployment(deployments[0]);
 }
 
 /**
- * Get one specific Render deployment.
+ * Retrieve one Render deployment.
  */
 export async function getRenderDeployment(
   deploymentId: string
 ): Promise<RenderDeployment> {
-  return renderRequest<RenderDeployment>(
+  const response = await renderRequest<unknown>(
     `/deploys/${encodeURIComponent(deploymentId)}`,
-    {
-      method: "GET",
-    }
+    { method: "GET" }
   );
+
+  return unwrapDeployment(response);
 }
 
 /**
- * Get Render service information.
+ * Retrieve one Render service.
  */
 export async function getRenderService(
   serviceId: string
 ): Promise<RenderService> {
-  return renderRequest<RenderService>(
+  const response = await renderRequest<unknown>(
     `/services/${encodeURIComponent(serviceId)}`,
-    {
-      method: "GET",
-    }
+    { method: "GET" }
   );
+
+  return unwrapService(response);
 }
 
 /**
@@ -284,13 +337,11 @@ export async function getRenderServiceUrl(
   serviceId: string
 ): Promise<string | null> {
   const service = await getRenderService(serviceId);
-
   return getServiceUrl(service);
 }
 
 /**
- * Normalize Render deployment statuses into the statuses
- * used by SCANTY HOST.
+ * Normalize Render deployment statuses.
  */
 export function normalizeRenderDeploymentStatus(
   value: unknown
@@ -335,8 +386,10 @@ export function normalizeRenderDeploymentStatus(
 }
 
 /**
- * Convenience helper:
- * create the Render service and return the important IDs.
+ * Create the Render service.
+ *
+ * Render starts the initial deployment when the service
+ * is created, so this function does not trigger a second one.
  */
 export async function deployToRender(
   options: CreateRenderServiceOptions
@@ -350,42 +403,37 @@ export async function deployToRender(
 
   if (!serviceId) {
     throw new Error(
-      "Render created the service but did not return a service ID."
+      "Render created a response without a service ID."
     );
   }
 
-  const deployment = await triggerRenderDeployment(
-    serviceId
-  );
+  const latestDeployment =
+    await getLatestRenderDeployment(serviceId).catch(
+      () => null
+    );
 
   const deploymentId =
-    typeof deployment.id === "string"
-      ? deployment.id
+    typeof latestDeployment?.id === "string"
+      ? latestDeployment.id
       : null;
-
-  const url = getServiceUrl(service);
 
   return {
     service,
     serviceId,
-    deployment,
+    deployment: latestDeployment,
     deploymentId,
-    url,
+    url: getServiceUrl(service),
   };
 }
 
 /**
  * Delete a Render service.
- *
- * Kept for future SCANTY HOST stop/delete management.
  */
 export async function deleteRenderService(
   serviceId: string
 ): Promise<void> {
   await renderRequest(
     `/services/${encodeURIComponent(serviceId)}`,
-    {
-      method: "DELETE",
-    }
+    { method: "DELETE" }
   );
 }
