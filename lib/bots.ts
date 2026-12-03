@@ -77,6 +77,7 @@ export const BOTS: Bot[] = [
     repository: "g819480-ai/CypherX",
     branch: "main",
     status: "available",
+    pairingUrl: "https://cypherx.site/pairing",
     sessionEnvVar: "SESSION_ID",
     startCommand: "node index.js",
   },
@@ -129,6 +130,7 @@ export const BOTS: Bot[] = [
     repository: "g819480-ai/atassa",
     branch: "main",
     status: "available",
+    pairingUrl: "https://session.gifted.co.ke/",
     sessionEnvVar: "SESSION_ID",
     startCommand: "node index.js",
     railwayEnvVars: {
@@ -160,9 +162,6 @@ export const BOTS: Bot[] = [
       PORT: "5000",
     },
   },
-
-  // Existing catalogue entries retained for compatibility.
-
   {
     id: "ultra-guru",
     name: "ULTRA GURU",
@@ -176,6 +175,7 @@ export const BOTS: Bot[] = [
     status: "maintenance",
     repository: "GuruhTech/ULTRA-GURU",
     branch: "main",
+    pairingUrl: "https://ultra-guru-pair-1.onrender.com/pair",
     sessionEnvVar: "SESSION_ID",
     railwayEnvVars: {
       MODE: "public",
@@ -211,7 +211,7 @@ export const BOTS: Bot[] = [
     durationDays: HOST_DURATION_DAYS,
     deployedCount: 42,
     status: "maintenance",
-    pairingUrl: "https://ultra-guru-session.onrender.com",
+    pairingUrl: "https://ultra-guru-pair-1.onrender.com/pair",
     sessionEnvVar: "SESSION_ID",
     railwayEnvVars: {
       MODE: "public",
