@@ -1,3 +1,4 @@
+
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -7,6 +8,7 @@ import { getDashboardData } from "@/lib/dashboard";
 import MobileSidebar from "@/components/mobile-sidebar";
 import AddDaysButton from "@/components/add-days-button";
 import RestartBotButton from "@/components/restart-bot-button";
+import DeleteBotButton from "@/components/delete-bot-button";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -50,8 +52,10 @@ function statusColor(status: string) {
 function statusLabel(status: string) {
   const value = status.toLowerCase();
 
-  if (["ready", "running", "online", "active", "live"].includes(value)) {
-    return "ONLINE";
+  if (
+    ["ready", "running", "online", "active", "live"].includes(value)
+  ) {
+    return "LIVE";
   }
 
   if (["failed", "error"].includes(value)) return "FAILED";
@@ -79,6 +83,12 @@ export default async function MyBotsPage() {
   if (!user) redirect("/login");
 
   const dashboard = await getDashboardData(session.sub);
+
+  const liveCount = dashboard.bots.filter((bot) =>
+    ["ready", "running", "online", "active", "live"].includes(
+      bot.status.toLowerCase()
+    )
+  ).length;
 
   return (
     <div className="layout">
@@ -132,8 +142,8 @@ export default async function MyBotsPage() {
             Manage your <span>bots</span>
           </h2>
           <p>
-            Monitor deployment status, restart your Render services
-            and manage your hosting subscriptions.
+            Monitor your live bots, restart services and manage your
+            hosting subscriptions.
           </p>
           <Link href="/#marketplace">＋ Deploy another bot</Link>
         </section>
@@ -146,26 +156,14 @@ export default async function MyBotsPage() {
           </article>
 
           <article>
-            <small>ONLINE</small>
-            <strong>
-              {dashboard.bots.filter((bot) =>
-                ["ready", "running", "online", "active", "live"].includes(
-                  bot.status.toLowerCase()
-                )
-              ).length}
-            </strong>
+            <small>LIVE</small>
+            <strong>{liveCount}</strong>
             <span>Currently running</span>
           </article>
 
           <article>
             <small>BUILDING / OTHER</small>
-            <strong>
-              {dashboard.bots.filter((bot) =>
-                !["ready", "running", "online", "active", "live"].includes(
-                  bot.status.toLowerCase()
-                )
-              ).length}
-            </strong>
+            <strong>{dashboard.bots.length - liveCount}</strong>
             <span>Other deployment states</span>
           </article>
 
@@ -181,7 +179,7 @@ export default async function MyBotsPage() {
         <section className="instances">
           <h2>Deployed Bots</h2>
           <p className="sub">
-            Your services and their current hosting information.
+            Manage your bots and their hosting subscriptions.
           </p>
 
           {dashboard.bots.length === 0 ? (
@@ -228,18 +226,9 @@ export default async function MyBotsPage() {
                     </div>
 
                     <h3>{bot.name}</h3>
-                    <p>{bot.type} · {bot.provider.toUpperCase()}</p>
+                    <p>{bot.type} · SCANTY HOST BOT</p>
 
                     <div className="bot-requirements">
-                      <small>DEPLOYMENT ID</small>
-                      <span>{bot.deploymentId}</span>
-
-                      <small>RENDER SERVICE</small>
-                      <span>{bot.serviceId || "Not available"}</span>
-
-                      <small>DEPLOYMENT STATUS</small>
-                      <span>{bot.providerStatus || bot.status}</span>
-
                       <small>HOSTING EXPIRY</small>
                       <span>{expiryInfo(bot.expiresAt)}</span>
 
@@ -247,7 +236,9 @@ export default async function MyBotsPage() {
                         <>
                           <small>DEPLOYED ON</small>
                           <span>
-                            {new Date(String(bot.createdAt)).toLocaleString()}
+                            {new Date(
+                              String(bot.createdAt)
+                            ).toLocaleString()}
                           </span>
                         </>
                       )}
@@ -275,6 +266,11 @@ export default async function MyBotsPage() {
                         <RestartBotButton
                           deploymentId={bot.deploymentId}
                           disabled={!bot.serviceId}
+                        />
+
+                        <DeleteBotButton
+                          deploymentId={bot.deploymentId}
+                          botName={bot.name}
                         />
                       </div>
                     )}
