@@ -1,6 +1,4 @@
 
-// lib/render.ts
-
 const RENDER_API_URL = "https://api.render.com/v1";
 
 function getRenderApiKey(): string {
@@ -45,6 +43,7 @@ async function renderRequest<T>(
   });
 
   const responseText = await response.text();
+
   let data: any = null;
 
   if (responseText) {
@@ -88,9 +87,7 @@ function unwrapService(value: unknown): RenderService {
   const service = asObject(root.service);
 
   return (
-    Object.keys(service).length > 0
-      ? service
-      : root
+    Object.keys(service).length > 0 ? service : root
   ) as RenderService;
 }
 
@@ -129,8 +126,10 @@ export type RenderService = {
   ownerId?: string;
   dashboardUrl?: string;
   url?: string;
+  initialDeployId?: string;
   serviceDetails?: {
     url?: string;
+    runtime?: string;
     env?: string;
     plan?: string;
     region?: string;
@@ -156,17 +155,11 @@ function getServiceUrl(
     return service.url;
   }
 
-  const details = service.serviceDetails;
+  const url = service.serviceDetails?.url;
 
-  if (
-    details &&
-    typeof details.url === "string" &&
-    details.url
-  ) {
-    return details.url;
-  }
-
-  return null;
+  return typeof url === "string" && url
+    ? url
+    : null;
 }
 
 /**
@@ -204,11 +197,14 @@ export async function createRenderService(
     branch,
     autoDeployTrigger: autoDeploy ? "commit" : "off",
     serviceDetails: {
-      env: "node",
+      runtime: "node",
+      envSpecificDetails: {
+        buildCommand,
+        startCommand,
+      },
       plan,
       region,
-      buildCommand,
-      startCommand,
+      numInstances: 1,
     },
     envVars: envVars.map(({ key, value }) => ({
       key,
@@ -224,6 +220,7 @@ export async function createRenderService(
     }
   );
 
+  const root = asObject(response);
   const service = unwrapService(response);
 
   if (!service.id) {
@@ -232,11 +229,18 @@ export async function createRenderService(
     );
   }
 
-  return service;
+  return {
+    ...service,
+    initialDeployId:
+      typeof root.deployId === "string"
+        ? root.deployId
+        : undefined,
+  };
 }
 
 /**
- * Update environment variables on a Render service.
+ * Replace all environment variables on a Render service.
+ * IMPORTANT: Render's PUT endpoint replaces the complete list.
  */
 export async function updateRenderEnvironment(
   serviceId: string,
@@ -252,6 +256,24 @@ export async function updateRenderEnvironment(
           value,
         }))
       ),
+    }
+  );
+}
+
+/**
+ * Set or update one environment variable without replacing
+ * the service's other variables.
+ */
+export async function setRenderEnvironmentVariable(
+  serviceId: string,
+  key: string,
+  value: string
+): Promise<void> {
+  await renderRequest(
+    `/services/${encodeURIComponent(serviceId)}/env-vars/${encodeURIComponent(key)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ value }),
     }
   );
 }
@@ -288,14 +310,17 @@ export async function getLatestRenderDeployment(
 
   if (Array.isArray(response)) {
     if (!response.length) return null;
+
     return unwrapDeployment(response[0]);
   }
 
   const root = asObject(response);
 
-  const deployments = Array.isArray(root.deployments)
-    ? root.deployments
-    : [];
+  const deployments = Array.isArray(root.deploys)
+    ? root.deploys
+    : Array.isArray(root.deployments)
+      ? root.deployments
+      : [];
 
   if (!deployments.length) return null;
 
@@ -303,13 +328,14 @@ export async function getLatestRenderDeployment(
 }
 
 /**
- * Retrieve one Render deployment.
+ * Retrieve one deployment belonging to a service.
  */
 export async function getRenderDeployment(
+  serviceId: string,
   deploymentId: string
 ): Promise<RenderDeployment> {
   const response = await renderRequest<unknown>(
-    `/deploys/${encodeURIComponent(deploymentId)}`,
+    `/services/${encodeURIComponent(serviceId)}/deploys/${encodeURIComponent(deploymentId)}`,
     { method: "GET" }
   );
 
@@ -337,6 +363,7 @@ export async function getRenderServiceUrl(
   serviceId: string
 ): Promise<string | null> {
   const service = await getRenderService(serviceId);
+
   return getServiceUrl(service);
 }
 
@@ -348,27 +375,20 @@ export function normalizeRenderDeploymentStatus(
 ): "building" | "ready" | "failed" | "stopped" {
   const status = String(value ?? "").toLowerCase();
 
-  if (
-    [
-      "live",
-      "ready",
-      "running",
-      "success",
-      "succeeded",
-      "successful",
-    ].some((item) => status.includes(item))
-  ) {
+  if (status === "live" || status === "succeeded") {
     return "ready";
   }
 
   if (
     [
+      "build_failed",
+      "update_failed",
       "failed",
       "failure",
       "canceled",
       "cancelled",
       "error",
-    ].some((item) => status.includes(item))
+    ].includes(status)
   ) {
     return "failed";
   }
@@ -377,7 +397,8 @@ export function normalizeRenderDeploymentStatus(
     [
       "stopped",
       "suspended",
-    ].some((item) => status.includes(item))
+      "deactivated",
+    ].includes(status)
   ) {
     return "stopped";
   }
@@ -386,20 +407,14 @@ export function normalizeRenderDeploymentStatus(
 }
 
 /**
- * Create the Render service.
- *
- * Render starts the initial deployment when the service
- * is created, so this function does not trigger a second one.
+ * Create a Render service and retrieve its initial deployment.
  */
 export async function deployToRender(
   options: CreateRenderServiceOptions
 ) {
   const service = await createRenderService(options);
 
-  const serviceId =
-    typeof service.id === "string"
-      ? service.id
-      : null;
+  const serviceId = service.id;
 
   if (!serviceId) {
     throw new Error(
@@ -407,21 +422,26 @@ export async function deployToRender(
     );
   }
 
-  const latestDeployment =
-    await getLatestRenderDeployment(serviceId).catch(
-      () => null
-    );
+  let deployment: RenderDeployment | null = null;
 
-  const deploymentId =
-    typeof latestDeployment?.id === "string"
-      ? latestDeployment.id
-      : null;
+  if (service.initialDeployId) {
+    deployment = await getRenderDeployment(
+      serviceId,
+      service.initialDeployId
+    ).catch(() => null);
+  }
+
+  if (!deployment) {
+    deployment = await getLatestRenderDeployment(
+      serviceId
+    ).catch(() => null);
+  }
 
   return {
     service,
     serviceId,
-    deployment: latestDeployment,
-    deploymentId,
+    deployment,
+    deploymentId: deployment?.id || service.initialDeployId || null,
     url: getServiceUrl(service),
   };
 }
