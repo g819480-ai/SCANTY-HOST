@@ -75,8 +75,7 @@ export const BOTS: Bot[] = [
     developer: "Chris Gaaju",
     description:
       "Powerful WhatsApp multi-device bot with 255+ commands, AI, games, utility, group management, media and search features.",
-    image:
-      "https://raw.githubusercontent.com/g819480-ai/GAAJU-MD-ULTRA/main/assets/logo.png",
+    image: "https://raw.githubusercontent.com/Xchristech2/GAAJU-MD-ULTRA/main/assets/xd-logo.jpg",
     priceXmd: 50,
     priceGhs: HOST_PRICE_GHS,
     durationDays: HOST_DURATION_DAYS,
