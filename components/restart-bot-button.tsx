@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -14,7 +15,7 @@ export default function RestartBotButton({
 
   async function restartBot() {
     const confirmed = window.confirm(
-      "Restart this bot on Render?"
+      "Restart this bot?"
     );
 
     if (!confirmed) return;
@@ -38,9 +39,8 @@ export default function RestartBotButton({
         return;
       }
 
-      setMessage("Restart accepted. Render is building your bot.");
+      setMessage("Restart accepted. Your bot is restarting.");
 
-      // Refresh the page so the latest saved status is displayed.
       window.setTimeout(() => {
         window.location.reload();
       }, 2500);
@@ -69,7 +69,7 @@ export default function RestartBotButton({
           opacity: disabled ? 0.55 : 1,
         }}
       >
-        {loading ? "Restarting on Render..." : "↻ Restart Bot"}
+        {loading ? "Restarting..." : "↻ Restart Bot"}
       </button>
 
       {message && (
