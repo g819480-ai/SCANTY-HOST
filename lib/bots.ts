@@ -67,8 +67,8 @@ export const BOTS: Bot[] = [
     railwayEnvVars: {
       MODE: "public",
       TIME_ZONE: "Africa/Accra",
-    },
-  {
+},
+{
   id: "gaaju-md-ultra",
   name: "GAAJU-MD-ULTRA",
   developer: "Chris Gaaju",
