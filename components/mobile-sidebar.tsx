@@ -84,9 +84,11 @@ export default function MobileSidebar({
             <span>▦</span> Dashboard
           </Link>
 
-          <Link href="/#my-bots" onClick={closeMenu}>
-            <span>▣</span> My Bots
-          </Link>
+          <Link href="/bots" onClick={closeMenu}>
+  <span>▣</span> My Bots
+</Link>
+            
+          
 
           <Link href="/#marketplace" onClick={closeMenu}>
             <span>♧</span> Host a Bot
