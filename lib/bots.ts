@@ -1,4 +1,3 @@
-
 export type BotStatus =
   | "available"
   | "coming-soon"
@@ -48,7 +47,7 @@ export const BOTS: Bot[] = [
     startCommand: "node index.js",
   },
 
-    {
+  {
     id: "bwm-xmd",
     name: "BWM-XMD",
     developer: "BWM-XMD",
@@ -67,36 +66,34 @@ export const BOTS: Bot[] = [
     railwayEnvVars: {
       MODE: "public",
       TIME_ZONE: "Africa/Accra",
-},
-{
-  id: "gaaju-md-ultra",
-  name: "GAAJU-MD-ULTRA",
-  developer: "Chris Gaaju",
-  description:
-    "Powerful WhatsApp multi-device bot with 255+ commands, AI, games, utility, group management, media and search features.",
-  image:
-    "https://raw.githubusercontent.com/g819480-ai/GAAJU-MD-ULTRA/main/assets/logo.png",
-  priceXmd: 50,
-  priceGhs: HOST_PRICE_GHS,
-  durationDays: HOST_DURATION_DAYS,
-  deployedCount: 0,
-  status: "available",
-
-  repository: "g819480-ai/GAAJU-MD-ULTRA",
-  branch: "main",
-pairingUrl: "https://gaaju-ultra-pair-ljtv.onrender.com/",
-sessionEnvVar: "SESSION_ID",
-  startCommand: "node index.js",
-  buildCommand: "npm install",
-
-  sessionEnvVar: "SESSION_ID",
-
-  railwayEnvVars: {
-    MODE: "public",
-    TIME_ZONE: "Africa/Accra",
+    },
   },
-},
+
+  {
+    id: "gaaju-md-ultra",
+    name: "GAAJU-MD-ULTRA",
+    developer: "Chris Gaaju",
+    description:
+      "Powerful WhatsApp multi-device bot with 255+ commands, AI, games, utility, group management, media and search features.",
+    image:
+      "https://raw.githubusercontent.com/g819480-ai/GAAJU-MD-ULTRA/main/assets/logo.png",
+    priceXmd: 50,
+    priceGhs: HOST_PRICE_GHS,
+    durationDays: HOST_DURATION_DAYS,
+    deployedCount: 0,
+    status: "available",
+    repository: "g819480-ai/GAAJU-MD-ULTRA",
+    branch: "main",
+    pairingUrl: "https://gaaju-ultra-pair-ljtv.onrender.com/",
+    sessionEnvVar: "SESSION_ID",
+    startCommand: "node index.js",
+    buildCommand: "npm install",
+    railwayEnvVars: {
+      MODE: "public",
+      TIME_ZONE: "Africa/Accra",
+    },
   },
+
   {
     id: "cypherx",
     name: "CYPHERX",
@@ -114,12 +111,14 @@ sessionEnvVar: "SESSION_ID",
     sessionEnvVar: "SESSION_ID",
     startCommand: "node index.js",
   },
+
   {
     id: "toxic-md",
     name: "TOXIC-MD",
     developer: "Toxic",
     description: "WhatsApp multi-device bot with web pairing support.",
-    image: "https://raw.githubusercontent.com/xhclintohn/Music-Clips-Collection/main/images/toxicx.png",
+    image:
+      "https://raw.githubusercontent.com/xhclintohn/Music-Clips-Collection/main/images/toxicx.png",
     priceXmd: 50,
     priceGhs: HOST_PRICE_GHS,
     durationDays: HOST_DURATION_DAYS,
@@ -134,6 +133,7 @@ sessionEnvVar: "SESSION_ID",
       DEVICE: "default",
     },
   },
+
   {
     id: "shehbaz-md",
     name: "SHEHBAZ-MD",
@@ -150,6 +150,7 @@ sessionEnvVar: "SESSION_ID",
     sessionEnvVar: "SESSION_ID",
     startCommand: "node index.js",
   },
+
   {
     id: "atassa-md",
     name: "ATASSA-MD",
@@ -171,6 +172,7 @@ sessionEnvVar: "SESSION_ID",
       TIME_ZONE: "Africa/Accra",
     },
   },
+
   {
     id: "mega-md",
     name: "MEGA-MD",
@@ -195,12 +197,14 @@ sessionEnvVar: "SESSION_ID",
       PORT: "5000",
     },
   },
+
   {
     id: "ultra-guru",
     name: "ULTRA GURU",
     developer: "Akida Rajab",
     description: "Powerful multi-device WhatsApp bot.",
-    image: "https://res.cloudinary.com/dqxlb29uz/image/upload/v1780267810/bwm_uploads/media-1780267810008.jpg",
+    image:
+      "https://res.cloudinary.com/dqxlb29uz/image/upload/v1780267810/bwm_uploads/media-1780267810008.jpg",
     priceXmd: 50,
     priceGhs: HOST_PRICE_GHS,
     durationDays: HOST_DURATION_DAYS,
@@ -215,7 +219,7 @@ sessionEnvVar: "SESSION_ID",
       TIME_ZONE: "Africa/Accra",
     },
   },
-  
+
   {
     id: "black-panther-md",
     name: "BLACK PANTHER MD",
@@ -234,6 +238,7 @@ sessionEnvVar: "SESSION_ID",
       TIME_ZONE: "Africa/Accra",
     },
   },
+
   {
     id: "scanty-md",
     name: "SCANTY MD BOT",
