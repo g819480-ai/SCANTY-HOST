@@ -25,6 +25,7 @@ export default function BotDeploymentPage() {
   const selected = BOTS.find((bot) => bot.id === params.botId);
 
   const [botName, setBotName] = useState("");
+  const [sessionId, setSessionId] = useState("");
   const [deploying, setDeploying] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<MessageType>("info");
@@ -138,6 +139,7 @@ export default function BotDeploymentPage() {
     if (deploying) return;
 
     setBotName("");
+    setSessionId("");
     setDeploymentId("");
     setDeploymentStatus("unknown");
     setDeploymentProviderStatus("");
@@ -154,6 +156,18 @@ export default function BotDeploymentPage() {
     if (!available) {
       setMessageType("error");
       setMessage("This bot is not currently available.");
+      return;
+    }
+
+    if (!sessionId.trim()) {
+      setMessageType("error");
+      setMessage("Paste your WhatsApp Session ID before deploying.");
+      return;
+    }
+
+    if (sessionId.trim().length > 20000) {
+      setMessageType("error");
+      setMessage("The Session ID is too long.");
       return;
     }
 
@@ -186,6 +200,7 @@ export default function BotDeploymentPage() {
         body: JSON.stringify({
           bot_id: selected.id,
           project_name: botName.trim(),
+          session_id: sessionId.trim(),
           days: HOST_DURATION_DAYS,
         }),
       });
@@ -404,9 +419,39 @@ export default function BotDeploymentPage() {
                 <div>
                   <h2>Configure your service</h2>
                   <p>
-                    Choose a name for your {selected.name} instance.
+                    Add your WhatsApp session and choose a name for your{" "}
+                    {selected.name} instance.
                   </p>
                 </div>
+              </div>
+
+              <label className="deploy-label" htmlFor="session-id">
+                WHATSAPP SESSION ID
+              </label>
+
+              <textarea
+                id="session-id"
+                value={sessionId}
+                onChange={(event) => {
+                  setSessionId(event.target.value);
+                  setMessage("");
+                }}
+                placeholder="Paste your WhatsApp Session ID here..."
+                rows={4}
+                maxLength={20000}
+                className="deploy-input"
+                style={{
+                  resize: "vertical",
+                  minHeight: "110px",
+                  fontFamily: "monospace",
+                }}
+              />
+
+              <div className="deploy-input-footer">
+                <span>
+                  Copy the generated Session ID from the pairing website after linking WhatsApp.
+                </span>
+                <span>{sessionId.length} characters</span>
               </div>
 
               <label className="deploy-label" htmlFor="bot-name">
@@ -597,6 +642,11 @@ export default function BotDeploymentPage() {
               <div className="deploy-summary-row">
                 <span>Service name</span>
                 <strong>{botName.trim() || "Not set"}</strong>
+              </div>
+
+              <div className="deploy-summary-row">
+                <span>Session ID</span>
+                <strong>{sessionId.trim() ? "Added" : "Not added"}</strong>
               </div>
 
               <div className="deploy-summary-row">
