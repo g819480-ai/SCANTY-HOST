@@ -141,9 +141,11 @@ export default async function DashboardPage() {
             ＋ Deploy Bot
           </Link>
 
-          <a href="#my-bots">
-            ▣ My Bots
-          </a>
+          <Link href="/bots">
+  ▣ My Bots
+</Link>
+            
+  
 
           <a href="#wallet">
             ◈ Wallet
