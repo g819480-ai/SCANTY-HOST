@@ -1,3 +1,4 @@
+
 import { getDatabase } from "./mongodb";
 
 export async function getDashboardData(userId: string) {
@@ -23,10 +24,12 @@ export async function getDashboardData(userId: string) {
     "payment_required",
     "payment_processing",
     "unknown",
+    "deleted",
   ]);
 
   const bots = allBots.filter((bot) => {
     const status = String(bot.status ?? "unknown").toLowerCase();
+
     const providerId = String(
       bot.providerProjectId ?? bot.serviceId ?? ""
     ).trim();
