@@ -1,4 +1,3 @@
-
 import { getDatabase } from "./mongodb";
 
 export async function getDashboardData(userId: string) {
@@ -40,13 +39,16 @@ export async function getDashboardData(userId: string) {
 
     bots: bots.map((bot) => ({
       id: String(bot._id ?? bot.deploymentId),
+      deploymentId: String(bot.deploymentId ?? ""),
       name: String(bot.name ?? ""),
       type: String(bot.type ?? ""),
       status: String(bot.status ?? "unknown"),
       provider: String(bot.provider ?? "railway"),
+      providerStatus: String(bot.providerStatus ?? ""),
       serviceId: String(
         bot.serviceId ?? bot.providerProjectId ?? ""
       ),
+      url: String(bot.url ?? ""),
       providerProjectId: bot.providerProjectId ?? null,
       createdAt: bot.createdAt ?? null,
       expiresAt: bot.expiresAt ?? null,
