@@ -8,7 +8,7 @@ import {
 import { getUserById } from "@/lib/users";
 import { getDatabase } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
-import { importEnzonicProject } from "@/lib/enzonic";
+import { deployToRender } from "@/lib/render";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,41 +30,6 @@ function createSafeName(projectName: string, deploymentId: string) {
   const uniqueSuffix = deploymentId.replace(/-/g, "").slice(0, 10);
 
   return `${base || "scanty-bot"}-${uniqueSuffix}`;
-}
-
-function getObject(value: unknown): Record<string, unknown> | undefined {
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-
-  return undefined;
-}
-
-function getNestedId(
-  data: Record<string, unknown>,
-  objectName: string
-): string | undefined {
-  const nested = getObject(data[objectName]);
-  const id = nested?.id ?? nested?.[`${objectName}_id`];
-
-  return typeof id === "string" || typeof id === "number"
-    ? String(id)
-    : undefined;
-}
-
-function getResponseId(
-  data: Record<string, unknown>,
-  keys: string[]
-): string | undefined {
-  for (const key of keys) {
-    const value = data[key];
-
-    if (typeof value === "string" || typeof value === "number") {
-      return String(value);
-    }
-  }
-
-  return undefined;
 }
 
 export async function POST(request: NextRequest) {
@@ -154,20 +119,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const installationId = Number(
-      process.env.ENZONIC_GITHUB_INSTALLATION_ID
-    );
-
-    if (!Number.isSafeInteger(installationId) || installationId <= 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Enzonic GitHub installation is not configured.",
-        },
-        { status: 503 }
-      );
-    }
-
     db = await getDatabase();
 
     const users = db.collection<{
@@ -209,7 +160,7 @@ export async function POST(request: NextRequest) {
       type: bot.name,
 
       status: "provisioning",
-      provider: "enzonic",
+      provider: "render",
 
       providerProjectId: null,
       providerEnvironmentId: null,
@@ -232,56 +183,48 @@ export async function POST(request: NextRequest) {
     });
 
     try {
+      // Preserve bot-specific environment variables.
+      // Set the Session ID last so it cannot be overwritten.
       const variables: Record<string, string> = {
+        ...((bot.railwayEnvVars || {}) as Record<string, string>),
         [bot.sessionEnvVar || "SESSION_ID"]: sessionId.trim(),
-        ...(bot.railwayEnvVars || {}),
       };
 
-      const env = Object.entries(variables).map(([key, value]) => ({
-        key,
-        value,
-      }));
+      const env = Object.entries(variables)
+        .filter(
+          ([key, value]) =>
+            Boolean(key.trim()) && typeof value === "string"
+        )
+        .map(([key, value]) => ({
+          key,
+          value,
+        }));
 
-      const imported = await importEnzonicProject(
-        {
-          installation_id: installationId,
-          repo_full_name: repository,
-          branch: bot.branch || "main",
-          name: serviceName,
-          ...(bot.buildCommand
-            ? { build_command: bot.buildCommand }
-            : {}),
-          env,
-        },
-        deploymentId
-      );
+      const result = await deployToRender({
+        name: serviceName,
+        repoFullName: repository,
+        branch: bot.branch || "main",
+        buildCommand: bot.buildCommand || "npm install",
+        startCommand: bot.startCommand || "npm start",
+        envVars: env,
+        autoDeploy: true,
+        plan: "free",
+        region: "oregon",
+      });
 
-      const response = getObject(imported) || {};
-      const data = getObject(response.data) || response;
+      const serviceId = result.serviceId;
+      const providerDeploymentId = result.deploymentId;
+      const returnedUrl = result.url;
 
-      const projectId =
-        getNestedId(data, "project") ||
-        getResponseId(data, ["project_id"]);
-
-      const providerDeploymentId =
-        getNestedId(data, "deployment") ||
-        getResponseId(data, ["deployment_id"]);
-
-      const returnedUrl =
-        typeof data.url === "string"
-          ? data.url
-          : typeof getObject(data.project)?.url === "string"
-            ? String(getObject(data.project)?.url)
-            : null;
-
-      if (!projectId) {
+      if (!serviceId) {
         await db.collection("bots").updateOne(
           { deploymentId, userId: user.id },
           {
             $set: {
               status: "deployment_unknown",
-              provider: "enzonic",
-              deploymentResponse: response,
+              provider: "render",
+              paymentStatus: "not_charged",
+              chargedGhs: 0,
               updatedAt: new Date(),
             },
           }
@@ -294,7 +237,7 @@ export async function POST(request: NextRequest) {
             status: "deployment_unknown",
             chargedGhs: 0,
             error:
-              "Enzonic accepted a response, but the project ID could not be confirmed. Your wallet was not charged.",
+              "Render returned an incomplete service response. Your wallet was not charged.",
           },
           { status: 502 }
         );
@@ -305,8 +248,10 @@ export async function POST(request: NextRequest) {
         {
           $set: {
             status: "building",
-            provider: "enzonic",
-            providerProjectId: projectId,
+            provider: "render",
+            providerProjectId: null,
+            providerEnvironmentId: null,
+            serviceId,
             providerDeploymentId: providerDeploymentId || null,
             appName: serviceName,
             url: returnedUrl,
@@ -318,8 +263,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         deploymentId,
-        provider: "enzonic",
-        providerProjectId: projectId,
+        provider: "render",
+        serviceId,
         providerDeploymentId: providerDeploymentId || null,
         appName: serviceName,
         status: "building",
@@ -331,23 +276,19 @@ export async function POST(request: NextRequest) {
         url: returnedUrl,
       });
     } catch (error) {
-      console.error("Enzonic deployment error:", error);
+      console.error("Render deployment error:", error);
 
       const errorMessage =
         error instanceof Error
           ? error.message
-          : "Unable to confirm Enzonic deployment.";
-
-      const rejectedName =
-        errorMessage.includes("409") &&
-        errorMessage.includes("name_unavailable");
+          : "Unable to confirm Render deployment.";
 
       await db.collection("bots").updateOne(
         { deploymentId, userId: user.id },
         {
           $set: {
-            status: rejectedName ? "failed" : "deployment_unknown",
-            provider: "enzonic",
+            status: "failed",
+            provider: "render",
             paymentStatus: "not_charged",
             chargedGhs: 0,
             deploymentError: errorMessage,
@@ -360,11 +301,10 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           deploymentId,
-          status: rejectedName ? "failed" : "deployment_unknown",
+          status: "failed",
           chargedGhs: 0,
-          error: rejectedName
-            ? "Enzonic rejected this project name. Please choose another name."
-            : "Unable to confirm the Enzonic deployment. Your wallet was not charged.",
+          error:
+            "Render could not create the bot service. Your wallet was not charged.",
         },
         { status: 502 }
       );
