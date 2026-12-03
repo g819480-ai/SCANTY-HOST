@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { BOTS } from "@/lib/bots";
 
@@ -13,6 +13,8 @@ type DeploymentStatus =
   | "building"
   | "ready"
   | "failed"
+  | "stopped"
+  | "payment_required"
   | "attention_required"
   | "deployment_unknown"
   | "unknown";
@@ -20,30 +22,80 @@ type DeploymentStatus =
 const HOST_PRICE_GHS = 10;
 const HOST_DURATION_DAYS = 35;
 
+const BUILD_STAGES = [
+  {
+    name: "Request received",
+    detail: "Your hosting request has been received.",
+    threshold: 10,
+  },
+  {
+    name: "Preparing application",
+    detail: "Setting up your application environment.",
+    threshold: 28,
+  },
+  {
+    name: "Building app",
+    detail: "Installing dependencies and preparing your application.",
+    threshold: 55,
+  },
+  {
+    name: "Starting your app",
+    detail: "Launching your application services.",
+    threshold: 78,
+  },
+  {
+    name: "Final checks",
+    detail: "Checking that your application is ready.",
+    threshold: 94,
+  },
+];
+
+function getProgressTarget(status: DeploymentStatus) {
+  switch (status) {
+    case "provisioning":
+      return 35;
+    case "building":
+      return 75;
+    case "ready":
+      return 100;
+    case "failed":
+    case "stopped":
+    case "attention_required":
+    case "deployment_unknown":
+    case "payment_required":
+      return 0;
+    default:
+      return 20;
+  }
+}
+
 export default function BotDeploymentPage() {
   const params = useParams<{ botId: string }>();
+  const router = useRouter();
+
   const selected = BOTS.find((bot) => bot.id === params.botId);
 
   const [botName, setBotName] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [deploying, setDeploying] = useState(false);
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState<MessageType>("info");
+  const [messageType, setMessageType] =
+    useState<MessageType>("info");
 
   const [deploymentId, setDeploymentId] = useState("");
   const [deploymentStatus, setDeploymentStatus] =
     useState<DeploymentStatus>("unknown");
-  const [deploymentProviderStatus, setDeploymentProviderStatus] =
-    useState("");
   const [deploymentUrl, setDeploymentUrl] = useState("");
+  const [progress, setProgress] = useState(0);
 
   const available =
     selected?.status === "available" &&
     Boolean(selected.repository);
 
-  // Shehbaz-MD has its pairing panel inside its deployed service.
   const hasExternalPairing = Boolean(selected?.pairingUrl);
 
+  // Poll the deployment API. Provider details are deliberately
+  // kept out of the customer-facing deployment interface.
   useEffect(() => {
     if (!deploymentId) return;
 
@@ -70,12 +122,28 @@ export default function BotDeploymentPage() {
           return;
         }
 
-        const status = String(
+        const rawStatus = String(
           data.status || "building"
-        ).toLowerCase() as DeploymentStatus;
+        ).toLowerCase();
+
+        const allowedStatuses: DeploymentStatus[] = [
+          "provisioning",
+          "building",
+          "ready",
+          "failed",
+          "stopped",
+          "payment_required",
+          "attention_required",
+          "deployment_unknown",
+        ];
+
+        const status = allowedStatuses.includes(
+          rawStatus as DeploymentStatus
+        )
+          ? (rawStatus as DeploymentStatus)
+          : "building";
 
         setDeploymentStatus(status);
-        setDeploymentProviderStatus(data.providerStatus || "");
 
         if (data.url) {
           setDeploymentUrl(data.url);
@@ -83,23 +151,37 @@ export default function BotDeploymentPage() {
 
         if (status === "ready") {
           setDeploying(false);
+          setProgress(100);
           setMessageType("success");
-          setMessage("Your bot is now live and ready.");
+          setMessage("Your application is successfully deployed.");
+
+          timer = setTimeout(() => {
+            if (!cancelled) {
+              router.push("/bots?deployed=1");
+            }
+          }, 3500);
+
           return;
         }
 
         if (
           status === "failed" ||
+          status === "stopped" ||
           status === "attention_required" ||
-          status === "deployment_unknown"
+          status === "deployment_unknown" ||
+          status === "payment_required"
         ) {
           setDeploying(false);
           setMessageType("error");
 
           setMessage(
             status === "failed"
-              ? "The deployment could not be completed. Check your deployment logs."
-              : "The deployment needs checking. Please check its status before submitting another deployment."
+              ? "Your deployment could not be completed. Please contact support if the issue continues."
+              : status === "stopped"
+                ? "Your service is currently stopped."
+                : status === "payment_required"
+                  ? "Your deployment needs payment attention."
+                  : "Your deployment needs attention. Please check its status before trying again."
           );
 
           return;
@@ -119,7 +201,32 @@ export default function BotDeploymentPage() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [deploymentId]);
+  }, [deploymentId, router]);
+
+  // Estimated progress animation. It follows the broad deployment
+  // state and never claims completion before the API confirms LIVE.
+  useEffect(() => {
+    if (!deploymentId || deploymentStatus === "ready") return;
+
+    const target = getProgressTarget(deploymentStatus);
+
+    if (target === 0) return;
+
+    const timer = setInterval(() => {
+      setProgress((current) => {
+        if (current >= target) return current;
+
+        const increment = Math.max(
+          1,
+          Math.ceil((target - current) / 12)
+        );
+
+        return Math.min(current + increment, target, 94);
+      });
+    }, 1800);
+
+    return () => clearInterval(timer);
+  }, [deploymentId, deploymentStatus]);
 
   if (!selected) {
     return (
@@ -127,9 +234,7 @@ export default function BotDeploymentPage() {
         <div className="deploy-container">
           <h1>Bot not found</h1>
           <p>This bot is not available in the marketplace.</p>
-          <Link href="/#marketplace">
-            ← Back to marketplace
-          </Link>
+          <Link href="/#marketplace">← Back to marketplace</Link>
         </div>
       </main>
     );
@@ -142,8 +247,8 @@ export default function BotDeploymentPage() {
     setSessionId("");
     setDeploymentId("");
     setDeploymentStatus("unknown");
-    setDeploymentProviderStatus("");
     setDeploymentUrl("");
+    setProgress(0);
     setMessage("");
     setMessageType("info");
   }
@@ -186,9 +291,9 @@ export default function BotDeploymentPage() {
     setDeploying(true);
     setMessageType("info");
     setDeploymentStatus("provisioning");
-    setDeploymentProviderStatus("");
     setDeploymentUrl("");
     setDeploymentId("");
+    setProgress(8);
 
     try {
       const response = await fetch("/api/deploy", {
@@ -236,7 +341,7 @@ export default function BotDeploymentPage() {
 
       setMessageType("info");
       setMessage(
-        "Your deployment has been submitted. SCANTY HOST is monitoring its progress."
+        "Your application is being prepared. Follow the live deployment activity below."
       );
     } catch (error) {
       setDeploying(false);
@@ -254,27 +359,45 @@ export default function BotDeploymentPage() {
   function deploymentStatusLabel() {
     switch (deploymentStatus) {
       case "provisioning":
-        return "PROVISIONING";
+        return "PREPARING";
       case "building":
         return "BUILDING";
       case "ready":
         return "LIVE";
       case "failed":
         return "FAILED";
+      case "stopped":
+        return "STOPPED";
+      case "payment_required":
+        return "PAYMENT REQUIRED";
       case "attention_required":
-        return "NEEDS CHECK";
+        return "NEEDS ATTENTION";
       case "deployment_unknown":
         return "CHECKING";
       default:
-        return "DEPLOYING";
+        return "GETTING STARTED";
     }
   }
 
-  const pairingDestination = hasExternalPairing
-    ? selected.pairingUrl
-    : deploymentUrl
-      ? deploymentUrl
-      : "";
+  const currentStageIndex =
+    deploymentStatus === "ready"
+      ? BUILD_STAGES.length
+      : BUILD_STAGES.findIndex(
+          (stage) => progress < stage.threshold
+        );
+
+  const currentStage = Math.min(
+    Math.max(currentStageIndex, 0),
+    BUILD_STAGES.length - 1
+  );
+
+  const isDeploymentFailed = [
+    "failed",
+    "stopped",
+    "attention_required",
+    "deployment_unknown",
+    "payment_required",
+  ].includes(deploymentStatus);
 
   return (
     <main className="deploy-page">
@@ -346,7 +469,6 @@ export default function BotDeploymentPage() {
             <section className="deploy-panel">
               <div className="deploy-panel-heading">
                 <div className="deploy-step-number">01</div>
-
                 <div>
                   <h2>WhatsApp pairing</h2>
                   <p>
@@ -415,7 +537,6 @@ export default function BotDeploymentPage() {
             <section className="deploy-panel">
               <div className="deploy-panel-heading">
                 <div className="deploy-step-number">02</div>
-
                 <div>
                   <h2>Configure your service</h2>
                   <p>
@@ -490,91 +611,189 @@ export default function BotDeploymentPage() {
             </section>
 
             {deploymentId && (
-              <section className="deploy-panel">
-                <div className="deploy-panel-heading">
-                  <div className="deploy-step-number">03</div>
+              <section className="lux-deployment">
+                <div className="lux-deployment-header">
+                  <div>
+                    <span className="lux-kicker">
+                      SCANTY HOST / DEPLOYMENT CENTER
+                    </span>
+
+                    <h2>
+                      {deploymentStatus === "ready"
+                        ? "Your app is live!"
+                        : "Launching your application"}
+                    </h2>
+
+                    <p>
+                      {deploymentStatus === "ready"
+                        ? "Your hosting service has been successfully deployed."
+                        : isDeploymentFailed
+                          ? "Your deployment needs attention."
+                          : "Please stay with us while we prepare your hosting environment."}
+                    </p>
+                  </div>
+
+                  <div
+                    className={`lux-status ${
+                      deploymentStatus === "ready"
+                        ? "success"
+                        : isDeploymentFailed
+                          ? "failed"
+                          : ""
+                    }`}
+                  >
+                    <i />
+                    {deploymentStatusLabel()}
+                  </div>
+                </div>
+
+                <div className="lux-progress-card">
+                  <div className="lux-progress-number">
+                    <strong>
+                      {deploymentStatus === "ready" ? 100 : progress}%
+                    </strong>
+                    <span>
+                      {deploymentStatus === "ready"
+                        ? "DEPLOYMENT COMPLETE"
+                        : "ESTIMATED PROGRESS"}
+                    </span>
+                  </div>
+
+                  <div className="lux-progress-track">
+                    <div
+                      className={`lux-progress-fill ${
+                        deploymentStatus === "ready" ? "complete" : ""
+                      }`}
+                      style={{
+                        width: `${
+                          deploymentStatus === "ready" ? 100 : progress
+                        }%`,
+                      }}
+                    />
+                  </div>
+
+                  <div className="lux-progress-caption">
+                    <span>
+                      {deploymentStatus === "ready"
+                        ? "Successfully launched"
+                        : "Working on your application..."}
+                    </span>
+                    <span>
+                      {deploymentStatus === "ready" ? 100 : progress}%
+                    </span>
+                  </div>
+                </div>
+
+                <div className="lux-current-task">
+                  <div className="lux-task-icon">
+                    {deploymentStatus === "ready" ? "✓" : "✦"}
+                  </div>
 
                   <div>
-                    <h2>Live deployment</h2>
+                    <small>CURRENT ACTIVITY</small>
+                    <strong>
+                      {deploymentStatus === "ready"
+                        ? "Your application is running"
+                        : isDeploymentFailed
+                          ? "Deployment needs attention"
+                          : BUILD_STAGES[currentStage].name}
+                    </strong>
                     <p>
-                      SCANTY HOST is monitoring your deployment progress.
+                      {deploymentStatus === "ready"
+                        ? "Your service is ready to manage."
+                        : isDeploymentFailed
+                          ? message || "Please check your deployment."
+                          : BUILD_STAGES[currentStage].detail}
                     </p>
                   </div>
                 </div>
 
-                <div className="deploy-progress">
-                  <div className="deploy-progress-status">
-                    <span className="deploy-status-dot" />
-
-                    <strong>{deploymentStatusLabel()}</strong>
-
-                    {deploymentProviderStatus && (
-                      <span>{deploymentProviderStatus}</span>
-                    )}
+                <div className="lux-build-list">
+                  <div className="lux-build-heading">
+                    <strong>DEPLOYMENT ACTIVITY</strong>
+                    <span>YOUR APP</span>
                   </div>
 
-                  <div className="deploy-progress-steps">
-                    <div
-                      className={
-                        deploymentStatus !== "unknown" ? "active" : ""
-                      }
-                    >
-                      <span>1</span>
-                      <strong>Provisioning</strong>
-                    </div>
+                  {BUILD_STAGES.map((stage, index) => {
+                    const completed =
+                      deploymentStatus === "ready" ||
+                      progress >= stage.threshold;
 
-                    <div
-                      className={
-                        deploymentStatus === "building" ||
-                        deploymentStatus === "ready"
-                          ? "active"
-                          : ""
-                      }
-                    >
-                      <span>2</span>
-                      <strong>Building</strong>
-                    </div>
+                    const active =
+                      deploymentStatus !== "ready" &&
+                      !isDeploymentFailed &&
+                      index === currentStage;
 
-                    <div
-                      className={
-                        deploymentStatus === "ready" ? "active" : ""
-                      }
-                    >
-                      <span>3</span>
-                      <strong>Live</strong>
-                    </div>
-                  </div>
+                    return (
+                      <div
+                        className={`lux-build-row ${
+                          completed ? "done" : ""
+                        } ${active ? "active" : ""}`}
+                        key={stage.name}
+                      >
+                        <div className="lux-build-check">
+                          {completed ? "✓" : active ? "◌" : index + 1}
+                        </div>
 
-                  {deploying && (
-                    <p style={{ marginTop: "16px", marginBottom: 0 }}>
-                      Your deployment is being processed. This page checks
-                      its status every few seconds.
-                    </p>
-                  )}
+                        <div className="lux-build-copy">
+                          <strong>{stage.name}</strong>
+                          <p>{stage.detail}</p>
+                        </div>
 
-                  {deploymentStatus === "ready" && deploymentUrl && (
-                    <a
-                      href={deploymentUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="deploy-live-link"
-                    >
-                      Open live deployment ↗
-                    </a>
-                  )}
-
-                  {(deploymentStatus === "attention_required" ||
-                    deploymentStatus === "deployment_unknown") && (
-                    <p style={{ marginTop: "16px" }}>
-                      Check the deployment before trying again to avoid
-                      creating a duplicate service.
-                    </p>
-                  )}
+                        <span>
+                          {completed
+                            ? "COMPLETED"
+                            : active
+                              ? "WORKING"
+                              : "WAITING"}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
+
+                {deploymentStatus === "ready" && (
+                  <div className="lux-success">
+                    <div className="lux-success-icon">✓</div>
+
+                    <section>
+                      <strong>{botName || selected.name} is ready!</strong>
+                      <p>
+                        Your bot has been deployed successfully.
+                        Opening My Bots...
+                      </p>
+                    </section>
+
+                    <Link href="/bots">My Bots →</Link>
+                  </div>
+                )}
+
+                {isDeploymentFailed && (
+                  <div className="lux-error">
+                    {message ||
+                      "Your deployment needs attention. Please contact support."}
+                  </div>
+                )}
+
+                <div className="lux-footer">
+                  <span>SCANTY HOST</span>
+                  <span>Deployment reference: {deploymentId}</span>
+                </div>
+
+                {deploymentStatus === "ready" && deploymentUrl && (
+                  <a
+                    className="lux-open-service"
+                    href={deploymentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open your application ↗
+                  </a>
+                )}
               </section>
             )}
 
-            {message && (
+            {message && !deploymentId && (
               <div className={`deploy-message ${messageType}`}>
                 <span className="deploy-message-icon">
                   {messageType === "error"
@@ -583,7 +802,6 @@ export default function BotDeploymentPage() {
                       ? "✓"
                       : "i"}
                 </span>
-
                 <p>{message}</p>
               </div>
             )}
@@ -602,10 +820,9 @@ export default function BotDeploymentPage() {
                 type="button"
                 className="deploy-validate-button"
                 onClick={deployBot}
-                disabled={!available || deploying}
+                disabled={!available || deploying || Boolean(deploymentId)}
               >
                 {deploying ? "Deploying..." : "Deploy bot"}
-
                 {!deploying && <span>→</span>}
               </button>
             </div>
@@ -615,7 +832,6 @@ export default function BotDeploymentPage() {
             <section className="deploy-summary-card">
               <div className="deploy-summary-top">
                 <span>CONFIGURATION SUMMARY</span>
-
                 <span className="deploy-summary-live">
                   {deploymentStatus === "ready" ? "LIVE" : "READY"}
                 </span>
@@ -677,7 +893,6 @@ export default function BotDeploymentPage() {
 
               <div className="deploy-engine-status">
                 <span className="deploy-status-dot" />
-
                 <div>
                   <strong>Deployment engine</strong>
                   <small>SCANTY HOST</small>
@@ -685,14 +900,13 @@ export default function BotDeploymentPage() {
               </div>
 
               <p className="deploy-summary-footnote">
-                Your bot is hosted through SCANTY HOST. The deployment
-                is monitored automatically.
+                Your bot is hosted through SCANTY HOST. Your deployment
+                status is monitored automatically.
               </p>
             </section>
 
             <section className="deploy-help-card">
               <div className="deploy-help-icon">?</div>
-
               <div>
                 <strong>Need help?</strong>
                 <p>
