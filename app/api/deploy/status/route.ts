@@ -11,6 +11,12 @@ import {
   getEnzonicDeployment,
   getEnzonicDeployments,
 } from "@/lib/enzonic";
+import {
+  getLatestRenderDeployment,
+  getRenderDeployment,
+  getRenderServiceUrl,
+  normalizeRenderDeploymentStatus,
+} from "@/lib/render";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,7 +27,7 @@ function normalizeStatus(value: unknown): string {
   const status = String(value ?? "").toLowerCase();
 
   if (
-    ["success", "successful", "complete", "completed", "running", "ready", "active", "healthy"].some(
+    ["success", "successful", "complete", "completed", "running", "ready", "active", "healthy", "live"].some(
       (word) => status.includes(word)
     )
   ) {
@@ -172,6 +178,7 @@ async function handleProviderStatus(
     return NextResponse.json({
       success: true,
       status: "failed",
+      providerStatus,
       paymentStatus:
         deployment.paymentStatus === "paid"
           ? "paid"
@@ -215,6 +222,7 @@ async function handleProviderStatus(
       return NextResponse.json({
         success: true,
         status: "payment_required",
+        providerStatus,
         paymentStatus: "payment_required",
         chargedGhs: 0,
         deploymentId,
@@ -241,6 +249,7 @@ async function handleProviderStatus(
     return NextResponse.json({
       success: true,
       status: "ready",
+      providerStatus,
       paymentStatus: "paid",
       chargedGhs: price,
       deploymentId,
@@ -263,6 +272,7 @@ async function handleProviderStatus(
   return NextResponse.json({
     success: true,
     status,
+    providerStatus,
     paymentStatus: deployment.paymentStatus ?? "pending",
     chargedGhs:
       deployment.paymentStatus === "paid"
@@ -318,6 +328,120 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Render deployments.
+    if (
+      deployment.provider === "render" &&
+      deployment.serviceId
+    ) {
+      const serviceId = String(deployment.serviceId);
+
+      let providerDeployment: Record<string, any> | null = null;
+
+      if (deployment.providerDeploymentId) {
+        try {
+          providerDeployment = await getRenderDeployment(
+            serviceId,
+            String(deployment.providerDeploymentId)
+          );
+        } catch {
+          // The deployment may not yet be available by its initial ID.
+        }
+      }
+
+      if (!providerDeployment) {
+        providerDeployment = await getLatestRenderDeployment(serviceId);
+      }
+
+      if (!providerDeployment) {
+        return NextResponse.json({
+          success: true,
+          status: deployment.status ?? "building",
+          providerStatus: deployment.providerStatus ?? "creating",
+          paymentStatus: deployment.paymentStatus ?? "pending",
+          chargedGhs: Number(deployment.chargedGhs ?? 0),
+          deploymentId,
+          serviceId,
+          url: deployment.url ?? null,
+        });
+      }
+
+      const providerDeploymentId = providerDeployment.id
+        ? String(providerDeployment.id)
+        : null;
+
+      const rawProviderStatus = String(
+        providerDeployment.status ?? "building"
+      );
+
+      const normalized = normalizeRenderDeploymentStatus(
+        rawProviderStatus
+      );
+
+      const providerStatus =
+        normalized === "ready"
+          ? "live"
+          : normalized === "failed"
+            ? "failed"
+            : normalized === "stopped"
+              ? "stopped"
+              : rawProviderStatus;
+
+      let serviceUrl: string | null = deployment.url ?? null;
+
+      try {
+        serviceUrl = await getRenderServiceUrl(serviceId) ?? serviceUrl;
+      } catch (error) {
+        console.error("Render service URL lookup error:", error);
+      }
+
+      await db.collection("bots").updateOne(
+        { deploymentId, userId: user.id },
+        {
+          $set: {
+            ...(providerDeploymentId
+              ? { providerDeploymentId }
+              : {}),
+            providerStatus,
+            ...(serviceUrl ? { url: serviceUrl } : {}),
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      if (normalized === "stopped") {
+        await db.collection("bots").updateOne(
+          { deploymentId, userId: user.id },
+          {
+            $set: {
+              status: "stopped",
+              providerStatus,
+              updatedAt: new Date(),
+            },
+          }
+        );
+
+        return NextResponse.json({
+          success: true,
+          status: "stopped",
+          providerStatus,
+          paymentStatus: deployment.paymentStatus ?? "pending",
+          chargedGhs: Number(deployment.chargedGhs ?? 0),
+          deploymentId,
+          serviceId,
+          url: serviceUrl,
+        });
+      }
+
+      return handleProviderStatus(
+        db,
+        user.id,
+        deploymentId,
+        deployment,
+        providerStatus,
+        serviceUrl
+      );
+    }
+
     // Existing Railway deployments continue using Railway polling.
     if (
       deployment.provider === "railway" &&
@@ -343,7 +467,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // New Enzonic deployments.
+    // Existing Enzonic deployments.
     if (
       deployment.provider === "enzonic" &&
       deployment.providerProjectId
