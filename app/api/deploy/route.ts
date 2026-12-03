@@ -190,6 +190,19 @@ export async function POST(request: NextRequest) {
         [bot.sessionEnvVar || "SESSION_ID"]: sessionId.trim(),
       };
 
+      // KEITH restores the pairing site's WhatsMulti auth namespace from the
+      // same MongoDB used by SCANTY HOST. These are server-side deployment
+      // secrets and are never returned to the browser or logged.
+      if (bot.id === "keith-md") {
+        const mongoUri = process.env.MONGODB_URI?.trim();
+        const mongoDb = process.env.MONGODB_DB?.trim();
+        if (!mongoUri) {
+          throw new Error("SCANTY HOST MONGODB_URI is not configured for KEITH deployment");
+        }
+        variables.MONGODB_URI = mongoUri;
+        if (mongoDb) variables.MONGODB_DB = mongoDb;
+      }
+
       const env = Object.entries(variables)
         .filter(
           ([key, value]) =>
