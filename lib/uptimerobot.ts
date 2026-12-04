@@ -1,53 +1,77 @@
-const API_URL = "https://api.uptimerobot.com/v3";
+
+const API_URL = "https://api.uptimerobot.com/v2/newMonitor";
+
+type UptimeRobotResponse = {
+  stat?: string;
+  message?: string;
+  error?: { message?: string };
+  monitor?: {
+    id?: number | string;
+    friendly_name?: string;
+    url?: string;
+  };
+};
 
 export async function createUptimeMonitor(
   name: string,
   url: string
 ) {
-  const apiKey = process.env.UPTIMEROBOT_API_KEY;
+  const apiKey = process.env.UPTIMEROBOT_API_KEY?.trim();
 
   if (!apiKey) {
     throw new Error("UPTIMEROBOT_API_KEY is missing");
   }
 
-  const parsedUrl = new URL(url);
+  let parsedUrl: URL;
+
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    throw new Error("Invalid deployment URL");
+  }
 
   if (parsedUrl.protocol !== "https:") {
     throw new Error("Monitor URL must use HTTPS");
   }
 
-  const response = await fetch(`${API_URL}/monitors`, {
+  const body = new URLSearchParams({
+    api_key: apiKey,
+    format: "json",
+    friendly_name: name.slice(0, 255),
+    url: parsedUrl.toString(),
+    type: "1",
+    interval: "300",
+  });
+
+  const response = await fetch(API_URL, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
     },
-    body: JSON.stringify({
-      friendlyName: name,
-      url: parsedUrl.toString(),
-      type: "HTTP",
-      interval: 300,
-    }),
+    body: body.toString(),
     cache: "no-store",
   });
 
-  const result = await response.json();
+  const result = (await response.json()) as UptimeRobotResponse;
 
-  if (!response.ok) {
+  if (!response.ok || result.stat !== "ok") {
+    const message =
+      result.message ||
+      result.error?.message ||
+      "UptimeRobot rejected the monitor request";
+
     throw new Error(
-      `UptimeRobot error (${response.status}): ${
-        result.message || "Monitor creation failed"
-      }`
+      `UptimeRobot error (${response.status}): ${message}`
     );
   }
 
-  const monitorId =
-    result.id ??
-    result.monitor?.id ??
-    result.data?.id;
+  const monitorId = result.monitor?.id;
 
   if (!monitorId) {
-    throw new Error("UptimeRobot did not return a monitor ID");
+    throw new Error(
+      "UptimeRobot did not return a monitor ID"
+    );
   }
 
   return {
