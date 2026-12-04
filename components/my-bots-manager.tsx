@@ -34,11 +34,9 @@ export default function MyBotsManager({
     if (!query) return bots;
 
     return bots.filter((bot) =>
-      [
-        bot.name,
-        bot.type,
-        bot.deploymentId,
-      ].some((value) => value.toLowerCase().includes(query))
+      [bot.name, bot.type, bot.deploymentId].some((value) =>
+        value.toLowerCase().includes(query)
+      )
     );
   }, [bots, search]);
 
@@ -399,11 +397,15 @@ export default function MyBotsManager({
       {filteredBots.length === 0 ? (
         <div className="empty">
           <strong>
-            {bots.length === 0 ? "No bots deployed yet" : "No matching bots"}
+            {bots.length === 0
+              ? "No bots deployed yet"
+              : "No matching bots"}
           </strong>
+
           {bots.length === 0
             ? "Your deployed bots will appear here."
             : "Try another search."}
+
           <p>
             <Link href="/#marketplace">Deploy a bot →</Link>
           </p>
@@ -425,8 +427,10 @@ export default function MyBotsManager({
 
               <div className="deployment">
                 <small>DEPLOYMENT ID</small>
+
                 <div className="deployment-line">
                   <span>{bot.deploymentId}</span>
+
                   <button
                     type="button"
                     className="copy"
@@ -450,14 +454,12 @@ export default function MyBotsManager({
               </div>
 
               <div className="actions">
-                <a
+                <Link
                   className="action"
                   href={`/bots/${encodeURIComponent(bot.deploymentId)}/logs`}
-                  target="_blank"
-                  rel="noopener noreferrer"
                 >
                   View Logs
-                </a>
+                </Link>
 
                 <Link
                   className="action primary"
@@ -474,7 +476,9 @@ export default function MyBotsManager({
 
                     const response = await fetch("/api/bots/restart", {
                       method: "POST",
-                      headers: { "Content-Type": "application/json" },
+                      headers: {
+                        "Content-Type": "application/json",
+                      },
                       body: JSON.stringify({
                         deploymentId: bot.deploymentId,
                       }),
@@ -500,7 +504,9 @@ export default function MyBotsManager({
 
                     const response = await fetch("/api/bots/stop", {
                       method: "POST",
-                      headers: { "Content-Type": "application/json" },
+                      headers: {
+                        "Content-Type": "application/json",
+                      },
                       body: JSON.stringify({
                         deploymentId: bot.deploymentId,
                       }),
