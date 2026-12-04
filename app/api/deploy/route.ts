@@ -1,3 +1,4 @@
+
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -32,10 +33,89 @@ function createSafeName(projectName: string, deploymentId: string) {
   return `${base || "scanty-bot"}-${uniqueSuffix}`;
 }
 
+/**
+ * Atomically reserve the deployment fee.
+ * Two simultaneous requests cannot spend the same wallet balance.
+ */
+async function reserveDeploymentFee(
+  db: Awaited<ReturnType<typeof getDatabase>>,
+  userId: string,
+  deploymentId: string
+): Promise<boolean> {
+  const users = db.collection<any>("users");
+
+  const result = await users.updateOne(
+    {
+      _id: userId,
+      reservedDeploymentIds: { $ne: deploymentId },
+      $expr: {
+        $gte: [
+          { $ifNull: ["$balanceGhs", 0] },
+          BOT_PRICE_GHS,
+        ],
+      },
+    },
+    {
+      $inc: {
+        balanceGhs: -BOT_PRICE_GHS,
+      },
+      $addToSet: {
+        reservedDeploymentIds: deploymentId,
+      },
+    }
+  );
+
+  return result.modifiedCount === 1;
+}
+
+/**
+ * Refund a reservation only once.
+ */
+async function refundDeploymentFee(
+  db: Awaited<ReturnType<typeof getDatabase>>,
+  userId: string,
+  deploymentId: string
+): Promise<boolean> {
+  const users = db.collection<any>("users");
+
+  const result = await users.updateOne(
+    {
+      _id: userId,
+      reservedDeploymentIds: deploymentId,
+      refundedDeploymentIds: { $ne: deploymentId },
+    },
+    {
+      $inc: {
+        balanceGhs: BOT_PRICE_GHS,
+      },
+      $addToSet: {
+        refundedDeploymentIds: deploymentId,
+      },
+    }
+  );
+
+  return result.modifiedCount === 1;
+}
+
+function isDefiniteRenderRejection(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message : String(error);
+
+  // These responses mean Render rejected the request.
+  // Network failures and timeouts are deliberately not treated
+  // as definite rejection because Render may have created the service.
+  return /Render API request failed \((400|401|403|404|409|422)\)/i.test(
+    message
+  );
+}
+
 export async function POST(request: NextRequest) {
   let deploymentId: string | undefined;
   let db: Awaited<ReturnType<typeof getDatabase>> | undefined;
   let userId: string | undefined;
+  let reservationMade = false;
+  let deploymentRecordCreated = false;
+  let renderRequestStarted = false;
 
   try {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -119,30 +199,38 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (bot.id === "keith-md" && !process.env.MONGODB_URI?.trim()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "KEITH deployment storage is not configured.",
+        },
+        { status: 503 }
+      );
+    }
+
     db = await getDatabase();
+    deploymentId = randomUUID();
 
-    const users = db.collection<{
-      _id: string;
-      balanceGhs?: number;
-    }>("users");
-
-    const wallet = await users.findOne(
-      { _id: user.id },
-      { projection: { balanceGhs: 1 } }
+    // IMPORTANT: Charge before contacting Render.
+    // This is an atomic MongoDB operation.
+    reservationMade = await reserveDeploymentFee(
+      db,
+      user.id,
+      deploymentId
     );
 
-    if (Number(wallet?.balanceGhs ?? 0) < BOT_PRICE_GHS) {
+    if (!reservationMade) {
       return NextResponse.json(
         {
           success: false,
           error:
-            "Insufficient SCANTY HOST balance. You need GHS 10.00 to deploy a bot.",
+            "Insufficient SCANTY HOST balance. You need GHS 10.00 available for each deployment.",
+          requiredGhs: BOT_PRICE_GHS,
         },
         { status: 402 }
       );
     }
-
-    deploymentId = randomUUID();
 
     const createdAt = new Date();
     const expiresAt = new Date(
@@ -152,6 +240,7 @@ export async function POST(request: NextRequest) {
 
     const serviceName = createSafeName(projectName, deploymentId);
 
+    // Record the already-paid deployment before creating the service.
     await db.collection("bots").insertOne({
       deploymentId,
       userId: user.id,
@@ -173,8 +262,8 @@ export async function POST(request: NextRequest) {
       branch: bot.branch || "main",
 
       priceGhs: BOT_PRICE_GHS,
-      chargedGhs: 0,
-      paymentStatus: "pending",
+      chargedGhs: BOT_PRICE_GHS,
+      paymentStatus: "paid",
 
       days: DEPLOYMENT_DAYS,
       createdAt,
@@ -182,8 +271,10 @@ export async function POST(request: NextRequest) {
       updatedAt: createdAt,
     });
 
+    deploymentRecordCreated = true;
+
     try {
-      // Preserve the existing bot environment variables.
+      // Preserve all existing bot environment variables.
       // Set the Session ID last so it cannot be overwritten.
       const variables: Record<string, string> = {
         ...((bot.railwayEnvVars || {}) as Record<string, string>),
@@ -219,6 +310,8 @@ export async function POST(request: NextRequest) {
           value,
         }));
 
+      renderRequestStarted = true;
+
       const result = await deployToRender({
         name: serviceName,
         repoFullName: repository,
@@ -242,8 +335,10 @@ export async function POST(request: NextRequest) {
             $set: {
               status: "deployment_unknown",
               provider: "render",
-              paymentStatus: "not_charged",
-              chargedGhs: 0,
+              paymentStatus: "paid",
+              chargedGhs: BOT_PRICE_GHS,
+              deploymentError:
+                "Render returned an incomplete service response.",
               updatedAt: new Date(),
             },
           }
@@ -254,15 +349,16 @@ export async function POST(request: NextRequest) {
             success: false,
             deploymentId,
             status: "deployment_unknown",
-            chargedGhs: 0,
+            paymentStatus: "paid",
+            chargedGhs: BOT_PRICE_GHS,
             error:
-              "Render returned an incomplete service response. Your wallet was not charged.",
+              "Render returned an incomplete response. Your payment is reserved while the deployment is checked. Contact support if it does not appear.",
           },
           { status: 502 }
         );
       }
 
-      // Save the successful Render deployment first.
+      // Save the Render service details.
       await db.collection("bots").updateOne(
         { deploymentId, userId: user.id },
         {
@@ -275,12 +371,14 @@ export async function POST(request: NextRequest) {
             providerDeploymentId: providerDeploymentId || null,
             appName: serviceName,
             url: returnedUrl || null,
+            paymentStatus: "paid",
+            chargedGhs: BOT_PRICE_GHS,
             updatedAt: new Date(),
           },
         }
       );
 
-      // UptimeRobot is optional: its failure must never fail
+      // UptimeRobot is optional. Its failure must never fail
       // or cancel the Render deployment.
       let uptimeMonitorId: string | null = null;
       let monitoringStatus = "waiting_for_url";
@@ -327,9 +425,9 @@ export async function POST(request: NextRequest) {
         providerDeploymentId: providerDeploymentId || null,
         appName: serviceName,
         status: "building",
-        paymentStatus: "pending",
-        chargedGhs: 0,
-        chargePending: true,
+        paymentStatus: "paid",
+        chargedGhs: BOT_PRICE_GHS,
+        chargePending: false,
         days: DEPLOYMENT_DAYS,
         expiresAt: expiresAt.toISOString(),
         url: returnedUrl,
@@ -347,14 +445,57 @@ export async function POST(request: NextRequest) {
           ? error.message
           : "Unable to confirm Render deployment.";
 
+      // If Render definitely rejected the creation request,
+      // refund the fee. A timeout or network failure is ambiguous:
+      // Render may already have created the service.
+      if (
+        !renderRequestStarted ||
+        isDefiniteRenderRejection(error)
+      ) {
+        await refundDeploymentFee(
+          db,
+          user.id,
+          deploymentId
+        );
+
+        await db.collection("bots").updateOne(
+          { deploymentId, userId: user.id },
+          {
+            $set: {
+              status: "failed",
+              paymentStatus: "refunded",
+              chargedGhs: 0,
+              refundedGhs: BOT_PRICE_GHS,
+              deploymentError: errorMessage,
+              updatedAt: new Date(),
+            },
+          }
+        );
+
+        return NextResponse.json(
+          {
+            success: false,
+            deploymentId,
+            status: "failed",
+            paymentStatus: "refunded",
+            chargedGhs: 0,
+            refundedGhs: BOT_PRICE_GHS,
+            error:
+              "Render rejected the deployment. Your GHS 10.00 has been refunded.",
+          },
+          { status: 502 }
+        );
+      }
+
+      // Do not refund an ambiguous request. Render might have
+      // created the service even though the response was lost.
       await db.collection("bots").updateOne(
         { deploymentId, userId: user.id },
         {
           $set: {
-            status: "failed",
-            provider: "render",
-            paymentStatus: "not_charged",
-            chargedGhs: 0,
+            status: "deployment_unknown",
+            paymentStatus: "paid",
+            chargedGhs: BOT_PRICE_GHS,
             deploymentError: errorMessage,
             updatedAt: new Date(),
           },
@@ -365,10 +506,11 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           deploymentId,
-          status: "failed",
-          chargedGhs: 0,
+          status: "deployment_unknown",
+          paymentStatus: "paid",
+          chargedGhs: BOT_PRICE_GHS,
           error:
-            "Render could not create the bot service. Your wallet was not charged.",
+            "Render's response could not be confirmed. Your payment is reserved while we check whether the service was created. Please contact support before retrying.",
         },
         { status: 502 }
       );
@@ -376,29 +518,58 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Deployment request error:", error);
 
-    if (db && deploymentId && userId) {
+    // If the fee was reserved but the bot record could not be
+    // created, safely refund the reservation.
+    if (
+      db &&
+      deploymentId &&
+      userId &&
+      reservationMade &&
+      !deploymentRecordCreated
+    ) {
+      try {
+        await refundDeploymentFee(db, userId, deploymentId);
+      } catch (refundError) {
+        console.error(
+          "Deployment reservation refund failed:",
+          refundError
+        );
+      }
+    }
+
+    // If a deployment record exists, preserve its payment state.
+    // Do not automatically refund a potentially created service.
+    if (db && deploymentId && userId && deploymentRecordCreated) {
       try {
         await db.collection("bots").updateOne(
           { deploymentId, userId },
           {
             $set: {
               status: "deployment_unknown",
-              paymentStatus: "not_charged",
-              chargedGhs: 0,
+              paymentStatus: "paid",
+              chargedGhs: BOT_PRICE_GHS,
               updatedAt: new Date(),
             },
           }
         );
-      } catch {}
+      } catch (updateError) {
+        console.error(
+          "Could not update uncertain deployment:",
+          updateError
+        );
+      }
     }
 
     return NextResponse.json(
       {
         success: false,
         deploymentId: deploymentId ?? null,
-        chargedGhs: 0,
+        chargedGhs:
+          reservationMade && deploymentRecordCreated
+            ? BOT_PRICE_GHS
+            : 0,
         error:
-          "Unable to confirm the deployment request. Your wallet was not charged.",
+          "Unable to confirm the deployment request. Please check your deployments before trying again.",
       },
       { status: 500 }
     );
