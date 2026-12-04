@@ -1,6 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createUser } from "@/lib/users";
+import { getDatabase } from "@/lib/mongodb";
 import { createSessionToken, SESSION_COOKIE } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
@@ -10,6 +11,9 @@ export async function POST(request: NextRequest) {
     const email = String(body.email ?? "").trim();
     const password = String(body.password ?? "");
     const name = String(body.name ?? "").trim();
+    const referralCode = String(body.referralCode ?? "")
+      .trim()
+      .toUpperCase();
 
     if (!email || !password) {
       return NextResponse.json(
@@ -25,7 +29,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let referrerId = "";
+
+    if (referralCode) {
+      const db = await getDatabase();
+      const referrer = await db.collection("users").findOne({
+        referralCode,
+      });
+
+      if (referrer) {
+        referrerId = String(referrer._id);
+      }
+    }
+
     const user = await createUser(email, password, name || undefined);
+
+    if (referrerId && referrerId !== user.id) {
+      const db = await getDatabase();
+      await db.collection("users").updateOne(
+        { _id: user.id },
+        { $set: { referredBy: referrerId } }
+      );
+    }
 
     const token = await createSessionToken({
       sub: user.id,
@@ -55,7 +80,12 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Registration error:", error);
 
-    const err = error as { message?: string; code?: number; name?: string };
+    const err = error as {
+      message?: string;
+      code?: number;
+      name?: string;
+    };
+
     const message = String(err?.message ?? "");
     const errorName = String(err?.name ?? "");
 
