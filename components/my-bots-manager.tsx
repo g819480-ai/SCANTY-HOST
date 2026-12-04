@@ -452,7 +452,7 @@ export default function MyBotsManager({
               <div className="actions">
                 <a
                   className="action"
-                  href={`/api/bots/logs?deploymentId=${encodeURIComponent(bot.deploymentId)}`}
+                  href={`/bots/${encodeURIComponent(bot.deploymentId)}/logs`}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
