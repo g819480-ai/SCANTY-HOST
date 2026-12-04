@@ -27,6 +27,7 @@ export default function MyBotsManager({
 }) {
   const [search, setSearch] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [working, setWorking] = useState<string | null>(null);
 
   const filteredBots = useMemo(() => {
     const query = search.toLowerCase().trim();
@@ -45,8 +46,13 @@ export default function MyBotsManager({
     window.location.reload();
   }
 
-  function copyDeploymentId(id: string) {
-    navigator.clipboard.writeText(id);
+  async function copyDeploymentId(id: string) {
+    try {
+      await navigator.clipboard.writeText(id);
+      alert("Deployment ID copied.");
+    } catch {
+      alert("Could not copy the Deployment ID.");
+    }
   }
 
   function formatDate(value: string | null) {
@@ -109,13 +115,62 @@ export default function MyBotsManager({
     return "building";
   }
 
+  async function runAction(
+    deploymentId: string,
+    action: "restart" | "stop"
+  ) {
+    const isRestart = action === "restart";
+
+    if (
+      !window.confirm(
+        isRestart ? "Restart this bot?" : "Stop this bot?"
+      )
+    ) {
+      return;
+    }
+
+    setWorking(`${action}-${deploymentId}`);
+
+    try {
+      const response = await fetch(
+        isRestart ? "/api/bots/restart" : "/api/bots/stop",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ deploymentId }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        alert(data.error || `${isRestart ? "Restart" : "Stop"} failed.`);
+        return;
+      }
+
+      alert(
+        isRestart
+          ? "Restart request submitted."
+          : "Stop request submitted."
+      );
+
+      window.location.reload();
+    } catch {
+      alert("Request failed. Please try again.");
+    } finally {
+      setWorking(null);
+    }
+  }
+
   return (
     <div className="scanty-my-bots">
       <style jsx>{`
         .scanty-my-bots {
-          color: #edf3ff;
           min-height: 100vh;
-          padding: 28px;
+          padding: 22px;
+          color: #edf3ff;
           background: #080f1d;
         }
 
@@ -124,45 +179,46 @@ export default function MyBotsManager({
           justify-content: space-between;
           align-items: center;
           gap: 16px;
-          margin-bottom: 28px;
+          margin-bottom: 20px;
         }
 
         .eyebrow {
           color: #7795c2;
-          font-size: 11px;
+          font-size: 10px;
           letter-spacing: 2px;
           font-weight: 800;
         }
 
         h1 {
-          font-size: 30px;
-          margin: 8px 0 5px;
+          font-size: 27px;
+          margin: 7px 0 5px;
         }
 
         .subtitle {
           color: #91a3bd;
-          font-size: 13px;
+          font-size: 12px;
         }
 
         .balance {
           background: #101e34;
           border: 1px solid #263d60;
           border-radius: 10px;
-          padding: 13px 17px;
-          font-size: 13px;
+          padding: 11px 15px;
+          font-size: 11px;
+          white-space: nowrap;
         }
 
         .balance strong {
           display: block;
           color: #64a0ff;
-          font-size: 18px;
+          font-size: 17px;
           margin-top: 5px;
         }
 
         .toolbar {
           display: flex;
-          gap: 10px;
-          margin-bottom: 22px;
+          gap: 9px;
+          margin-bottom: 17px;
         }
 
         .search {
@@ -171,32 +227,44 @@ export default function MyBotsManager({
           background: #101b2d;
           color: white;
           border: 1px solid #263a57;
-          border-radius: 9px;
-          padding: 14px;
+          border-radius: 8px;
+          padding: 12px;
           outline: none;
+          font-size: 13px;
+        }
+
+        .search:focus {
+          border-color: #3985ef;
         }
 
         .refresh {
+          width: 43px;
+          min-width: 43px;
           border: 1px solid #3478e8;
           background: #173e78;
           color: white;
-          border-radius: 9px;
-          padding: 0 18px;
+          border-radius: 8px;
+          font-size: 20px;
           cursor: pointer;
+        }
+
+        .refresh:disabled {
+          opacity: 0.6;
+          cursor: wait;
         }
 
         .bot-list {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 16px;
+          gap: 13px;
         }
 
         .bot-card {
+          min-width: 0;
           background: #101b2d;
           border: 1px solid #253a59;
-          border-radius: 13px;
-          padding: 19px;
-          min-width: 0;
+          border-radius: 11px;
+          padding: 15px;
         }
 
         .card-top {
@@ -207,22 +275,23 @@ export default function MyBotsManager({
         }
 
         .bot-name {
-          font-size: 19px;
+          font-size: 17px;
           font-weight: 800;
-          margin: 0 0 6px;
+          margin: 0 0 5px;
+          overflow-wrap: anywhere;
         }
 
         .bot-type {
-          font-size: 12px;
+          font-size: 11px;
           color: #8296b4;
         }
 
         .status {
-          font-size: 10px;
+          flex-shrink: 0;
+          font-size: 9px;
           font-weight: 900;
-          padding: 6px 9px;
+          padding: 5px 8px;
           border-radius: 20px;
-          white-space: nowrap;
         }
 
         .status.live {
@@ -241,93 +310,169 @@ export default function MyBotsManager({
         }
 
         .deployment {
-          margin-top: 17px;
-          padding: 12px;
+          margin-top: 13px;
+          padding: 9px 10px;
           border-radius: 8px;
           background: #0a1424;
           border: 1px solid #203451;
+          min-width: 0;
         }
 
         .deployment small {
           color: #8197b8;
           display: block;
-          font-size: 10px;
-          margin-bottom: 7px;
+          font-size: 9px;
+          margin-bottom: 6px;
+          letter-spacing: 0.5px;
         }
 
         .deployment-line {
           display: flex;
           align-items: center;
-          justify-content: space-between;
           gap: 8px;
+          min-width: 0;
+        }
+
+        .deployment-id {
+          flex: 1;
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          color: #d8e6ff;
+          font-family: monospace;
           font-size: 11px;
-          overflow-wrap: anywhere;
         }
 
         .copy {
-          flex-shrink: 0;
-          background: #1b3c68;
-          border: 0;
-          color: white;
+          flex: 0 0 auto;
+          min-width: 54px;
           padding: 7px 10px;
-          border-radius: 6px;
+          border: 1px solid #3478e8;
+          border-radius: 7px;
+          background: #2466c9;
+          color: #fff;
+          font-size: 11px;
+          font-weight: 700;
           cursor: pointer;
         }
 
         .metadata {
           display: grid;
           grid-template-columns: 1fr 1fr;
-          gap: 12px;
-          margin: 16px 0;
+          gap: 10px;
+          margin: 13px 0;
         }
 
         .metadata small {
           display: block;
           color: #8197b8;
-          font-size: 10px;
-          margin-bottom: 6px;
+          font-size: 9px;
+          margin-bottom: 5px;
         }
 
         .metadata strong {
-          font-size: 12px;
+          font-size: 11px;
           font-weight: 600;
+          overflow-wrap: anywhere;
         }
 
         .actions {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 9px;
-          margin-top: 15px;
+          gap: 8px;
+          margin-top: 13px;
         }
 
         .action {
-          display: block;
-          text-align: center;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          box-sizing: border-box;
+          width: 100%;
+          min-width: 0;
+          min-height: 39px;
+          padding: 9px 8px;
           border: 1px solid #31527d;
+          border-radius: 8px;
           background: #172d4b;
-          color: #e9f1ff;
-          padding: 11px 7px;
-          border-radius: 7px;
+          color: #e9f1ff !important;
+          font-family: inherit;
           font-size: 11px;
-          font-weight: 800;
+          font-weight: 700;
+          line-height: 1.3;
+          text-align: center;
+          text-decoration: none !important;
           cursor: pointer;
-          text-decoration: none;
+          appearance: none;
+          -webkit-appearance: none;
+          transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .action:hover {
+          background: #23446e;
+          border-color: #4b83c8;
+          text-decoration: none !important;
+        }
+
+        .action:disabled {
+          opacity: 0.55;
+          cursor: wait;
         }
 
         .action.primary {
-          background: #2466c9;
-          border-color: #3478e8;
-          color: white;
+          background: #1675e9;
+          border-color: #3188f5;
+          color: #fff !important;
+        }
+
+        .action.primary:hover {
+          background: #0863d0;
         }
 
         .action.danger {
           background: #42232c;
           border-color: #773744;
-          color: #ff9ba5;
+          color: #ff9ba5 !important;
+        }
+
+        .action.danger:hover {
+          background: #5a2935;
+        }
+
+        .add-days {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 0;
+          width: 100%;
+        }
+
+        .add-days :global(button) {
+          width: 100%;
+          min-height: 39px;
+          padding: 8px;
+          border: 1px solid #31527d;
+          border-radius: 8px;
+          background: #172d4b;
+          color: #e9f1ff;
+          font-family: inherit;
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .add-days :global(button:hover) {
+          background: #23446e;
+          border-color: #4b83c8;
+        }
+
+        .live-link {
+          margin-top: 9px;
         }
 
         .empty {
-          padding: 45px 20px;
+          padding: 35px 18px;
           text-align: center;
           border: 1px dashed #314665;
           border-radius: 12px;
@@ -340,22 +485,43 @@ export default function MyBotsManager({
           margin-bottom: 9px;
         }
 
+        .empty a {
+          color: #76aaff;
+          text-decoration: none;
+        }
+
         @media (max-width: 800px) {
           .scanty-my-bots {
-            padding: 18px 13px;
+            padding: 12px 10px;
           }
 
           .bot-list {
             grid-template-columns: 1fr;
+            gap: 11px;
           }
 
           .topline {
             align-items: flex-start;
             flex-direction: column;
+            gap: 12px;
+            margin-bottom: 15px;
           }
 
           .balance {
             width: 100%;
+            box-sizing: border-box;
+          }
+
+          .bot-card {
+            padding: 13px;
+          }
+
+          .actions {
+            gap: 8px;
+          }
+
+          .metadata {
+            gap: 8px;
           }
         }
       `}</style>
@@ -429,7 +595,9 @@ export default function MyBotsManager({
                 <small>DEPLOYMENT ID</small>
 
                 <div className="deployment-line">
-                  <span>{bot.deploymentId}</span>
+                  <span className="deployment-id" title={bot.deploymentId}>
+                    {bot.deploymentId}
+                  </span>
 
                   <button
                     type="button"
@@ -471,62 +639,26 @@ export default function MyBotsManager({
                 <button
                   className="action"
                   type="button"
-                  onClick={async () => {
-                    if (!window.confirm("Restart this bot?")) return;
-
-                    const response = await fetch("/api/bots/restart", {
-                      method: "POST",
-                      headers: {
-                        "Content-Type": "application/json",
-                      },
-                      body: JSON.stringify({
-                        deploymentId: bot.deploymentId,
-                      }),
-                    });
-
-                    const data = await response.json();
-
-                    alert(
-                      response.ok
-                        ? "Restart request submitted."
-                        : data.error || "Restart failed."
-                    );
-                  }}
+                  disabled={working !== null}
+                  onClick={() => runAction(bot.deploymentId, "restart")}
                 >
-                  Restart
+                  {working === `restart-${bot.deploymentId}`
+                    ? "Restarting..."
+                    : "Restart"}
                 </button>
 
                 <button
                   className="action danger"
                   type="button"
-                  onClick={async () => {
-                    if (!window.confirm("Stop this bot?")) return;
-
-                    const response = await fetch("/api/bots/stop", {
-                      method: "POST",
-                      headers: {
-                        "Content-Type": "application/json",
-                      },
-                      body: JSON.stringify({
-                        deploymentId: bot.deploymentId,
-                      }),
-                    });
-
-                    const data = await response.json();
-
-                    alert(
-                      response.ok
-                        ? "Stop request submitted."
-                        : data.error || "Stop failed."
-                    );
-
-                    if (response.ok) window.location.reload();
-                  }}
+                  disabled={working !== null}
+                  onClick={() => runAction(bot.deploymentId, "stop")}
                 >
-                  Stop Bot
+                  {working === `stop-${bot.deploymentId}`
+                    ? "Stopping..."
+                    : "Stop Bot"}
                 </button>
 
-                <div className="action" style={{ padding: 0 }}>
+                <div className="add-days">
                   <AddDaysButton botId={bot.id} />
                 </div>
 
@@ -537,8 +669,7 @@ export default function MyBotsManager({
 
               {bot.url && (
                 <a
-                  className="action primary"
-                  style={{ marginTop: 10 }}
+                  className="action primary live-link"
                   href={bot.url}
                   target="_blank"
                   rel="noopener noreferrer"
