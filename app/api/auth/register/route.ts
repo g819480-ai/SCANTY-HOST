@@ -2,7 +2,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createUser } from "@/lib/users";
 import { getDatabase } from "@/lib/mongodb";
-import { createSessionToken, SESSION_COOKIE } from "@/lib/auth";
+import {
+  createSessionToken,
+  SESSION_COOKIE,
+} from "@/lib/auth";
+
+type ReferralUser = {
+  _id: string;
+  referralCode?: string;
+  referredBy?: string;
+};
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,23 +26,31 @@ export async function POST(request: NextRequest) {
 
     if (!email || !password) {
       return NextResponse.json(
-        { success: false, error: "Email and password are required" },
+        {
+          success: false,
+          error: "Email and password are required",
+        },
         { status: 400 }
       );
     }
 
     if (password.length < 6) {
       return NextResponse.json(
-        { success: false, error: "Password must be at least 6 characters" },
+        {
+          success: false,
+          error: "Password must be at least 6 characters",
+        },
         { status: 400 }
       );
     }
 
     let referrerId = "";
 
+    const db = await getDatabase();
+    const users = db.collection<ReferralUser>("users");
+
     if (referralCode) {
-      const db = await getDatabase();
-      const referrer = await db.collection("users").findOne({
+      const referrer = await users.findOne({
         referralCode,
       });
 
@@ -42,13 +59,20 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const user = await createUser(email, password, name || undefined);
+    const user = await createUser(
+      email,
+      password,
+      name || undefined
+    );
 
     if (referrerId && referrerId !== user.id) {
-      const db = await getDatabase();
-      await db.collection("users").updateOne(
+      await users.updateOne(
         { _id: user.id },
-        { $set: { referredBy: referrerId } }
+        {
+          $set: {
+            referredBy: referrerId,
+          },
+        }
       );
     }
 
@@ -104,11 +128,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (message.includes("AUTH_SECRET must be at least 32 characters")) {
+    if (
+      message.includes(
+        "AUTH_SECRET must be at least 32 characters"
+      )
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Session creation failed. AUTH_SECRET must contain at least 32 characters.",
+          error:
+            "Session creation failed. AUTH_SECRET must contain at least 32 characters.",
           diagnostic: "AUTH_SECRET_INVALID",
         },
         { status: 500 }
@@ -126,11 +155,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (errorName.includes("Mongo") || message.toLowerCase().includes("mongo")) {
+    if (
+      errorName.includes("Mongo") ||
+      message.toLowerCase().includes("mongo")
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Database connection failed. Check MongoDB network access.",
+          error:
+            "Database connection failed. Check MongoDB network access.",
           diagnostic: errorName || "MONGODB_ERROR",
         },
         { status: 500 }
@@ -140,7 +173,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: "Registration failed due to an internal server error.",
+        error:
+          "Registration failed due to an internal server error.",
         diagnostic: errorName || "UNKNOWN_ERROR",
       },
       { status: 500 }
