@@ -7,6 +7,7 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import { getRailwayServiceStatus } from "@/lib/railway";
+import { createUptimeMonitor } from "@/lib/uptimerobot";
 import {
   getEnzonicDeployment,
   getEnzonicDeployments,
@@ -30,33 +31,21 @@ function normalizeStatus(value: unknown): string {
     ["success", "successful", "complete", "completed", "running", "ready", "active", "healthy", "live"].some(
       (word) => status.includes(word)
     )
-  ) {
-    return "ready";
-  }
+  ) return "ready";
 
-  if (
-    ["fail", "error", "cancel", "rejected"].some(
-      (word) => status.includes(word)
-    )
-  ) {
-    return "failed";
-  }
+  if (["fail", "error", "cancel", "rejected"].some(
+    (word) => status.includes(word)
+  )) return "failed";
 
-  if (
-    ["sleep", "stopped", "suspend"].some(
-      (word) => status.includes(word)
-    )
-  ) {
-    return "stopped";
-  }
+  if (["sleep", "stopped", "suspend"].some(
+    (word) => status.includes(word)
+  )) return "stopped";
 
   if (
     ["build", "deploy", "initial", "queue", "provision", "pending", "created"].some(
       (word) => status.includes(word)
     )
-  ) {
-    return "building";
-  }
+  ) return "building";
 
   return "building";
 }
@@ -81,13 +70,13 @@ function extractDeployment(value: unknown): Record<string, unknown> {
 }
 
 function extractStatus(value: Record<string, unknown>): string {
-  const status =
+  return String(
     value.status ??
     value.state ??
     value.deployment_status ??
-    value.phase;
-
-  return String(status ?? "building");
+    value.phase ??
+    "building"
+  );
 }
 
 function extractUrl(value: Record<string, unknown>): string | null {
@@ -283,6 +272,85 @@ async function handleProviderStatus(
   });
 }
 
+async function retryUptimeRobot(
+  db: Awaited<ReturnType<typeof getDatabase>>,
+  deployment: Record<string, any>,
+  userId: string,
+  deploymentId: string,
+  serviceUrl: string
+) {
+  if (deployment.uptimeMonitorId) return;
+
+  // Retry failed monitor setup no more than once every two minutes.
+  const retryAfter = new Date(Date.now() - 2 * 60 * 1000);
+
+  const claim = await db.collection("bots").updateOne(
+    {
+      deploymentId,
+      userId,
+      uptimeMonitorId: { $in: [null, ""] },
+      $or: [
+        { uptimeMonitorSetupAt: { $exists: false } },
+        { uptimeMonitorSetupAt: { $lt: retryAfter } },
+      ],
+    },
+    {
+      $set: {
+        uptimeMonitorSetupAt: new Date(),
+        monitoringProvider: "uptimerobot",
+        monitoringStatus: "creating",
+        monitoringUrl: serviceUrl,
+      },
+    }
+  );
+
+  // Another status request is already handling this monitor.
+  if (claim.modifiedCount !== 1) return;
+
+  try {
+    const monitor = await createUptimeMonitor(
+      `SCANTY HOST - ${String(deployment.name || "Bot")}`,
+      serviceUrl
+    );
+
+    await db.collection("bots").updateOne(
+      { deploymentId, userId },
+      {
+        $set: {
+          uptimeMonitorId: monitor.id,
+          monitoringProvider: "uptimerobot",
+          monitoringStatus: "monitoring",
+          monitoringUrl: serviceUrl,
+          monitoringUpdatedAt: new Date(),
+        },
+        $unset: {
+          monitoringError: "",
+        },
+      }
+    );
+
+    console.log(
+      `UptimeRobot monitor created for ${deploymentId}: ${monitor.id}`
+    );
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Unknown UptimeRobot error";
+
+    console.error("UptimeRobot retry failed:", message);
+
+    await db.collection("bots").updateOne(
+      { deploymentId, userId },
+      {
+        $set: {
+          monitoringStatus: "setup_failed",
+          monitoringError: message,
+          monitoringUpdatedAt: new Date(),
+        },
+      }
+    );
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -344,7 +412,7 @@ export async function GET(request: NextRequest) {
             String(deployment.providerDeploymentId)
           );
         } catch {
-          // The deployment may not yet be available by its initial ID.
+          // The initial deployment may not yet be available.
         }
       }
 
@@ -389,7 +457,8 @@ export async function GET(request: NextRequest) {
       let serviceUrl: string | null = deployment.url ?? null;
 
       try {
-        serviceUrl = await getRenderServiceUrl(serviceId) ?? serviceUrl;
+        serviceUrl =
+          await getRenderServiceUrl(serviceId) ?? serviceUrl;
       } catch (error) {
         console.error("Render service URL lookup error:", error);
       }
@@ -407,6 +476,21 @@ export async function GET(request: NextRequest) {
           },
         }
       );
+
+      // Retry UptimeRobot when Render has a confirmed live URL.
+      if (
+        normalized === "ready" &&
+        serviceUrl &&
+        !deployment.uptimeMonitorId
+      ) {
+        await retryUptimeRobot(
+          db,
+          deployment,
+          user.id,
+          deploymentId,
+          serviceUrl
+        );
+      }
 
       if (normalized === "stopped") {
         await db.collection("bots").updateOne(
@@ -442,7 +526,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Existing Railway deployments continue using Railway polling.
+    // Existing Railway deployments.
     if (
       deployment.provider === "railway" &&
       deployment.serviceId &&
@@ -487,6 +571,7 @@ export async function GET(request: NextRequest) {
 
         const root = asObject(result);
         const data = asObject(root.data);
+
         const list = Array.isArray(result)
           ? result
           : Array.isArray(root.deployments)
