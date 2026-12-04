@@ -1,12 +1,73 @@
+
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { BOTS } from "@/lib/bots";
 
+type MessageType = "error" | "success" | "info";
+
+type DeploymentStatus =
+  | "provisioning"
+  | "building"
+  | "ready"
+  | "failed"
+  | "stopped"
+  | "payment_required"
+  | "attention_required"
+  | "deployment_unknown"
+  | "unknown";
+
 const HOST_PRICE_GHS = 10;
 const HOST_DURATION_DAYS = 35;
+
+const BUILD_STAGES = [
+  {
+    name: "Request received",
+    detail: "Your hosting request has been received.",
+    threshold: 10,
+  },
+  {
+    name: "Preparing application",
+    detail: "Setting up your application environment.",
+    threshold: 28,
+  },
+  {
+    name: "Building app",
+    detail: "Installing dependencies and preparing your application.",
+    threshold: 55,
+  },
+  {
+    name: "Starting your app",
+    detail: "Launching your application services.",
+    threshold: 78,
+  },
+  {
+    name: "Final checks",
+    detail: "Checking that your application is ready.",
+    threshold: 94,
+  },
+];
+
+function getProgressTarget(status: DeploymentStatus) {
+  switch (status) {
+    case "provisioning":
+      return 35;
+    case "building":
+      return 75;
+    case "ready":
+      return 100;
+    case "failed":
+    case "stopped":
+    case "attention_required":
+    case "deployment_unknown":
+    case "payment_required":
+      return 0;
+    default:
+      return 20;
+  }
+}
 
 export default function BotDeploymentPage() {
   const params = useParams<{ botId: string }>();
@@ -18,10 +79,154 @@ export default function BotDeploymentPage() {
   const [sessionId, setSessionId] = useState("");
   const [deploying, setDeploying] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] =
+    useState<MessageType>("info");
+
+  const [deploymentId, setDeploymentId] = useState("");
+  const [deploymentStatus, setDeploymentStatus] =
+    useState<DeploymentStatus>("unknown");
+  const [deploymentUrl, setDeploymentUrl] = useState("");
+  const [progress, setProgress] = useState(0);
 
   const available =
     selected?.status === "available" &&
     Boolean(selected.repository);
+
+  const hasExternalPairing = Boolean(selected?.pairingUrl);
+
+  // Poll the deployment API. Provider details are deliberately
+  // kept out of the customer-facing deployment interface.
+  useEffect(() => {
+    if (!deploymentId) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function pollDeployment() {
+      try {
+        const response = await fetch(
+          `/api/deploy/status?deploymentId=${encodeURIComponent(deploymentId)}`,
+          {
+            method: "GET",
+            credentials: "include",
+            cache: "no-store",
+          }
+        );
+
+        const data = await response.json();
+
+        if (cancelled) return;
+
+        if (!response.ok || !data.success) {
+          timer = setTimeout(pollDeployment, 5000);
+          return;
+        }
+
+        const rawStatus = String(
+          data.status || "building"
+        ).toLowerCase();
+
+        const allowedStatuses: DeploymentStatus[] = [
+          "provisioning",
+          "building",
+          "ready",
+          "failed",
+          "stopped",
+          "payment_required",
+          "attention_required",
+          "deployment_unknown",
+        ];
+
+        const status = allowedStatuses.includes(
+          rawStatus as DeploymentStatus
+        )
+          ? (rawStatus as DeploymentStatus)
+          : "building";
+
+        setDeploymentStatus(status);
+
+        if (data.url) {
+          setDeploymentUrl(data.url);
+        }
+
+        if (status === "ready") {
+          setDeploying(false);
+          setProgress(100);
+          setMessageType("success");
+          setMessage("Your application is successfully deployed.");
+
+          timer = setTimeout(() => {
+            if (!cancelled) {
+              router.push("/bots?deployed=1");
+            }
+          }, 3500);
+
+          return;
+        }
+
+        if (
+          status === "failed" ||
+          status === "stopped" ||
+          status === "attention_required" ||
+          status === "deployment_unknown" ||
+          status === "payment_required"
+        ) {
+          setDeploying(false);
+          setMessageType("error");
+
+          setMessage(
+            status === "failed"
+              ? "Your deployment could not be completed. Please contact support if the issue continues."
+              : status === "stopped"
+                ? "Your service is currently stopped."
+                : status === "payment_required"
+                  ? "Your deployment needs payment attention."
+                  : "Your deployment needs attention. Please check its status before trying again."
+          );
+
+          return;
+        }
+
+        timer = setTimeout(pollDeployment, 3000);
+      } catch {
+        if (!cancelled) {
+          timer = setTimeout(pollDeployment, 5000);
+        }
+      }
+    }
+
+    pollDeployment();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [deploymentId, router]);
+
+  // Estimated progress animation. It follows the broad deployment
+  // state and never claims completion before the API confirms LIVE.
+  useEffect(() => {
+    if (!deploymentId || deploymentStatus === "ready") return;
+
+    const target = getProgressTarget(deploymentStatus);
+
+    if (target === 0) return;
+
+    const timer = setInterval(() => {
+      setProgress((current) => {
+        if (current >= target) return current;
+
+        const increment = Math.max(
+          1,
+          Math.ceil((target - current) / 12)
+        );
+
+        return Math.min(current + increment, target, 94);
+      });
+    }, 1800);
+
+    return () => clearInterval(timer);
+  }, [deploymentId, deploymentStatus]);
 
   if (!selected) {
     return (
@@ -35,37 +240,60 @@ export default function BotDeploymentPage() {
     );
   }
 
+  function resetForm() {
+    if (deploying) return;
+
+    setBotName("");
+    setSessionId("");
+    setDeploymentId("");
+    setDeploymentStatus("unknown");
+    setDeploymentUrl("");
+    setProgress(0);
+    setMessage("");
+    setMessageType("info");
+  }
+
   async function deployBot() {
-    if (!selected || deploying) return;
+    if (!selected) return;
 
     setMessage("");
 
     if (!available) {
+      setMessageType("error");
       setMessage("This bot is not currently available.");
       return;
     }
 
     if (!sessionId.trim()) {
-      setMessage("Please enter your WhatsApp Session ID.");
+      setMessageType("error");
+      setMessage("Paste your WhatsApp Session ID before deploying.");
       return;
     }
 
     if (sessionId.trim().length > 20000) {
+      setMessageType("error");
       setMessage("The Session ID is too long.");
       return;
     }
 
     if (!botName.trim()) {
-      setMessage("Please enter a name for your bot service.");
+      setMessageType("error");
+      setMessage("Enter a name for your bot service.");
       return;
     }
 
     if (botName.trim().length > 40) {
+      setMessageType("error");
       setMessage("Service name must be 40 characters or fewer.");
       return;
     }
 
     setDeploying(true);
+    setMessageType("info");
+    setDeploymentStatus("provisioning");
+    setDeploymentUrl("");
+    setDeploymentId("");
+    setProgress(8);
 
     try {
       const response = await fetch("/api/deploy", {
@@ -84,41 +312,98 @@ export default function BotDeploymentPage() {
 
       const data = await response.json();
 
-      // If the server created a deployment record, open its live page
-      // even when the provider response needs further status checking.
       if (data.deploymentId) {
-        router.push(
-          `/deploy/live/${encodeURIComponent(data.deploymentId)}`
-        );
-        return;
+        setDeploymentId(data.deploymentId);
       }
 
       if (!response.ok || !data.success) {
+        if (data.deploymentId) {
+          setDeploymentStatus(
+            data.status || "attention_required"
+          );
+          setDeploying(true);
+          setMessageType("info");
+          setMessage(
+            data.error ||
+              "Your deployment request needs checking. Do not submit it again until its status is confirmed."
+          );
+          return;
+        }
+
         throw new Error(
           data.error || "Deployment could not be submitted."
         );
       }
 
-      throw new Error(
-        "The deployment was submitted, but no deployment reference was returned. Please contact support before trying again."
+      setDeploymentStatus(
+        String(data.status || "provisioning").toLowerCase() as DeploymentStatus
+      );
+
+      setMessageType("info");
+      setMessage(
+        "Your application is being prepared. Follow the live deployment activity below."
       );
     } catch (error) {
       setDeploying(false);
+      setDeploymentStatus("unknown");
+      setMessageType("error");
 
       setMessage(
         error instanceof Error
           ? error.message
-          : "Unable to submit your deployment."
+          : "Deployment could not be submitted."
       );
     }
   }
+
+  function deploymentStatusLabel() {
+    switch (deploymentStatus) {
+      case "provisioning":
+        return "PREPARING";
+      case "building":
+        return "BUILDING";
+      case "ready":
+        return "LIVE";
+      case "failed":
+        return "FAILED";
+      case "stopped":
+        return "STOPPED";
+      case "payment_required":
+        return "PAYMENT REQUIRED";
+      case "attention_required":
+        return "NEEDS ATTENTION";
+      case "deployment_unknown":
+        return "CHECKING";
+      default:
+        return "GETTING STARTED";
+    }
+  }
+
+  const currentStageIndex =
+    deploymentStatus === "ready"
+      ? BUILD_STAGES.length
+      : BUILD_STAGES.findIndex(
+          (stage) => progress < stage.threshold
+        );
+
+  const currentStage = Math.min(
+    Math.max(currentStageIndex, 0),
+    BUILD_STAGES.length - 1
+  );
+
+  const isDeploymentFailed = [
+    "failed",
+    "stopped",
+    "attention_required",
+    "deployment_unknown",
+    "payment_required",
+  ].includes(deploymentStatus);
 
   return (
     <main className="deploy-page">
       <header className="deploy-header">
         <Link href="/" className="deploy-brand">
           <span className="deploy-brand-icon">S</span>
-
           <span>
             <strong>
               SCANTY <b>HOST</b>
@@ -148,7 +433,7 @@ export default function BotDeploymentPage() {
             <h1>Deploy {selected.name}</h1>
 
             <p>
-              Configure your WhatsApp bot and launch your hosting service.
+              Configure and deploy your {selected.name} hosting service.
             </p>
           </div>
 
@@ -184,12 +469,79 @@ export default function BotDeploymentPage() {
             <section className="deploy-panel">
               <div className="deploy-panel-heading">
                 <div className="deploy-step-number">01</div>
-
                 <div>
-                  <h2>WhatsApp session</h2>
+                  <h2>WhatsApp pairing</h2>
                   <p>
-                    Enter the Session ID for the WhatsApp account you want
-                    this bot to use.
+                    {hasExternalPairing
+                      ? `Connect your WhatsApp account using ${selected.name}'s pairing service.`
+                      : `${selected.name} provides its pairing panel inside the deployed service.`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="deploy-pairing-card">
+                <div className="deploy-pairing-card-icon">📱</div>
+
+                <div className="deploy-pairing-card-copy">
+                  <strong>
+                    {hasExternalPairing
+                      ? `Open ${selected.name} pairing`
+                      : "Pair after deployment"}
+                  </strong>
+
+                  <p>
+                    {hasExternalPairing
+                      ? "Use the bot developer's existing pairing page to connect your WhatsApp account."
+                      : deploymentStatus === "ready" && deploymentUrl
+                        ? "Your bot is live. Open its deployment to access its built-in pairing panel."
+                        : "Deploy your bot first. Once it is live, open the service URL to access its built-in pairing panel."}
+                  </p>
+
+                  {hasExternalPairing && (
+                    <a
+                      href={selected.pairingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="deploy-validate-button"
+                    >
+                      Open pairing website →
+                    </a>
+                  )}
+
+                  {!hasExternalPairing &&
+                    deploymentStatus === "ready" &&
+                    deploymentUrl && (
+                      <a
+                        href={deploymentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="deploy-validate-button"
+                      >
+                        Open built-in pairing panel →
+                      </a>
+                    )}
+                </div>
+              </div>
+
+              <div className="deploy-security-note">
+                <span>♢</span>
+                <p>
+                  Pairing is handled by the bot's existing pairing
+                  service. Opening a pairing page does not by itself
+                  confirm that a session has been transferred to your
+                  deployment.
+                </p>
+              </div>
+            </section>
+
+            <section className="deploy-panel">
+              <div className="deploy-panel-heading">
+                <div className="deploy-step-number">02</div>
+                <div>
+                  <h2>Configure your service</h2>
+                  <p>
+                    Add your WhatsApp session and choose a name for your{" "}
+                    {selected.name} instance.
                   </p>
                 </div>
               </div>
@@ -206,44 +558,21 @@ export default function BotDeploymentPage() {
                   setMessage("");
                 }}
                 placeholder="Paste your WhatsApp Session ID here..."
-                rows={5}
+                rows={4}
                 maxLength={20000}
                 className="deploy-input"
                 style={{
                   resize: "vertical",
-                  minHeight: "120px",
+                  minHeight: "110px",
                   fontFamily: "monospace",
                 }}
               />
 
               <div className="deploy-input-footer">
                 <span>
-                  Your session will be passed securely to the deployment
-                  environment.
+                  Copy the generated Session ID from the pairing website after linking WhatsApp.
                 </span>
                 <span>{sessionId.length} characters</span>
-              </div>
-
-              <div className="deploy-security-note">
-                <span>♢</span>
-                <p>
-                  Make sure the Session ID belongs to the WhatsApp account
-                  you intend to connect. Never share your session with
-                  anyone you do not trust.
-                </p>
-              </div>
-            </section>
-
-            <section className="deploy-panel">
-              <div className="deploy-panel-heading">
-                <div className="deploy-step-number">02</div>
-
-                <div>
-                  <h2>Configure your service</h2>
-                  <p>
-                    Choose a name for your {selected.name} hosting service.
-                  </p>
-                </div>
               </div>
 
               <label className="deploy-label" htmlFor="bot-name">
@@ -281,28 +610,219 @@ export default function BotDeploymentPage() {
               </div>
             </section>
 
-            {message && (
-              <div className="deploy-message error">
-                <span className="deploy-message-icon">!</span>
+            {deploymentId && (
+              <section className="lux-deployment">
+                <div className="lux-deployment-header">
+                  <div>
+                    <span className="lux-kicker">
+                      SCANTY HOST / DEPLOYMENT CENTER
+                    </span>
+
+                    <h2>
+                      {deploymentStatus === "ready"
+                        ? "Your app is live!"
+                        : "Launching your application"}
+                    </h2>
+
+                    <p>
+                      {deploymentStatus === "ready"
+                        ? "Your hosting service has been successfully deployed."
+                        : isDeploymentFailed
+                          ? "Your deployment needs attention."
+                          : "Please stay with us while we prepare your hosting environment."}
+                    </p>
+                  </div>
+
+                  <div
+                    className={`lux-status ${
+                      deploymentStatus === "ready"
+                        ? "success"
+                        : isDeploymentFailed
+                          ? "failed"
+                          : ""
+                    }`}
+                  >
+                    <i />
+                    {deploymentStatusLabel()}
+                  </div>
+                </div>
+
+                <div className="lux-progress-card">
+                  <div className="lux-progress-number">
+                    <strong>
+                      {deploymentStatus === "ready" ? 100 : progress}%
+                    </strong>
+                    <span>
+                      {deploymentStatus === "ready"
+                        ? "DEPLOYMENT COMPLETE"
+                        : "ESTIMATED PROGRESS"}
+                    </span>
+                  </div>
+
+                  <div className="lux-progress-track">
+                    <div
+                      className={`lux-progress-fill ${
+                        deploymentStatus === "ready" ? "complete" : ""
+                      }`}
+                      style={{
+                        width: `${
+                          deploymentStatus === "ready" ? 100 : progress
+                        }%`,
+                      }}
+                    />
+                  </div>
+
+                  <div className="lux-progress-caption">
+                    <span>
+                      {deploymentStatus === "ready"
+                        ? "Successfully launched"
+                        : "Working on your application..."}
+                    </span>
+                    <span>
+                      {deploymentStatus === "ready" ? 100 : progress}%
+                    </span>
+                  </div>
+                </div>
+
+                <div className="lux-current-task">
+                  <div className="lux-task-icon">
+                    {deploymentStatus === "ready" ? "✓" : "✦"}
+                  </div>
+
+                  <div>
+                    <small>CURRENT ACTIVITY</small>
+                    <strong>
+                      {deploymentStatus === "ready"
+                        ? "Your application is running"
+                        : isDeploymentFailed
+                          ? "Deployment needs attention"
+                          : BUILD_STAGES[currentStage].name}
+                    </strong>
+                    <p>
+                      {deploymentStatus === "ready"
+                        ? "Your service is ready to manage."
+                        : isDeploymentFailed
+                          ? message || "Please check your deployment."
+                          : BUILD_STAGES[currentStage].detail}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="lux-build-list">
+                  <div className="lux-build-heading">
+                    <strong>DEPLOYMENT ACTIVITY</strong>
+                    <span>YOUR APP</span>
+                  </div>
+
+                  {BUILD_STAGES.map((stage, index) => {
+                    const completed =
+                      deploymentStatus === "ready" ||
+                      progress >= stage.threshold;
+
+                    const active =
+                      deploymentStatus !== "ready" &&
+                      !isDeploymentFailed &&
+                      index === currentStage;
+
+                    return (
+                      <div
+                        className={`lux-build-row ${
+                          completed ? "done" : ""
+                        } ${active ? "active" : ""}`}
+                        key={stage.name}
+                      >
+                        <div className="lux-build-check">
+                          {completed ? "✓" : active ? "◌" : index + 1}
+                        </div>
+
+                        <div className="lux-build-copy">
+                          <strong>{stage.name}</strong>
+                          <p>{stage.detail}</p>
+                        </div>
+
+                        <span>
+                          {completed
+                            ? "COMPLETED"
+                            : active
+                              ? "WORKING"
+                              : "WAITING"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {deploymentStatus === "ready" && (
+                  <div className="lux-success">
+                    <div className="lux-success-icon">✓</div>
+
+                    <section>
+                      <strong>{botName || selected.name} is ready!</strong>
+                      <p>
+                        Your bot has been deployed successfully.
+                        Opening My Bots...
+                      </p>
+                    </section>
+
+                    <Link href="/bots">My Bots →</Link>
+                  </div>
+                )}
+
+                {isDeploymentFailed && (
+                  <div className="lux-error">
+                    {message ||
+                      "Your deployment needs attention. Please contact support."}
+                  </div>
+                )}
+
+                <div className="lux-footer">
+                  <span>SCANTY HOST</span>
+                  <span>Deployment reference: {deploymentId}</span>
+                </div>
+
+                {deploymentStatus === "ready" && deploymentUrl && (
+                  <a
+                    className="lux-open-service"
+                    href={deploymentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open your application ↗
+                  </a>
+                )}
+              </section>
+            )}
+
+            {message && !deploymentId && (
+              <div className={`deploy-message ${messageType}`}>
+                <span className="deploy-message-icon">
+                  {messageType === "error"
+                    ? "!"
+                    : messageType === "success"
+                      ? "✓"
+                      : "i"}
+                </span>
                 <p>{message}</p>
               </div>
             )}
 
             <div className="deploy-actions">
-              <Link
-                href="/#marketplace"
+              <button
+                type="button"
                 className="deploy-reset-button"
+                onClick={resetForm}
+                disabled={deploying}
               >
-                Cancel
-              </Link>
+                Reset form
+              </button>
 
               <button
                 type="button"
                 className="deploy-validate-button"
                 onClick={deployBot}
-                disabled={!available || deploying}
+                disabled={!available || deploying || Boolean(deploymentId)}
               >
-                {deploying ? "Starting deployment..." : "Deploy bot"}
+                {deploying ? "Deploying..." : "Deploy bot"}
                 {!deploying && <span>→</span>}
               </button>
             </div>
@@ -312,7 +832,9 @@ export default function BotDeploymentPage() {
             <section className="deploy-summary-card">
               <div className="deploy-summary-top">
                 <span>CONFIGURATION SUMMARY</span>
-                <span className="deploy-summary-live">READY</span>
+                <span className="deploy-summary-live">
+                  {deploymentStatus === "ready" ? "LIVE" : "READY"}
+                </span>
               </div>
 
               <div className="deploy-selected-bot">
@@ -344,6 +866,15 @@ export default function BotDeploymentPage() {
               </div>
 
               <div className="deploy-summary-row">
+                <span>Pairing</span>
+                <strong>
+                  {hasExternalPairing
+                    ? "External website"
+                    : "Built-in panel"}
+                </strong>
+              </div>
+
+              <div className="deploy-summary-row">
                 <span>Duration</span>
                 <strong>{HOST_DURATION_DAYS} days</strong>
               </div>
@@ -353,9 +884,15 @@ export default function BotDeploymentPage() {
                 <strong>GHS {HOST_PRICE_GHS.toFixed(2)}</strong>
               </div>
 
+              {deploymentId && (
+                <div className="deploy-summary-row">
+                  <span>Deployment</span>
+                  <strong>{deploymentStatusLabel()}</strong>
+                </div>
+              )}
+
               <div className="deploy-engine-status">
                 <span className="deploy-status-dot" />
-
                 <div>
                   <strong>Deployment engine</strong>
                   <small>SCANTY HOST</small>
@@ -363,19 +900,19 @@ export default function BotDeploymentPage() {
               </div>
 
               <p className="deploy-summary-footnote">
-                Your deployment will be monitored automatically. You can
-                manage your bot from My Bots after deployment.
+                Your bot is hosted through SCANTY HOST. Your deployment
+                status is monitored automatically.
               </p>
             </section>
 
             <section className="deploy-help-card">
               <div className="deploy-help-icon">?</div>
-
               <div>
                 <strong>Need help?</strong>
                 <p>
-                  Contact SCANTY HOST support if you have a problem with
-                  your Session ID or deployment.
+                  {hasExternalPairing
+                    ? "Use the pairing website provided for this bot. Contact support if your pairing session is not accepted by the deployed service."
+                    : "Deploy your bot first, then open its live service URL to access its built-in pairing panel."}
                 </p>
               </div>
             </section>
