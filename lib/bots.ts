@@ -105,7 +105,7 @@ export const BOTS: Bot[] = [
   repository: "g819480-ai/DULLAH-XMD",
   branch: "main",
   pairingUrl: "https://donepazi-06f1777f806e.herokuapp.com/",
-  status: "coming-soon",
+  status: "available",
   sessionEnvVar: "SESSION",
   startCommand: "node dullahxmd.js",
   buildCommand: "npm install",
