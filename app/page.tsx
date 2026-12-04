@@ -1,3 +1,4 @@
+
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -160,6 +161,27 @@ export default async function DashboardPage() {
           <strong>ACCOUNT STATUS</strong>
           <span>● Account active</span>
           <small>{user.email}</small>
+
+          <form action="/api/auth/logout" method="POST">
+            <button
+              type="submit"
+              style={{
+                width: "100%",
+                marginTop: "16px",
+                padding: "12px 14px",
+                border: "1px solid rgba(255, 90, 90, 0.3)",
+                borderRadius: "10px",
+                background: "rgba(255, 70, 70, 0.1)",
+                color: "#ff7777",
+                fontWeight: 800,
+                fontSize: "13px",
+                cursor: "pointer",
+                textAlign: "left",
+              }}
+            >
+              ↪ Log out
+            </button>
+          </form>
         </div>
       </aside>
 
