@@ -259,19 +259,22 @@ export default function MyBotsManager({
           gap: 17px;
         }
 
-       .bot-card {
+      .bot-card {
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: 43px minmax(0, 1fr);
-  gap: 8px;
-  width: 100%;
-  max-width: 630px;
-  min-width: 0;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 6px;
+  width: calc(100% - 30px);
+  max-width: 480px;
   margin: 0 auto;
-  padding: 14px 12px;
+  padding: 12px 10px;
   border: 1px solid #172b4b;
-  border-radius: 22px;
+  border-radius: 18px;
   background: #111d32;
   box-shadow: none;
+}
+.bot-card * {
+  box-sizing: border-box;
 }
         .bot-symbol {
           display: flex;
