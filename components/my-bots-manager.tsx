@@ -3,17 +3,6 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  Cpu,
-  Clock3,
-  Copy,
-  TerminalSquare,
-  Settings,
-  RotateCw,
-  Square,
-  Plus,
-  ExternalLink,
-} from "lucide-react";
 import AddDaysButton from "@/components/add-days-button";
 
 type Bot = {
@@ -93,9 +82,7 @@ export default function MyBotsManager({
       (date.getTime() - Date.now()) / 86400000
     );
 
-    return days <= 0
-      ? "Expired"
-      : `${days} days left`;
+    return days <= 0 ? "Expired" : `${days} days left`;
   }
 
   function statusLabel(status: string) {
@@ -265,6 +252,7 @@ export default function MyBotsManager({
           border-radius: 13px;
           background: transparent;
           color: #e4e9f2;
+          font-size: 25px;
           cursor: pointer;
         }
 
@@ -300,6 +288,7 @@ export default function MyBotsManager({
           align-items: flex-start;
           padding-top: 51px;
           color: #39e65e;
+          font-size: 27px;
         }
 
         .bot-content {
@@ -335,6 +324,7 @@ export default function MyBotsManager({
           border-radius: 8px;
           background: transparent;
           color: #e5eaf3;
+          font-size: 25px;
           cursor: pointer;
         }
 
@@ -472,6 +462,11 @@ export default function MyBotsManager({
 
         .action.support {
           background: #0d0e12;
+        }
+
+        .action-icon {
+          font-size: 21px;
+          line-height: 1;
         }
 
         .add-days {
@@ -656,7 +651,7 @@ export default function MyBotsManager({
 
       <div className="toolbar">
         <div className="search-wrap">
-          <Settings size={20} />
+          <span className="action-icon">⌕</span>
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -671,7 +666,7 @@ export default function MyBotsManager({
           disabled={refreshing}
           aria-label="Refresh bots"
         >
-          <RotateCw size={22} />
+          ↻
         </button>
       </div>
 
@@ -696,7 +691,7 @@ export default function MyBotsManager({
           {filteredBots.map((bot) => (
             <article className="bot-card" key={bot.deploymentId}>
               <div className="bot-icon">
-                <Cpu size={25} strokeWidth={1.8} />
+                ▦
               </div>
 
               <div className="bot-content">
@@ -712,12 +707,12 @@ export default function MyBotsManager({
                     aria-label="Copy deployment ID"
                     title="Copy deployment ID"
                   >
-                    <Copy size={23} />
+                    ▢
                   </button>
                 </div>
 
                 <div className="created">
-                  <Clock3 size={18} />
+                  <span className="action-icon">◷</span>
                   {formatDate(bot.createdAt)}
                 </div>
 
@@ -730,7 +725,7 @@ export default function MyBotsManager({
 
                 <div>
                   <span className="days-badge">
-                    <Clock3 size={20} />
+                    <span className="action-icon">◷</span>
                     {daysRemaining(bot.expiresAt)}
                   </span>
                 </div>
@@ -740,7 +735,7 @@ export default function MyBotsManager({
                     className="action"
                     href={`/bots/${encodeURIComponent(bot.deploymentId)}/logs`}
                   >
-                    <TerminalSquare size={21} />
+                    <span className="action-icon">›_</span>
                     View Logs
                   </Link>
 
@@ -748,7 +743,7 @@ export default function MyBotsManager({
                     className="action"
                     href={`/bots/${encodeURIComponent(bot.deploymentId)}/manage`}
                   >
-                    <Settings size={22} />
+                    <span className="action-icon">⚙</span>
                     Change Session &amp; Vars
                   </Link>
 
@@ -758,7 +753,7 @@ export default function MyBotsManager({
                     disabled={working !== null}
                     onClick={() => runAction(bot.deploymentId, "restart")}
                   >
-                    <RotateCw size={22} />
+                    <span className="action-icon">↻</span>
                     {working === `restart-${bot.deploymentId}`
                       ? "Restarting..."
                       : "Restart"}
@@ -770,7 +765,7 @@ export default function MyBotsManager({
                     disabled={working !== null}
                     onClick={() => runAction(bot.deploymentId, "stop")}
                   >
-                    <Square size={20} />
+                    <span className="action-icon">□</span>
                     {working === `stop-${bot.deploymentId}`
                       ? "Stopping..."
                       : "Stop Bot"}
@@ -781,7 +776,7 @@ export default function MyBotsManager({
                   </div>
 
                   <Link className="action support" href="/support">
-                    <ExternalLink size={20} />
+                    <span className="action-icon">↗</span>
                     Support
                   </Link>
                 </div>
@@ -793,7 +788,7 @@ export default function MyBotsManager({
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    <ExternalLink size={19} />
+                    <span className="action-icon">↗</span>
                     Open Live Bot
                   </a>
                 )}
