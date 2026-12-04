@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -29,7 +28,10 @@ export default function MobileSidebar({
           ☰
         </button>
 
-        <Link href="/" className="mobile-menu-brand">
+        <Link
+          href="/"
+          className="mobile-menu-brand"
+        >
           <b>S</b>
           <span>
             SCANTY <strong>HOST</strong>
@@ -84,25 +86,52 @@ export default function MobileSidebar({
             <span>▦</span> Dashboard
           </Link>
 
-          <Link href="/bots" onClick={closeMenu}>
-  <span>▣</span> My Bots
-</Link>
-            
-          
+          <Link
+            href="/bots"
+            onClick={closeMenu}
+          >
+            <span>▣</span> My Bots
+          </Link>
 
-          <Link href="/#marketplace" onClick={closeMenu}>
+          <Link
+            href="/#marketplace"
+            onClick={closeMenu}
+          >
             <span>♧</span> Host a Bot
           </Link>
 
-          <Link href="/deposit" onClick={closeMenu}>
+          <Link
+            href="/deposit"
+            onClick={closeMenu}
+          >
             <span>＋</span> Make a Deposit
           </Link>
 
-          <Link href="/#wallet" onClick={closeMenu}>
+          <Link
+            href="/support"
+            onClick={closeMenu}
+          >
+            <span>♧</span> Support Centre
+          </Link>
+
+          <Link
+            href="/referrals"
+            onClick={closeMenu}
+          >
+            <span>◇</span> Refer & Earn
+          </Link>
+
+          <Link
+            href="/#wallet"
+            onClick={closeMenu}
+          >
             <span>◈</span> Wallet
           </Link>
 
-          <Link href="/#account" onClick={closeMenu}>
+          <Link
+            href="/#account"
+            onClick={closeMenu}
+          >
             <span>◎</span> My Account
           </Link>
         </nav>
