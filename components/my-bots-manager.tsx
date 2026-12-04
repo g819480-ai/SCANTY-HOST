@@ -171,7 +171,7 @@ export default function MyBotsManager({
       <style jsx>{`
         .scanty-my-bots {
           min-height: 100vh;
-          padding: 12px 20px 30px;
+          padding: 10px 20px 30px;
           color: #f0f3fa;
           background: #0b0c10;
         }
@@ -211,7 +211,7 @@ export default function MyBotsManager({
           display: flex;
           align-items: center;
           gap: 12px;
-          margin-bottom: 30px;
+          margin-bottom: 25px;
         }
 
         .search-wrap {
@@ -241,6 +241,11 @@ export default function MyBotsManager({
           color: #9ba4b3;
         }
 
+        .search-icon {
+          font-size: 25px;
+          line-height: 1;
+        }
+
         .refresh {
           display: inline-flex;
           align-items: center;
@@ -252,7 +257,7 @@ export default function MyBotsManager({
           border-radius: 13px;
           background: transparent;
           color: #e4e9f2;
-          font-size: 25px;
+          font-size: 26px;
           cursor: pointer;
         }
 
@@ -273,7 +278,7 @@ export default function MyBotsManager({
 
         .bot-card {
           display: grid;
-          grid-template-columns: 66px minmax(0, 1fr);
+          grid-template-columns: 65px minmax(0, 1fr);
           gap: 12px;
           min-width: 0;
           padding: 23px 19px;
@@ -286,9 +291,10 @@ export default function MyBotsManager({
           display: flex;
           justify-content: center;
           align-items: flex-start;
-          padding-top: 51px;
+          padding-top: 50px;
           color: #39e65e;
-          font-size: 27px;
+          font-size: 26px;
+          line-height: 1;
         }
 
         .bot-content {
@@ -298,7 +304,7 @@ export default function MyBotsManager({
         .bot-id-row {
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 9px;
           min-width: 0;
         }
 
@@ -317,9 +323,9 @@ export default function MyBotsManager({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          flex: 0 0 34px;
-          width: 34px;
-          height: 34px;
+          flex: 0 0 35px;
+          width: 35px;
+          height: 35px;
           border: 0;
           border-radius: 8px;
           background: transparent;
@@ -336,13 +342,13 @@ export default function MyBotsManager({
           display: flex;
           align-items: center;
           gap: 9px;
-          margin-top: 5px;
+          margin-top: 4px;
           color: #9da9bc;
           font-size: 14px;
         }
 
         .bot-name {
-          margin-top: 14px;
+          margin-top: 13px;
           color: #51df79;
           font-size: 17px;
           font-weight: 700;
@@ -355,10 +361,10 @@ export default function MyBotsManager({
         .status {
           display: inline-flex;
           align-items: center;
-          margin-top: 10px;
-          padding: 4px 9px;
+          margin-top: 9px;
+          padding: 5px 10px;
           border-radius: 20px;
-          font-size: 9px;
+          font-size: 10px;
           font-weight: 800;
           letter-spacing: 0.5px;
         }
@@ -383,7 +389,7 @@ export default function MyBotsManager({
           align-items: center;
           gap: 9px;
           min-height: 43px;
-          margin-top: 17px;
+          margin-top: 15px;
           padding: 0 15px;
           border: 1px solid #294b9d;
           border-radius: 25px;
@@ -396,109 +402,114 @@ export default function MyBotsManager({
         }
 
         .actions {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: stretch;
-          gap: 9px;
+          display: flex !important;
+          flex-direction: row !important;
+          flex-wrap: wrap !important;
+          align-items: center !important;
+          justify-content: flex-start !important;
+          gap: 9px !important;
           margin-top: 17px;
+          width: 100%;
         }
 
-        .action {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 10px;
-          min-height: 49px;
-          padding: 0 15px;
-          border: 1px solid transparent;
-          border-radius: 17px;
-          background: #0d0e12;
+        .scanty-my-bots .actions a.action,
+        .scanty-my-bots .actions button.action {
+          display: inline-flex !important;
+          flex: 0 0 auto !important;
+          align-items: center !important;
+          justify-content: center !important;
+          gap: 10px !important;
+          width: auto !important;
+          min-width: 0 !important;
+          min-height: 49px !important;
+          margin: 0 !important;
+          padding: 0 15px !important;
+          border: 1px solid transparent !important;
+          border-radius: 17px !important;
+          background: #0d0e12 !important;
           color: #e8ebf2 !important;
-          font-family: inherit;
-          font-size: 14px;
-          font-weight: 600;
-          line-height: 1.2;
-          text-align: center;
+          font-family: inherit !important;
+          font-size: 14px !important;
+          font-weight: 600 !important;
+          line-height: 1.2 !important;
+          text-align: center !important;
           text-decoration: none !important;
-          white-space: nowrap;
-          cursor: pointer;
-          appearance: none;
-          -webkit-appearance: none;
-          transition: transform 0.15s ease, background 0.15s ease;
+          white-space: nowrap !important;
+          cursor: pointer !important;
+          appearance: none !important;
+          -webkit-appearance: none !important;
+          box-shadow: none !important;
         }
 
-        .action:hover {
-          background: #252b38;
+        .scanty-my-bots .actions a.action:link,
+        .scanty-my-bots .actions a.action:visited,
+        .scanty-my-bots .actions a.action:hover,
+        .scanty-my-bots .actions a.action:active {
+          color: #e8ebf2 !important;
+          text-decoration: none !important;
+        }
+
+        .scanty-my-bots .actions a.action:hover,
+        .scanty-my-bots .actions button.action:hover {
+          background: #252b38 !important;
           transform: translateY(-1px);
-          text-decoration: none !important;
         }
 
-        .action:active {
-          transform: scale(0.97);
-        }
-
-        .action:disabled {
+        .scanty-my-bots .actions button.action:disabled {
           opacity: 0.5;
-          cursor: wait;
-          transform: none;
+          cursor: wait !important;
         }
 
-        .action.restart {
+        .scanty-my-bots .actions .action.restart {
           color: #ffc52f !important;
         }
 
-        .action.stop {
+        .scanty-my-bots .actions .action.stop {
           color: #ff702b !important;
         }
 
-        .action.add {
-          background: #43a34e;
+        .scanty-my-bots .actions .add-days :global(button) {
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          gap: 9px !important;
+          width: auto !important;
+          min-width: 0 !important;
+          min-height: 49px !important;
+          margin: 0 !important;
+          padding: 0 15px !important;
+          border: 0 !important;
+          border-radius: 17px !important;
+          background: #43a34e !important;
           color: #fff !important;
+          font-family: inherit !important;
+          font-size: 14px !important;
+          font-weight: 600 !important;
+          white-space: nowrap !important;
+          cursor: pointer !important;
+          box-shadow: none !important;
         }
 
-        .action.add:hover {
-          background: #368b42;
-        }
-
-        .action.support {
-          background: #0d0e12;
+        .scanty-my-bots .actions .add-days :global(button:hover) {
+          background: #368b42 !important;
         }
 
         .action-icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
           font-size: 21px;
           line-height: 1;
         }
 
-        .add-days {
-          display: inline-flex;
-          align-items: stretch;
-        }
-
-        .add-days :global(button) {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 9px;
-          min-height: 49px;
-          padding: 0 15px;
-          border: 0;
-          border-radius: 17px;
-          background: #43a34e;
-          color: white;
-          font-family: inherit;
-          font-size: 14px;
-          font-weight: 600;
-          cursor: pointer;
-        }
-
-        .add-days :global(button:hover) {
-          background: #368b42;
-        }
-
-        .live-link {
-          margin-top: 10px;
-          background: #153b68;
+        .scanty-my-bots .live-link {
+          display: inline-flex !important;
+          width: auto !important;
+          margin-top: 10px !important;
+          padding: 0 15px !important;
+          background: #153b68 !important;
           color: #9fc9ff !important;
+          text-decoration: none !important;
         }
 
         .empty {
@@ -598,22 +609,22 @@ export default function MyBotsManager({
           }
 
           .actions {
-            gap: 8px;
+            gap: 8px !important;
             margin-top: 16px;
           }
 
-          .action {
-            min-height: 49px;
-            padding: 0 12px;
-            border-radius: 17px;
-            font-size: 13px;
+          .scanty-my-bots .actions a.action,
+          .scanty-my-bots .actions button.action {
+            min-height: 49px !important;
+            padding: 0 12px !important;
+            border-radius: 17px !important;
+            font-size: 13px !important;
           }
 
-          .add-days :global(button) {
-            min-height: 49px;
-            padding: 0 12px;
-            border-radius: 17px;
-            font-size: 13px;
+          .scanty-my-bots .actions .add-days :global(button) {
+            min-height: 49px !important;
+            padding: 0 12px !important;
+            font-size: 13px !important;
           }
         }
 
@@ -627,16 +638,17 @@ export default function MyBotsManager({
             font-size: 13px;
           }
 
-          .action {
-            min-height: 44px;
-            padding: 0 9px;
-            font-size: 12px;
+          .scanty-my-bots .actions a.action,
+          .scanty-my-bots .actions button.action {
+            min-height: 44px !important;
+            padding: 0 9px !important;
+            font-size: 12px !important;
           }
 
-          .add-days :global(button) {
-            min-height: 44px;
-            padding: 0 9px;
-            font-size: 12px;
+          .scanty-my-bots .actions .add-days :global(button) {
+            min-height: 44px !important;
+            padding: 0 9px !important;
+            font-size: 12px !important;
           }
         }
       `}</style>
@@ -651,7 +663,8 @@ export default function MyBotsManager({
 
       <div className="toolbar">
         <div className="search-wrap">
-          <span className="action-icon">⌕</span>
+          <span className="search-icon">⌕</span>
+
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -690,9 +703,7 @@ export default function MyBotsManager({
         <div className="bot-list">
           {filteredBots.map((bot) => (
             <article className="bot-card" key={bot.deploymentId}>
-              <div className="bot-icon">
-                ▦
-              </div>
+              <div className="bot-icon">▦</div>
 
               <div className="bot-content">
                 <div className="bot-id-row">
@@ -717,7 +728,6 @@ export default function MyBotsManager({
                 </div>
 
                 <div className="bot-name">{bot.name}</div>
-                <div className="bot-type">{bot.type}</div>
 
                 <div className={`status ${statusClass(bot.status)}`}>
                   {statusLabel(bot.status)}
@@ -735,7 +745,7 @@ export default function MyBotsManager({
                     className="action"
                     href={`/bots/${encodeURIComponent(bot.deploymentId)}/logs`}
                   >
-                    <span className="action-icon">›_</span>
+                    <span className="action-icon">▣</span>
                     View Logs
                   </Link>
 
@@ -775,7 +785,7 @@ export default function MyBotsManager({
                     <AddDaysButton botId={bot.id} />
                   </div>
 
-                  <Link className="action support" href="/support">
+                  <Link className="action" href="/support">
                     <span className="action-icon">↗</span>
                     Support
                   </Link>
