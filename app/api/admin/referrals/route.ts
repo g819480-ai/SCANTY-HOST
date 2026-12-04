@@ -1,43 +1,38 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
-import { getUserById } from "@/lib/users";
+import { requireAdmin } from "@/lib/admin-auth";
 import { getDatabase } from "@/lib/mongodb";
 
 export const dynamic = "force-dynamic";
 
-async function requireAdmin(request: NextRequest) {
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
-  if (!token) throw new Error("UNAUTHORIZED");
-
-  const session = await verifySessionToken(token);
-  const user = await getUserById(session.sub);
-
-  if (!user || user.role !== "admin") {
-    throw new Error("FORBIDDEN");
-  }
-}
-
 export async function GET(request: NextRequest) {
   try {
     await requireAdmin(request);
+
     const db = await getDatabase();
     const setting = await db.collection("settings").findOne({
       key: "referralRewardGhs",
     });
 
-    return NextResponse.json({
-      success: true,
-      rewardGhs: Number(
-        setting?.value ?? process.env.REFERRAL_REWARD_GHS ?? 2
-      ),
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        rewardGhs: Number(
+          setting?.value ?? process.env.REFERRAL_REWARD_GHS ?? 2
+        ),
+      },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    const status = message === "FORBIDDEN" ? 403 : 401;
+    const status =
+      message === "UNAUTHORIZED" ? 401 :
+      message === "FORBIDDEN" ? 403 : 500;
 
     return NextResponse.json(
-      { success: false, error: "Admin access required." },
+      { success: false, error: status === 500
+        ? "Unable to load referral settings."
+        : "Admin access required." },
       { status }
     );
   }
@@ -46,6 +41,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     await requireAdmin(request);
+
     const body = await request.json();
     const rewardGhs = Number(body.rewardGhs);
 
@@ -60,8 +56,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const db = await getDatabase();
     const amount = Math.round(rewardGhs * 100) / 100;
+    const db = await getDatabase();
 
     await db.collection("settings").updateOne(
       { key: "referralRewardGhs" },
@@ -75,10 +71,17 @@ export async function POST(request: NextRequest) {
     );
 
     return NextResponse.json({ success: true, rewardGhs: amount });
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const status =
+      message === "UNAUTHORIZED" ? 401 :
+      message === "FORBIDDEN" ? 403 : 500;
+
     return NextResponse.json(
-      { success: false, error: "Unable to save referral settings." },
-      { status: 500 }
+      { success: false, error: status === 500
+        ? "Unable to save referral settings."
+        : "Admin access required." },
+      { status }
     );
   }
 }
