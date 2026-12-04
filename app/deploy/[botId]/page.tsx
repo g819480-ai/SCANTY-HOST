@@ -94,8 +94,6 @@ export default function BotDeploymentPage() {
 
   const hasExternalPairing = Boolean(selected?.pairingUrl);
 
-  // Poll the deployment API. Provider details are deliberately
-  // kept out of the customer-facing deployment interface.
   useEffect(() => {
     if (!deploymentId) return;
 
@@ -203,8 +201,6 @@ export default function BotDeploymentPage() {
     };
   }, [deploymentId, router]);
 
-  // Estimated progress animation. It follows the broad deployment
-  // state and never claims completion before the API confirms LIVE.
   useEffect(() => {
     if (!deploymentId || deploymentStatus === "ready") return;
 
@@ -312,36 +308,25 @@ export default function BotDeploymentPage() {
 
       const data = await response.json();
 
+      // IMPORTANT:
+      // Once the API creates a deployment record, always open
+      // its live deployment page. Do not submit another deployment
+      // just because the API response reports a pending status.
       if (data.deploymentId) {
-        setDeploymentId(data.deploymentId);
+        router.push(
+          `/deploy/live/${encodeURIComponent(data.deploymentId)}`
+        );
+        return;
       }
 
       if (!response.ok || !data.success) {
-        if (data.deploymentId) {
-          setDeploymentStatus(
-            data.status || "attention_required"
-          );
-          setDeploying(true);
-          setMessageType("info");
-          setMessage(
-            data.error ||
-              "Your deployment request needs checking. Do not submit it again until its status is confirmed."
-          );
-          return;
-        }
-
         throw new Error(
           data.error || "Deployment could not be submitted."
         );
       }
 
-      setDeploymentStatus(
-        String(data.status || "provisioning").toLowerCase() as DeploymentStatus
-      );
-
-      setMessageType("info");
-      setMessage(
-        "Your application is being prepared. Follow the live deployment activity below."
+      throw new Error(
+        "The deployment was submitted but no deployment reference was returned. Please contact support before trying again."
       );
     } catch (error) {
       setDeploying(false);
