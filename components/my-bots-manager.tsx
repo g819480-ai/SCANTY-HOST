@@ -336,8 +336,20 @@ export default function MyBotsManager({
 }
 
 .actions {
-  gap: 7px !important;
-  margin-top: 10px !important;
+  display: flex !important;
+  flex-flow: row wrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 5px !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin-top: 8px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
         .scanty-bots .actions :global(a),
