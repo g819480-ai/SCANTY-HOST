@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -9,6 +8,7 @@ import { getUserById } from "@/lib/users";
 import { getDatabase } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
 import { deployToRender } from "@/lib/render";
+import { createUptimeMonitor } from "@/lib/uptimerobot";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -183,24 +183,30 @@ export async function POST(request: NextRequest) {
     });
 
     try {
-      // Preserve bot-specific environment variables.
+      // Preserve the existing bot environment variables.
       // Set the Session ID last so it cannot be overwritten.
       const variables: Record<string, string> = {
         ...((bot.railwayEnvVars || {}) as Record<string, string>),
         [bot.sessionEnvVar || "SESSION_ID"]: sessionId.trim(),
       };
 
-      // KEITH restores the pairing site's WhatsMulti auth namespace from the
-      // same MongoDB used by SCANTY HOST. These are server-side deployment
-      // secrets and are never returned to the browser or logged.
+      // KEITH restores its WhatsMulti authentication namespace
+      // from the same MongoDB used by SCANTY HOST.
       if (bot.id === "keith-md") {
         const mongoUri = process.env.MONGODB_URI?.trim();
         const mongoDb = process.env.MONGODB_DB?.trim();
+
         if (!mongoUri) {
-          throw new Error("SCANTY HOST MONGODB_URI is not configured for KEITH deployment");
+          throw new Error(
+            "SCANTY HOST MONGODB_URI is not configured for KEITH deployment"
+          );
         }
+
         variables.MONGODB_URI = mongoUri;
-        if (mongoDb) variables.MONGODB_DB = mongoDb;
+
+        if (mongoDb) {
+          variables.MONGODB_DB = mongoDb;
+        }
       }
 
       const env = Object.entries(variables)
@@ -256,6 +262,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      // Save the successful Render deployment first.
       await db.collection("bots").updateOne(
         { deploymentId, userId: user.id },
         {
@@ -267,8 +274,47 @@ export async function POST(request: NextRequest) {
             serviceId,
             providerDeploymentId: providerDeploymentId || null,
             appName: serviceName,
-            url: returnedUrl,
+            url: returnedUrl || null,
             updatedAt: new Date(),
+          },
+        }
+      );
+
+      // UptimeRobot is optional: its failure must never fail
+      // or cancel the Render deployment.
+      let uptimeMonitorId: string | null = null;
+      let monitoringStatus = "waiting_for_url";
+
+      if (returnedUrl) {
+        try {
+          const monitor = await createUptimeMonitor(
+            `SCANTY HOST - ${projectName}`,
+            returnedUrl
+          );
+
+          uptimeMonitorId = monitor.id;
+          monitoringStatus = "monitoring";
+        } catch (monitorError) {
+          monitoringStatus = "setup_failed";
+
+          console.error(
+            "UptimeRobot monitor setup failed:",
+            monitorError instanceof Error
+              ? monitorError.message
+              : "Unknown error"
+          );
+        }
+      }
+
+      await db.collection("bots").updateOne(
+        { deploymentId, userId: user.id },
+        {
+          $set: {
+            uptimeMonitorId,
+            monitoringProvider: "uptimerobot",
+            monitoringStatus,
+            monitoringUrl: returnedUrl || null,
+            monitoringUpdatedAt: new Date(),
           },
         }
       );
@@ -287,6 +333,11 @@ export async function POST(request: NextRequest) {
         days: DEPLOYMENT_DAYS,
         expiresAt: expiresAt.toISOString(),
         url: returnedUrl,
+        monitoring: {
+          provider: "uptimerobot",
+          status: monitoringStatus,
+          monitorId: uptimeMonitorId,
+        },
       });
     } catch (error) {
       console.error("Render deployment error:", error);
