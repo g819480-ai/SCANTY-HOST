@@ -148,7 +148,7 @@ export default function AdminAnalyticsPage() {
 
   return (
     <main className="analytics">
-      <style jsx>{`
+      <style jsx global>{`
         .analytics {
           min-height: 100vh;
           padding: 22px 18px 55px;
