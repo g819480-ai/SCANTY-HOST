@@ -1,7 +1,6 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
-import { getUserById } from "@/lib/users";
+import { requireAdmin } from "@/lib/admin-auth";
 import { getDatabase } from "@/lib/mongodb";
 
 export const dynamic = "force-dynamic";
@@ -9,24 +8,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.cookies.get(SESSION_COOKIE)?.value;
-
-    if (!token) {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    const session = await verifySessionToken(token);
-    const admin = await getUserById(session.sub);
-
-    if (!admin || admin.role !== "admin") {
-      return NextResponse.json(
-        { success: false, error: "Admin access required." },
-        { status: 403 }
-      );
-    }
+    await requireAdmin(request);
 
     const db = await getDatabase();
     const users = db.collection("users");
@@ -53,27 +35,39 @@ export async function GET(request: NextRequest) {
       recentDeposits,
     ] = await Promise.all([
       users.countDocuments({ role: "customer" }),
+
       bots.countDocuments({}),
+
       bots.countDocuments({
-        status: { $in: ["ready", "live", "running", "active", "online"] },
+        status: {
+          $in: ["ready", "live", "running", "active", "online"],
+        },
       }),
+
       bots.countDocuments({
-        status: { $in: ["building", "provisioning", "deploying"] },
+        status: {
+          $in: ["building", "provisioning", "deploying"],
+        },
       }),
+
       bots.countDocuments({
         status: { $in: ["stopped", "suspended"] },
       }),
+
       bots.countDocuments({
         status: {
           $in: ["failed", "payment_required", "deployment_unknown"],
         },
       }),
+
       bots.countDocuments({
         expiresAt: { $gte: now, $lte: sevenDays },
       }),
+
       bots.countDocuments({
         expiresAt: { $lt: now },
       }),
+
       bots.aggregate([
         {
           $match: {
@@ -89,6 +83,7 @@ export async function GET(request: NextRequest) {
           },
         },
       ]).toArray(),
+
       deposits.aggregate([
         {
           $group: {
@@ -98,6 +93,7 @@ export async function GET(request: NextRequest) {
           },
         },
       ]).toArray(),
+
       bots.find({})
         .sort({ createdAt: -1 })
         .limit(8)
@@ -113,6 +109,7 @@ export async function GET(request: NextRequest) {
           expiresAt: 1,
         })
         .toArray(),
+
       deposits.find({})
         .sort({ createdAt: -1 })
         .limit(6)
@@ -136,7 +133,9 @@ export async function GET(request: NextRequest) {
       const status = String(item._id || "").toLowerCase();
 
       if (status in depositSummary) {
-        depositSummary[status as keyof typeof depositSummary] = {
+        depositSummary[
+          status as keyof typeof depositSummary
+        ] = {
           count: Number(item.count || 0),
           amount: Number(item.amount || 0),
         };
@@ -170,18 +169,43 @@ export async function GET(request: NextRequest) {
           pendingCount: depositSummary.pending.count,
           approvedCount: depositSummary.approved.count,
           rejectedCount: depositSummary.rejected.count,
-          pendingGhs: Number(depositSummary.pending.amount.toFixed(2)),
-          approvedGhs: Number(depositSummary.approved.amount.toFixed(2)),
-          rejectedGhs: Number(depositSummary.rejected.amount.toFixed(2)),
+          pendingGhs: Number(
+            depositSummary.pending.amount.toFixed(2)
+          ),
+          approvedGhs: Number(
+            depositSummary.approved.amount.toFixed(2)
+          ),
+          rejectedGhs: Number(
+            depositSummary.rejected.amount.toFixed(2)
+          ),
         },
         recentBots,
         recentDeposits,
       },
       {
-        headers: { "Cache-Control": "private, no-store" },
+        headers: {
+          "Cache-Control": "private, no-store",
+        },
       }
     );
   } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "";
+
+    if (message === "UNAUTHORIZED") {
+      return NextResponse.json(
+        { success: false, error: "Please sign in first." },
+        { status: 401 }
+      );
+    }
+
+    if (message === "FORBIDDEN") {
+      return NextResponse.json(
+        { success: false, error: "Admin access required." },
+        { status: 403 }
+      );
+    }
+
     console.error("Admin analytics error:", error);
 
     return NextResponse.json(
