@@ -1,11 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import {
-  SESSION_COOKIE,
-  verifySessionToken,
-} from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import { getDatabase } from "@/lib/mongodb";
-import { getUserById } from "@/lib/users";
 import {
   approveDeposit,
   rejectDeposit,
@@ -13,23 +9,6 @@ import {
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-async function requireAdmin(request: NextRequest) {
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
-
-  if (!token) {
-    throw new Error("UNAUTHORIZED");
-  }
-
-  const session = await verifySessionToken(token);
-  const user = await getUserById(session.sub);
-
-  if (!user || user.role !== "admin") {
-    throw new Error("FORBIDDEN");
-  }
-
-  return user;
-}
 
 export async function GET(request: NextRequest) {
   try {
@@ -171,7 +150,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    console.error("Admin deposits GET error:", message);
+    console.error("Admin deposits GET error:", error);
 
     return NextResponse.json(
       { success: false, error: "Unable to load admin deposits." },
@@ -258,7 +237,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.error("Admin deposit review error:", message);
+    console.error("Admin deposit review error:", error);
 
     return NextResponse.json(
       {
