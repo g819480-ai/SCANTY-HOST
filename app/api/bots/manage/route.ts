@@ -55,7 +55,14 @@ export async function GET(request: NextRequest) {
 
     const template = BOTS.find((item) => item.id === bot.botId);
     const sessionKey = template?.sessionEnvVar || "SESSION_ID";
-
+return NextResponse.json({
+  success: true,
+  deploymentId,
+  name: bot.name,
+  sessionKey,
+  pairingUrl: template?.pairingUrl || "",
+  envVars,
+});
     return NextResponse.json({
       success: true,
       deploymentId,
