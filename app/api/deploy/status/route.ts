@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
@@ -8,6 +7,7 @@ import {
 } from "@/lib/auth";
 import { getRailwayServiceStatus } from "@/lib/railway";
 import { createUptimeMonitor } from "@/lib/uptimerobot";
+import { createNotification } from "@/lib/engagement";
 import {
   getEnzonicDeployment,
   getEnzonicDeployments,
@@ -28,58 +28,99 @@ function normalizeStatus(value: unknown): string {
   const status = String(value ?? "").toLowerCase();
 
   if (
-    ["success", "successful", "complete", "completed", "running", "ready", "active", "healthy", "live"].some(
-      (word) => status.includes(word)
-    )
-  ) return "ready";
-
-  if (["fail", "error", "cancel", "rejected"].some(
-    (word) => status.includes(word)
-  )) return "failed";
-
-  if (["sleep", "stopped", "suspend"].some(
-    (word) => status.includes(word)
-  )) return "stopped";
+    [
+      "success",
+      "successful",
+      "complete",
+      "completed",
+      "running",
+      "ready",
+      "active",
+      "healthy",
+      "live",
+    ].some((word) => status.includes(word))
+  ) {
+    return "ready";
+  }
 
   if (
-    ["build", "deploy", "initial", "queue", "provision", "pending", "created"].some(
+    ["fail", "error", "cancel", "rejected"].some(
       (word) => status.includes(word)
     )
-  ) return "building";
+  ) {
+    return "failed";
+  }
+
+  if (
+    ["sleep", "stopped", "suspend"].some(
+      (word) => status.includes(word)
+    )
+  ) {
+    return "stopped";
+  }
+
+  if (
+    [
+      "build",
+      "deploy",
+      "initial",
+      "queue",
+      "provision",
+      "pending",
+      "created",
+    ].some((word) => status.includes(word))
+  ) {
+    return "building";
+  }
 
   return "building";
 }
 
-function asObject(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
+function asObject(
+  value: unknown
+): Record<string, unknown> {
+  return value &&
+    typeof value === "object" &&
+    !Array.isArray(value)
+    ? (value as Record<string, unknown>)
     : {};
 }
 
-function extractDeployment(value: unknown): Record<string, unknown> {
+function extractDeployment(
+  value: unknown
+): Record<string, unknown> {
   const root = asObject(value);
   const data = asObject(root.data);
   const deployment = asObject(data.deployment);
 
-  if (Object.keys(deployment).length) return deployment;
+  if (Object.keys(deployment).length) {
+    return deployment;
+  }
 
   const rootDeployment = asObject(root.deployment);
-  if (Object.keys(rootDeployment).length) return rootDeployment;
+
+  if (Object.keys(rootDeployment).length) {
+    return rootDeployment;
+  }
 
   return Object.keys(data).length ? data : root;
 }
 
-function extractStatus(value: Record<string, unknown>): string {
+function extractStatus(
+  value: Record<string, unknown>
+): string {
   return String(
     value.status ??
-    value.state ??
-    value.deployment_status ??
-    value.phase ??
-    "building"
+      value.state ??
+      value.deployment_status ??
+      value.phase ??
+      "building"
   );
 }
 
-function extractUrl(value: Record<string, unknown>): string | null {
+function extractUrl(
+  value: Record<string, unknown>
+): string | null {
   const url =
     value.url ??
     value.deployment_url ??
@@ -87,6 +128,62 @@ function extractUrl(value: Record<string, unknown>): string | null {
     value.domain;
 
   return typeof url === "string" ? url : null;
+}
+
+async function notifyStatusTransition(
+  userId: string,
+  deploymentId: string,
+  deployment: Record<string, any>,
+  status: string
+) {
+  try {
+    const previousStatus = String(
+      deployment.status ?? ""
+    ).toLowerCase();
+
+    const wasOnline = [
+      "ready",
+      "running",
+      "online",
+      "active",
+    ].includes(previousStatus);
+
+    const transitionKey = new Date(
+      deployment.updatedAt ?? 0
+    ).getTime();
+
+    if (status === "ready" && !wasOnline) {
+      await createNotification({
+        userId,
+        type: "bot_online",
+        title: "Your bot is online",
+        message: `${
+          deployment.name || "Your bot"
+        } is now online.`,
+        eventKey: `bot-status:${deploymentId}:online:${transitionKey}`,
+        href: "/",
+      });
+    }
+
+    if (
+      (status === "failed" || status === "stopped") &&
+      wasOnline
+    ) {
+      await createNotification({
+        userId,
+        type: "bot_offline",
+        title: "Your bot is offline",
+        message: `${
+          deployment.name || "Your bot"
+        } is no longer running. Check your deployment.`,
+        eventKey: `bot-status:${deploymentId}:offline:${transitionKey}`,
+        href: "/",
+      });
+    }
+  } catch (error) {
+    // A notification failure must never interrupt deployment status checks.
+    console.error("Bot notification error:", error);
+  }
 }
 
 async function chargeDeploymentOnce(
@@ -105,21 +202,31 @@ async function chargeDeploymentOnce(
   const debit = await users.updateOne(
     {
       _id: userId,
-      chargedDeploymentIds: { $ne: deploymentId },
+      chargedDeploymentIds: {
+        $ne: deploymentId,
+      },
       $expr: {
         $gte: [
-          { $ifNull: ["$balanceGhs", 0] },
+          {
+            $ifNull: ["$balanceGhs", 0],
+          },
           price,
         ],
       },
     },
     {
-      $inc: { balanceGhs: -price },
-      $addToSet: { chargedDeploymentIds: deploymentId },
+      $inc: {
+        balanceGhs: -price,
+      },
+      $addToSet: {
+        chargedDeploymentIds: deploymentId,
+      },
     }
   );
 
-  if (debit.modifiedCount === 1) return "paid";
+  if (debit.modifiedCount === 1) {
+    return "paid";
+  }
 
   const wallet = await users.findOne(
     { _id: userId },
@@ -131,11 +238,15 @@ async function chargeDeploymentOnce(
     }
   );
 
-  const charged = Array.isArray(wallet?.chargedDeploymentIds)
+  const charged = Array.isArray(
+    wallet?.chargedDeploymentIds
+  )
     ? wallet.chargedDeploymentIds.map(String)
     : [];
 
-  return charged.includes(deploymentId) ? "paid" : "insufficient";
+  return charged.includes(deploymentId)
+    ? "paid"
+    : "insufficient";
 }
 
 async function handleProviderStatus(
@@ -148,9 +259,19 @@ async function handleProviderStatus(
 ) {
   const status = normalizeStatus(providerStatus);
 
+  await notifyStatusTransition(
+    userId,
+    deploymentId,
+    deployment,
+    status
+  );
+
   if (status === "failed") {
     await db.collection("bots").updateOne(
-      { deploymentId, userId },
+      {
+        deploymentId,
+        userId,
+      },
       {
         $set: {
           status: "failed",
@@ -174,7 +295,10 @@ async function handleProviderStatus(
           : "not_charged",
       chargedGhs:
         deployment.paymentStatus === "paid"
-          ? Number(deployment.chargedGhs ?? BOT_PRICE_GHS)
+          ? Number(
+              deployment.chargedGhs ??
+                BOT_PRICE_GHS
+            )
           : 0,
       deploymentId,
       url: url ?? deployment.url ?? null,
@@ -182,7 +306,9 @@ async function handleProviderStatus(
   }
 
   if (status === "ready") {
-    const price = Number(deployment.priceGhs ?? BOT_PRICE_GHS);
+    const price = Number(
+      deployment.priceGhs ?? BOT_PRICE_GHS
+    );
 
     const payment =
       deployment.paymentStatus === "paid"
@@ -196,7 +322,10 @@ async function handleProviderStatus(
 
     if (payment === "insufficient") {
       await db.collection("bots").updateOne(
-        { deploymentId, userId },
+        {
+          deploymentId,
+          userId,
+        },
         {
           $set: {
             status: "payment_required",
@@ -222,7 +351,10 @@ async function handleProviderStatus(
     }
 
     await db.collection("bots").updateOne(
-      { deploymentId, userId },
+      {
+        deploymentId,
+        userId,
+      },
       {
         $set: {
           status: "ready",
@@ -247,7 +379,10 @@ async function handleProviderStatus(
   }
 
   await db.collection("bots").updateOne(
-    { deploymentId, userId },
+    {
+      deploymentId,
+      userId,
+    },
     {
       $set: {
         status,
@@ -262,10 +397,14 @@ async function handleProviderStatus(
     success: true,
     status,
     providerStatus,
-    paymentStatus: deployment.paymentStatus ?? "pending",
+    paymentStatus:
+      deployment.paymentStatus ?? "pending",
     chargedGhs:
       deployment.paymentStatus === "paid"
-        ? Number(deployment.chargedGhs ?? BOT_PRICE_GHS)
+        ? Number(
+            deployment.chargedGhs ??
+              BOT_PRICE_GHS
+          )
         : 0,
     deploymentId,
     url: url ?? deployment.url ?? null,
@@ -282,16 +421,28 @@ async function retryUptimeRobot(
   if (deployment.uptimeMonitorId) return;
 
   // Retry failed monitor setup no more than once every two minutes.
-  const retryAfter = new Date(Date.now() - 2 * 60 * 1000);
+  const retryAfter = new Date(
+    Date.now() - 2 * 60 * 1000
+  );
 
   const claim = await db.collection("bots").updateOne(
     {
       deploymentId,
       userId,
-      uptimeMonitorId: { $in: [null, ""] },
+      uptimeMonitorId: {
+        $in: [null, ""],
+      },
       $or: [
-        { uptimeMonitorSetupAt: { $exists: false } },
-        { uptimeMonitorSetupAt: { $lt: retryAfter } },
+        {
+          uptimeMonitorSetupAt: {
+            $exists: false,
+          },
+        },
+        {
+          uptimeMonitorSetupAt: {
+            $lt: retryAfter,
+          },
+        },
       ],
     },
     {
@@ -309,12 +460,17 @@ async function retryUptimeRobot(
 
   try {
     const monitor = await createUptimeMonitor(
-      `SCANTY HOST - ${String(deployment.name || "Bot")}`,
+      `SCANTY HOST - ${String(
+        deployment.name || "Bot"
+      )}`,
       serviceUrl
     );
 
     await db.collection("bots").updateOne(
-      { deploymentId, userId },
+      {
+        deploymentId,
+        userId,
+      },
       {
         $set: {
           uptimeMonitorId: monitor.id,
@@ -334,12 +490,20 @@ async function retryUptimeRobot(
     );
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown UptimeRobot error";
+      error instanceof Error
+        ? error.message
+        : "Unknown UptimeRobot error";
 
-    console.error("UptimeRobot retry failed:", message);
+    console.error(
+      "UptimeRobot retry failed:",
+      message
+    );
 
     await db.collection("bots").updateOne(
-      { deploymentId, userId },
+      {
+        deploymentId,
+        userId,
+      },
       {
         $set: {
           monitoringStatus: "setup_failed",
@@ -351,14 +515,23 @@ async function retryUptimeRobot(
   }
 }
 
-export async function GET(request: NextRequest) {
+export async function GET(
+  request: NextRequest
+) {
   try {
-    const token = request.cookies.get(SESSION_COOKIE)?.value;
+    const token = request.cookies.get(
+      SESSION_COOKIE
+    )?.value;
 
     if (!token) {
       return NextResponse.json(
-        { success: false, error: "Unauthorized" },
-        { status: 401 }
+        {
+          success: false,
+          error: "Unauthorized",
+        },
+        {
+          status: 401,
+        }
       );
     }
 
@@ -367,32 +540,51 @@ export async function GET(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json(
-        { success: false, error: "Account not found." },
-        { status: 401 }
+        {
+          success: false,
+          error: "Account not found.",
+        },
+        {
+          status: 401,
+        }
       );
     }
 
     const deploymentId =
-      request.nextUrl.searchParams.get("deploymentId");
+      request.nextUrl.searchParams.get(
+        "deploymentId"
+      );
 
     if (!deploymentId) {
       return NextResponse.json(
-        { success: false, error: "Deployment ID is required." },
-        { status: 400 }
+        {
+          success: false,
+          error: "Deployment ID is required.",
+        },
+        {
+          status: 400,
+        }
       );
     }
 
     const db = await getDatabase();
 
-    const deployment = await db.collection("bots").findOne({
-      deploymentId,
-      userId: user.id,
-    });
+    const deployment = await db
+      .collection("bots")
+      .findOne({
+        deploymentId,
+        userId: user.id,
+      });
 
     if (!deployment) {
       return NextResponse.json(
-        { success: false, error: "Deployment not found." },
-        { status: 404 }
+        {
+          success: false,
+          error: "Deployment not found.",
+        },
+        {
+          status: 404,
+        }
       );
     }
 
@@ -401,49 +593,68 @@ export async function GET(request: NextRequest) {
       deployment.provider === "render" &&
       deployment.serviceId
     ) {
-      const serviceId = String(deployment.serviceId);
+      const serviceId = String(
+        deployment.serviceId
+      );
 
-      let providerDeployment: Record<string, any> | null = null;
+      let providerDeployment:
+        | Record<string, any>
+        | null = null;
 
       if (deployment.providerDeploymentId) {
         try {
-          providerDeployment = await getRenderDeployment(
-            serviceId,
-            String(deployment.providerDeploymentId)
-          );
+          providerDeployment =
+            await getRenderDeployment(
+              serviceId,
+              String(
+                deployment.providerDeploymentId
+              )
+            );
         } catch {
           // The initial deployment may not yet be available.
         }
       }
 
       if (!providerDeployment) {
-        providerDeployment = await getLatestRenderDeployment(serviceId);
+        providerDeployment =
+          await getLatestRenderDeployment(
+            serviceId
+          );
       }
 
       if (!providerDeployment) {
         return NextResponse.json({
           success: true,
-          status: deployment.status ?? "building",
-          providerStatus: deployment.providerStatus ?? "creating",
-          paymentStatus: deployment.paymentStatus ?? "pending",
-          chargedGhs: Number(deployment.chargedGhs ?? 0),
+          status:
+            deployment.status ?? "building",
+          providerStatus:
+            deployment.providerStatus ??
+            "creating",
+          paymentStatus:
+            deployment.paymentStatus ??
+            "pending",
+          chargedGhs: Number(
+            deployment.chargedGhs ?? 0
+          ),
           deploymentId,
           serviceId,
           url: deployment.url ?? null,
         });
       }
 
-      const providerDeploymentId = providerDeployment.id
-        ? String(providerDeployment.id)
-        : null;
+      const providerDeploymentId =
+        providerDeployment.id
+          ? String(providerDeployment.id)
+          : null;
 
       const rawProviderStatus = String(
         providerDeployment.status ?? "building"
       );
 
-      const normalized = normalizeRenderDeploymentStatus(
-        rawProviderStatus
-      );
+      const normalized =
+        normalizeRenderDeploymentStatus(
+          rawProviderStatus
+        );
 
       const providerStatus =
         normalized === "ready"
@@ -454,24 +665,35 @@ export async function GET(request: NextRequest) {
               ? "stopped"
               : rawProviderStatus;
 
-      let serviceUrl: string | null = deployment.url ?? null;
+      let serviceUrl: string | null =
+        deployment.url ?? null;
 
       try {
         serviceUrl =
-          await getRenderServiceUrl(serviceId) ?? serviceUrl;
+          (await getRenderServiceUrl(
+            serviceId
+          )) ?? serviceUrl;
       } catch (error) {
-        console.error("Render service URL lookup error:", error);
+        console.error(
+          "Render service URL lookup error:",
+          error
+        );
       }
 
       await db.collection("bots").updateOne(
-        { deploymentId, userId: user.id },
+        {
+          deploymentId,
+          userId: user.id,
+        },
         {
           $set: {
             ...(providerDeploymentId
               ? { providerDeploymentId }
               : {}),
             providerStatus,
-            ...(serviceUrl ? { url: serviceUrl } : {}),
+            ...(serviceUrl
+              ? { url: serviceUrl }
+              : {}),
             updatedAt: new Date(),
           },
         }
@@ -493,8 +715,18 @@ export async function GET(request: NextRequest) {
       }
 
       if (normalized === "stopped") {
+        await notifyStatusTransition(
+          user.id,
+          deploymentId,
+          deployment,
+          "stopped"
+        );
+
         await db.collection("bots").updateOne(
-          { deploymentId, userId: user.id },
+          {
+            deploymentId,
+            userId: user.id,
+          },
           {
             $set: {
               status: "stopped",
@@ -508,8 +740,12 @@ export async function GET(request: NextRequest) {
           success: true,
           status: "stopped",
           providerStatus,
-          paymentStatus: deployment.paymentStatus ?? "pending",
-          chargedGhs: Number(deployment.chargedGhs ?? 0),
+          paymentStatus:
+            deployment.paymentStatus ??
+            "pending",
+          chargedGhs: Number(
+            deployment.chargedGhs ?? 0
+          ),
           deploymentId,
           serviceId,
           url: serviceUrl,
@@ -533,13 +769,20 @@ export async function GET(request: NextRequest) {
       deployment.providerEnvironmentId &&
       deployment.providerProjectId
     ) {
-      const railway = await getRailwayServiceStatus(
-        String(deployment.providerProjectId),
-        String(deployment.providerEnvironmentId),
-        String(deployment.serviceId)
-      );
+      const railway =
+        await getRailwayServiceStatus(
+          String(
+            deployment.providerProjectId
+          ),
+          String(
+            deployment.providerEnvironmentId
+          ),
+          String(deployment.serviceId)
+        );
 
-      const providerStatus = String(railway?.status ?? "building");
+      const providerStatus = String(
+        railway?.status ?? "building"
+      );
 
       return handleProviderStatus(
         db,
@@ -556,18 +799,26 @@ export async function GET(request: NextRequest) {
       deployment.provider === "enzonic" &&
       deployment.providerProjectId
     ) {
-      let providerDeployment: Record<string, unknown> = {};
+      let providerDeployment:
+        Record<string, unknown> = {};
 
       if (deployment.providerDeploymentId) {
-        const result = await getEnzonicDeployment(
-          String(deployment.providerDeploymentId)
-        );
+        const result =
+          await getEnzonicDeployment(
+            String(
+              deployment.providerDeploymentId
+            )
+          );
 
-        providerDeployment = extractDeployment(result);
+        providerDeployment =
+          extractDeployment(result);
       } else {
-        const result = await getEnzonicDeployments(
-          String(deployment.providerProjectId)
-        );
+        const result =
+          await getEnzonicDeployments(
+            String(
+              deployment.providerProjectId
+            )
+          );
 
         const root = asObject(result);
         const data = asObject(root.data);
@@ -581,23 +832,35 @@ export async function GET(request: NextRequest) {
               : [];
 
         if (list.length > 0) {
-          providerDeployment = asObject(list[0]);
+          providerDeployment = asObject(
+            list[0]
+          );
         }
       }
 
-      if (!Object.keys(providerDeployment).length) {
+      if (
+        !Object.keys(providerDeployment).length
+      ) {
         return NextResponse.json({
           success: true,
-          status: deployment.status ?? "building",
-          paymentStatus: deployment.paymentStatus ?? "pending",
-          chargedGhs: Number(deployment.chargedGhs ?? 0),
+          status:
+            deployment.status ?? "building",
+          paymentStatus:
+            deployment.paymentStatus ??
+            "pending",
+          chargedGhs: Number(
+            deployment.chargedGhs ?? 0
+          ),
           deploymentId,
           url: deployment.url ?? null,
         });
       }
 
-      const providerStatus = extractStatus(providerDeployment);
-      const providerUrl = extractUrl(providerDeployment);
+      const providerStatus =
+        extractStatus(providerDeployment);
+
+      const providerUrl =
+        extractUrl(providerDeployment);
 
       const providerDeploymentId =
         providerDeployment.id ??
@@ -605,10 +868,15 @@ export async function GET(request: NextRequest) {
 
       if (providerDeploymentId) {
         await db.collection("bots").updateOne(
-          { deploymentId, userId: user.id },
+          {
+            deploymentId,
+            userId: user.id,
+          },
           {
             $set: {
-              providerDeploymentId: String(providerDeploymentId),
+              providerDeploymentId: String(
+                providerDeploymentId
+              ),
             },
           }
         );
@@ -627,14 +895,21 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       status: deployment.status ?? "unknown",
-      paymentStatus: deployment.paymentStatus ?? "pending",
-      chargedGhs: Number(deployment.chargedGhs ?? 0),
-      serviceId: deployment.serviceId ?? null,
+      paymentStatus:
+        deployment.paymentStatus ?? "pending",
+      chargedGhs: Number(
+        deployment.chargedGhs ?? 0
+      ),
+      serviceId:
+        deployment.serviceId ?? null,
       url: deployment.url ?? null,
       deploymentId,
     });
   } catch (error) {
-    console.error("Deployment status error:", error);
+    console.error(
+      "Deployment status error:",
+      error
+    );
 
     return NextResponse.json(
       {
@@ -642,7 +917,9 @@ export async function GET(request: NextRequest) {
         error:
           "Unable to retrieve deployment status. Please try again.",
       },
-      { status: 500 }
+      {
+        status: 500,
+      }
     );
   }
 }
