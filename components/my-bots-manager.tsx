@@ -26,7 +26,6 @@ export default function MyBotsManager({
   walletBalance: number;
 }) {
   const [search, setSearch] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
 
   const filteredBots = useMemo(() => {
@@ -40,20 +39,6 @@ export default function MyBotsManager({
       )
     );
   }, [bots, search]);
-
-  function refreshBots() {
-    setRefreshing(true);
-    window.location.reload();
-  }
-
-  async function copyDeploymentId(id: string) {
-    try {
-      await navigator.clipboard.writeText(id);
-      alert("Deployment ID copied.");
-    } catch {
-      alert("Could not copy the Deployment ID.");
-    }
-  }
 
   function formatDate(value: string | null) {
     if (!value) return "Date unavailable";
@@ -117,6 +102,15 @@ export default function MyBotsManager({
     return "building";
   }
 
+  async function copyDeploymentId(id: string) {
+    try {
+      await navigator.clipboard.writeText(id);
+      alert("Deployment ID copied.");
+    } catch {
+      alert("Could not copy the Deployment ID.");
+    }
+  }
+
   async function runAction(
     deploymentId: string,
     action: "restart" | "stop"
@@ -167,107 +161,96 @@ export default function MyBotsManager({
   }
 
   return (
-    <div className="scanty-my-bots">
+    <main className="scanty-bots">
       <style jsx>{`
-        .scanty-my-bots {
+        .scanty-bots {
           min-height: 100vh;
-          padding: 10px 20px 30px;
-          color: #f0f3fa;
-          background: #0b0c10;
+          padding: 12px 16px 35px;
+          color: #f4f7ff;
+          background: #07090e;
         }
 
-        .page-heading {
+        .heading {
           display: flex;
-          align-items: center;
           justify-content: space-between;
-          gap: 12px;
-          margin: 0 0 22px;
+          align-items: center;
+          gap: 10px;
+          margin-bottom: 23px;
         }
 
-        h1 {
+        .heading h1 {
           margin: 0;
           font-size: 30px;
-          line-height: 1.2;
           font-weight: 800;
-          color: #f7f8fc;
+          color: #f7f9ff;
         }
 
         .balance {
-          padding: 8px 12px;
-          border: 1px solid #293b61;
+          padding: 8px 11px;
+          border: 1px solid #183d79;
           border-radius: 20px;
-          background: #172237;
-          color: #aab9d0;
-          font-size: 11px;
+          background: #0b1c38;
+          color: #a9bddc;
+          font-size: 10px;
           white-space: nowrap;
         }
 
         .balance strong {
-          color: #70a7ff;
-          margin-left: 4px;
+          color: #63a1ff;
         }
 
         .toolbar {
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 9px;
           margin-bottom: 25px;
         }
 
-        .search-wrap {
+        .search {
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 11px;
           flex: 1;
           min-width: 0;
           height: 52px;
-          padding: 0 15px;
-          border-radius: 17px;
-          background: #1c1e27;
-          color: #9ca8ba;
+          padding: 0 14px;
+          border-radius: 16px;
+          background: #151922;
+          border: 1px solid #202838;
         }
 
-        .search-wrap input {
+        .search span {
+          color: #a9b6ca;
+          font-size: 23px;
+        }
+
+        .search input {
           width: 100%;
           min-width: 0;
           border: 0;
-          outline: none;
+          outline: 0;
           background: transparent;
-          color: #fff;
-          font-size: 14px;
+          color: white;
+          font-size: 13px;
         }
 
-        .search-wrap input::placeholder {
-          color: #9ba4b3;
-        }
-
-        .search-icon {
-          font-size: 25px;
-          line-height: 1;
+        .search input::placeholder {
+          color: #929daf;
         }
 
         .refresh {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          flex: 0 0 48px;
-          width: 48px;
-          height: 48px;
+          width: 45px;
+          height: 45px;
           border: 0;
-          border-radius: 13px;
+          border-radius: 12px;
           background: transparent;
-          color: #e4e9f2;
-          font-size: 26px;
+          color: white;
+          font-size: 25px;
           cursor: pointer;
         }
 
         .refresh:hover {
-          background: #1b2435;
-        }
-
-        .refresh:disabled {
-          opacity: 0.5;
-          cursor: wait;
+          background: #14223a;
         }
 
         .bot-list {
@@ -278,124 +261,111 @@ export default function MyBotsManager({
 
         .bot-card {
           display: grid;
-          grid-template-columns: 65px minmax(0, 1fr);
-          gap: 12px;
+          grid-template-columns: 43px minmax(0, 1fr);
+          gap: 10px;
           min-width: 0;
-          padding: 23px 19px;
-          border: 1px solid rgba(55, 76, 112, 0.16);
-          border-radius: 30px;
-          background: #192438;
+          padding: 20px 13px;
+          border: 1px solid #172b4b;
+          border-radius: 27px;
+          background: #111d32;
+          box-shadow: 0 8px 25px rgba(0, 0, 0, 0.25);
         }
 
-        .bot-icon {
+        .bot-symbol {
           display: flex;
           justify-content: center;
-          align-items: flex-start;
-          padding-top: 50px;
-          color: #39e65e;
-          font-size: 26px;
-          line-height: 1;
+          padding-top: 49px;
+          color: #16e65c;
+          font-size: 27px;
         }
 
         .bot-content {
           min-width: 0;
         }
 
-        .bot-id-row {
+        .id-row {
           display: flex;
           align-items: center;
-          gap: 9px;
+          gap: 7px;
           min-width: 0;
         }
 
-        .bot-id {
+        .deployment-id {
           min-width: 0;
           overflow: hidden;
-          color: #f0f2f8;
+          color: #f1f5ff;
           font-family: monospace;
-          font-size: 18px;
+          font-size: 15px;
           font-weight: 800;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
 
-        .copy-id {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          flex: 0 0 35px;
-          width: 35px;
-          height: 35px;
+        .copy {
+          flex: 0 0 33px;
+          width: 33px;
+          height: 33px;
           border: 0;
           border-radius: 8px;
           background: transparent;
-          color: #e5eaf3;
-          font-size: 25px;
+          color: #e6edfa;
+          font-size: 24px;
           cursor: pointer;
-        }
-
-        .copy-id:hover {
-          background: #293852;
         }
 
         .created {
           display: flex;
           align-items: center;
-          gap: 9px;
+          gap: 8px;
           margin-top: 4px;
-          color: #9da9bc;
-          font-size: 14px;
+          color: #99a9c2;
+          font-size: 13px;
         }
 
         .bot-name {
-          margin-top: 13px;
-          color: #51df79;
-          font-size: 17px;
-          font-weight: 700;
-        }
-
-        .bot-type {
-          display: none;
+          margin-top: 12px;
+          color: #38df72;
+          font-size: 16px;
+          font-weight: 750;
         }
 
         .status {
           display: inline-flex;
-          align-items: center;
           margin-top: 9px;
           padding: 5px 10px;
           border-radius: 20px;
           font-size: 10px;
           font-weight: 800;
-          letter-spacing: 0.5px;
+          letter-spacing: 0.4px;
         }
 
         .status.live {
-          color: #53e48a;
-          background: #123b2a;
+          background: #063c29;
+          color: #4cf59a;
         }
 
         .status.building {
-          color: #83b6ff;
-          background: #1b3456;
+          background: #102f57;
+          color: #79b5ff;
         }
 
         .status.stopped {
-          color: #ff9999;
-          background: #49252d;
+          background: #451b25;
+          color: #ff9696;
         }
 
-        .days-badge {
+        .days {
           display: inline-flex;
           align-items: center;
           gap: 9px;
           min-height: 43px;
-          margin-top: 15px;
+          margin-top: 16px;
           padding: 0 15px;
-          border: 1px solid #294b9d;
+          border: 1px solid #174ca9;
           border-radius: 25px;
-          background: #19263e;
-          box-shadow: 0 0 13px rgba(38, 107, 255, 0.28);
-          color: #f5f7ff;
+          background: #0c1b35;
+          color: #f5f8ff;
+          box-shadow: 0 0 13px rgba(20, 83, 190, 0.25);
           font-size: 14px;
           font-weight: 800;
           white-space: nowrap;
@@ -403,268 +373,158 @@ export default function MyBotsManager({
 
         .actions {
           display: flex !important;
-          flex-direction: row !important;
-          flex-wrap: wrap !important;
+          flex-flow: row wrap !important;
           align-items: center !important;
           justify-content: flex-start !important;
-          gap: 9px !important;
-          margin-top: 17px;
-          width: 100%;
+          gap: 8px !important;
+          width: 100% !important;
+          margin-top: 17px !important;
         }
 
-        .scanty-my-bots .actions a.action,
-        .scanty-my-bots .actions button.action {
+        .scanty-bots .actions :global(a),
+        .scanty-bots .actions :global(button) {
           display: inline-flex !important;
           flex: 0 0 auto !important;
           align-items: center !important;
           justify-content: center !important;
-          gap: 10px !important;
           width: auto !important;
           min-width: 0 !important;
-          min-height: 49px !important;
+          min-height: 45px !important;
           margin: 0 !important;
-          padding: 0 15px !important;
-          border: 1px solid transparent !important;
-          border-radius: 17px !important;
-          background: #0d0e12 !important;
-          color: #e8ebf2 !important;
+          padding: 0 13px !important;
+          border: 1px solid #080d17 !important;
+          border-radius: 15px !important;
+          background: #080d17 !important;
+          color: #edf2fc !important;
           font-family: inherit !important;
-          font-size: 14px !important;
-          font-weight: 600 !important;
+          font-size: 13px !important;
+          font-weight: 650 !important;
           line-height: 1.2 !important;
           text-align: center !important;
           text-decoration: none !important;
           white-space: nowrap !important;
+          box-shadow: none !important;
           cursor: pointer !important;
           appearance: none !important;
           -webkit-appearance: none !important;
-          box-shadow: none !important;
         }
 
-        .scanty-my-bots .actions a.action:link,
-        .scanty-my-bots .actions a.action:visited,
-        .scanty-my-bots .actions a.action:hover,
-        .scanty-my-bots .actions a.action:active {
-          color: #e8ebf2 !important;
+        .scanty-bots .actions :global(a:hover),
+        .scanty-bots .actions :global(button:hover) {
+          background: #172640 !important;
+          border-color: #244a83 !important;
+        }
+
+        .scanty-bots .actions :global(a:link),
+        .scanty-bots .actions :global(a:visited),
+        .scanty-bots .actions :global(a:active) {
+          color: #edf2fc !important;
           text-decoration: none !important;
         }
 
-        .scanty-my-bots .actions a.action:hover,
-        .scanty-my-bots .actions button.action:hover {
-          background: #252b38 !important;
-          transform: translateY(-1px);
-        }
-
-        .scanty-my-bots .actions button.action:disabled {
-          opacity: 0.5;
-          cursor: wait !important;
-        }
-
-        .scanty-my-bots .actions .action.restart {
+        .scanty-bots .actions :global(.restart) {
           color: #ffc52f !important;
         }
 
-        .scanty-my-bots .actions .action.stop {
+        .scanty-bots .actions :global(.stop) {
           color: #ff702b !important;
         }
 
-        .scanty-my-bots .actions .add-days :global(button) {
-          display: inline-flex !important;
-          align-items: center !important;
-          justify-content: center !important;
-          gap: 9px !important;
-          width: auto !important;
-          min-width: 0 !important;
-          min-height: 49px !important;
-          margin: 0 !important;
-          padding: 0 15px !important;
-          border: 0 !important;
-          border-radius: 17px !important;
-          background: #43a34e !important;
-          color: #fff !important;
-          font-family: inherit !important;
-          font-size: 14px !important;
-          font-weight: 600 !important;
-          white-space: nowrap !important;
-          cursor: pointer !important;
-          box-shadow: none !important;
+        .scanty-bots .actions :global(.add-days button) {
+          min-height: 45px !important;
+          padding: 0 13px !important;
+          background: #087c45 !important;
+          border-color: #087c45 !important;
+          color: white !important;
         }
 
-        .scanty-my-bots .actions .add-days :global(button:hover) {
-          background: #368b42 !important;
+        .scanty-bots .actions :global(.add-days button:hover) {
+          background: #069c54 !important;
         }
 
         .action-icon {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 21px;
+          margin-right: 7px;
+          font-size: 18px;
           line-height: 1;
         }
 
-        .scanty-my-bots .live-link {
-          display: inline-flex !important;
-          width: auto !important;
-          margin-top: 10px !important;
-          padding: 0 15px !important;
-          background: #153b68 !important;
-          color: #9fc9ff !important;
-          text-decoration: none !important;
+        .live-link {
+          display: inline-flex;
+          margin-top: 9px;
+          padding: 9px 13px;
+          border-radius: 13px;
+          background: #102e53;
+          color: #9fc9ff;
+          font-size: 13px;
+          text-decoration: none;
         }
 
         .empty {
-          padding: 38px 18px;
-          border: 1px dashed #34435d;
+          padding: 35px 15px;
+          border: 1px dashed #263a5a;
           border-radius: 17px;
-          color: #a4b1c5;
+          color: #9eacc2;
           text-align: center;
         }
 
         .empty strong {
           display: block;
-          margin-bottom: 9px;
+          margin-bottom: 8px;
           color: white;
         }
 
         .empty a {
-          color: #76aaff;
+          color: #78aaff;
           text-decoration: none;
         }
 
-        @media (min-width: 900px) {
-          .scanty-my-bots {
-            max-width: 1050px;
-            margin: 0 auto;
+        @media (min-width: 650px) {
+          .scanty-bots {
+            max-width: 900px;
+            margin: auto;
           }
 
           .bot-card {
-            grid-template-columns: 76px minmax(0, 1fr);
-            padding: 25px 24px;
+            grid-template-columns: 60px minmax(0, 1fr);
+            padding: 23px;
           }
         }
 
-        @media (max-width: 600px) {
-          .scanty-my-bots {
-            padding: 10px 12px 25px;
+        @media (max-width: 380px) {
+          .scanty-bots {
+            padding-left: 10px;
+            padding-right: 10px;
           }
 
-          .page-heading {
-            align-items: center;
-            margin-bottom: 20px;
-          }
-
-          h1 {
-            font-size: 29px;
-          }
-
-          .balance {
-            font-size: 9px;
-            padding: 7px 9px;
-          }
-
-          .toolbar {
-            gap: 7px;
-            margin-bottom: 25px;
-          }
-
-          .search-wrap {
-            height: 52px;
-            border-radius: 17px;
-            padding: 0 12px;
-          }
-
-          .search-wrap input {
-            font-size: 13px;
-          }
-
-          .bot-card {
-            grid-template-columns: 43px minmax(0, 1fr);
-            gap: 9px;
-            padding: 19px 12px;
-            border-radius: 27px;
-          }
-
-          .bot-icon {
-            padding-top: 48px;
-          }
-
-          .bot-id {
-            font-size: 15px;
-          }
-
-          .created {
-            font-size: 12px;
-            gap: 7px;
-          }
-
-          .bot-name {
-            font-size: 15px;
-            margin-top: 12px;
-          }
-
-          .days-badge {
-            min-height: 43px;
-            font-size: 13px;
-            margin-top: 16px;
-          }
-
-          .actions {
-            gap: 8px !important;
-            margin-top: 16px;
-          }
-
-          .scanty-my-bots .actions a.action,
-          .scanty-my-bots .actions button.action {
-            min-height: 49px !important;
-            padding: 0 12px !important;
-            border-radius: 17px !important;
-            font-size: 13px !important;
-          }
-
-          .scanty-my-bots .actions .add-days :global(button) {
-            min-height: 49px !important;
-            padding: 0 12px !important;
-            font-size: 13px !important;
-          }
-        }
-
-        @media (max-width: 370px) {
           .bot-card {
             grid-template-columns: 34px minmax(0, 1fr);
+            gap: 7px;
             padding: 16px 9px;
           }
 
-          .bot-id {
+          .deployment-id {
             font-size: 13px;
           }
 
-          .scanty-my-bots .actions a.action,
-          .scanty-my-bots .actions button.action {
-            min-height: 44px !important;
-            padding: 0 9px !important;
-            font-size: 12px !important;
-          }
-
-          .scanty-my-bots .actions .add-days :global(button) {
-            min-height: 44px !important;
+          .scanty-bots .actions :global(a),
+          .scanty-bots .actions :global(button) {
+            min-height: 42px !important;
             padding: 0 9px !important;
             font-size: 12px !important;
           }
         }
       `}</style>
 
-      <div className="page-heading">
+      <div className="heading">
         <h1>My Bots</h1>
-
         <div className="balance">
           WALLET <strong>GHS {walletBalance.toFixed(2)}</strong>
         </div>
       </div>
 
       <div className="toolbar">
-        <div className="search-wrap">
-          <span className="search-icon">⌕</span>
-
+        <div className="search">
+          <span>⌕</span>
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -673,10 +533,9 @@ export default function MyBotsManager({
         </div>
 
         <button
-          type="button"
           className="refresh"
-          onClick={refreshBots}
-          disabled={refreshing}
+          type="button"
+          onClick={() => window.location.reload()}
           aria-label="Refresh bots"
         >
           ↻
@@ -686,44 +545,36 @@ export default function MyBotsManager({
       {filteredBots.length === 0 ? (
         <div className="empty">
           <strong>
-            {bots.length === 0
-              ? "No bots deployed yet"
-              : "No matching bots"}
+            {bots.length === 0 ? "No bots deployed yet" : "No matching bots"}
           </strong>
-
           {bots.length === 0
             ? "Your deployed bots will appear here."
             : "Try another search."}
-
-          <p>
-            <Link href="/#marketplace">Deploy a bot →</Link>
-          </p>
+          <p><Link href="/#marketplace">Deploy a bot →</Link></p>
         </div>
       ) : (
         <div className="bot-list">
           {filteredBots.map((bot) => (
             <article className="bot-card" key={bot.deploymentId}>
-              <div className="bot-icon">▦</div>
+              <div className="bot-symbol">▦</div>
 
               <div className="bot-content">
-                <div className="bot-id-row">
-                  <span className="bot-id" title={bot.deploymentId}>
+                <div className="id-row">
+                  <span className="deployment-id" title={bot.deploymentId}>
                     {bot.deploymentId}
                   </span>
-
                   <button
+                    className="copy"
                     type="button"
-                    className="copy-id"
                     onClick={() => copyDeploymentId(bot.deploymentId)}
                     aria-label="Copy deployment ID"
-                    title="Copy deployment ID"
                   >
                     ▢
                   </button>
                 </div>
 
                 <div className="created">
-                  <span className="action-icon">◷</span>
+                  <span>◷</span>
                   {formatDate(bot.createdAt)}
                 </div>
 
@@ -734,15 +585,14 @@ export default function MyBotsManager({
                 </div>
 
                 <div>
-                  <span className="days-badge">
-                    <span className="action-icon">◷</span>
+                  <span className="days">
+                    <span>◷</span>
                     {daysRemaining(bot.expiresAt)}
                   </span>
                 </div>
 
                 <div className="actions">
                   <Link
-                    className="action"
                     href={`/bots/${encodeURIComponent(bot.deploymentId)}/logs`}
                   >
                     <span className="action-icon">▣</span>
@@ -750,7 +600,6 @@ export default function MyBotsManager({
                   </Link>
 
                   <Link
-                    className="action"
                     href={`/bots/${encodeURIComponent(bot.deploymentId)}/manage`}
                   >
                     <span className="action-icon">⚙</span>
@@ -758,8 +607,8 @@ export default function MyBotsManager({
                   </Link>
 
                   <button
-                    className="action restart"
                     type="button"
+                    className="restart"
                     disabled={working !== null}
                     onClick={() => runAction(bot.deploymentId, "restart")}
                   >
@@ -770,8 +619,8 @@ export default function MyBotsManager({
                   </button>
 
                   <button
-                    className="action stop"
                     type="button"
+                    className="stop"
                     disabled={working !== null}
                     onClick={() => runAction(bot.deploymentId, "stop")}
                   >
@@ -785,7 +634,7 @@ export default function MyBotsManager({
                     <AddDaysButton botId={bot.id} />
                   </div>
 
-                  <Link className="action" href="/support">
+                  <Link href="/support">
                     <span className="action-icon">↗</span>
                     Support
                   </Link>
@@ -793,13 +642,12 @@ export default function MyBotsManager({
 
                 {bot.url && (
                   <a
-                    className="action live-link"
+                    className="live-link"
                     href={bot.url}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    <span className="action-icon">↗</span>
-                    Open Live Bot
+                    ↗ Open Live Bot
                   </a>
                 )}
               </div>
@@ -807,6 +655,6 @@ export default function MyBotsManager({
           ))}
         </div>
       )}
-    </div>
+    </main>
   );
 }
