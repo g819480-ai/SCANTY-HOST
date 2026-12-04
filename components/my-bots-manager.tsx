@@ -259,22 +259,17 @@ export default function MyBotsManager({
           gap: 17px;
         }
 
-      .bot-card {
-  box-sizing: border-box;
+    .bot-card {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
-  gap: 6px;
-  width: calc(100% - 30px);
-  max-width: 480px;
+  grid-template-columns: 43px minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  max-width: 630px;
   margin: 0 auto;
-  padding: 12px 10px;
+  padding: 10px 12px;
   border: 1px solid #172b4b;
-  border-radius: 18px;
+  border-radius: 20px;
   background: #111d32;
-  box-shadow: none;
-}
-.bot-card * {
-  box-sizing: border-box;
 }
         .bot-symbol {
           display: flex;
@@ -328,63 +323,22 @@ export default function MyBotsManager({
         }
 
         .bot-name {
-          margin-top: 12px;
-          color: #38df72;
-          font-size: 16px;
-          font-weight: 750;
-        }
+  margin-top: 6px;
+}
 
-        .status {
-          display: inline-flex;
-          margin-top: 9px;
-          padding: 5px 10px;
-          border-radius: 20px;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 0.4px;
-        }
+.status {
+  margin-top: 5px;
+}
 
-        .status.live {
-          background: #063c29;
-          color: #4cf59a;
-        }
+.days {
+  min-height: 36px;
+  margin-top: 9px;
+}
 
-        .status.building {
-          background: #102f57;
-          color: #79b5ff;
-        }
-
-        .status.stopped {
-          background: #451b25;
-          color: #ff9696;
-        }
-
-        .days {
-          display: inline-flex;
-          align-items: center;
-          gap: 9px;
-          min-height: 43px;
-          margin-top: 16px;
-          padding: 0 15px;
-          border: 1px solid #174ca9;
-          border-radius: 25px;
-          background: #0c1b35;
-          color: #f5f8ff;
-          box-shadow: 0 0 13px rgba(20, 83, 190, 0.25);
-          font-size: 14px;
-          font-weight: 800;
-          white-space: nowrap;
-        }
-
-        .actions {
-          display: flex !important;
-          flex-flow: row wrap !important;
-          align-items: center !important;
-          justify-content: flex-start !important;
-          gap: 8px !important;
-          width: 100% !important;
-          margin-top: 17px !important;
-        }
+.actions {
+  gap: 7px !important;
+  margin-top: 10px !important;
+}
 
         .scanty-bots .actions :global(a),
         .scanty-bots .actions :global(button) {
