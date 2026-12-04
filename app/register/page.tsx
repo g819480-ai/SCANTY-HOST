@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -9,10 +9,20 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] =
-    useState(false);
+  const [referralCode, setReferralCode] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const code = new URLSearchParams(
+      window.location.search
+    ).get("ref");
+
+    if (code) {
+      setReferralCode(code.trim().toUpperCase());
+    }
+  }, []);
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>
@@ -37,6 +47,7 @@ export default function RegisterPage() {
             name: name.trim(),
             email: email.trim(),
             password,
+            referralCode,
           }),
         }
       );
@@ -71,14 +82,8 @@ export default function RegisterPage() {
     <main className="auth-page">
       <div className="auth-shell">
         <section className="auth-showcase">
-          <Link
-            href="/"
-            className="auth-brand"
-          >
-            <span className="auth-brand-mark">
-              S
-            </span>
-
+          <Link href="/" className="auth-brand">
+            <span className="auth-brand-mark">S</span>
             <span className="auth-brand-name">
               SCANTY<span>HOST</span>
             </span>
@@ -103,32 +108,19 @@ export default function RegisterPage() {
 
             <div className="auth-feature-list">
               <div>
-                <span className="auth-feature-icon">
-                  ⌁
-                </span>
-
+                <span className="auth-feature-icon">⌁</span>
                 <span>
-                  <strong>
-                    Simple connections
-                  </strong>
-
+                  <strong>Simple connections</strong>
                   <small>
-                    Connect using supported WhatsApp
-                    methods.
+                    Connect using supported WhatsApp methods.
                   </small>
                 </span>
               </div>
 
               <div>
-                <span className="auth-feature-icon">
-                  ▦
-                </span>
-
+                <span className="auth-feature-icon">▦</span>
                 <span>
-                  <strong>
-                    One control panel
-                  </strong>
-
+                  <strong>One control panel</strong>
                   <small>
                     Manage your bots from one workspace.
                   </small>
@@ -136,18 +128,11 @@ export default function RegisterPage() {
               </div>
 
               <div>
-                <span className="auth-feature-icon">
-                  ◈
-                </span>
-
+                <span className="auth-feature-icon">◈</span>
                 <span>
-                  <strong>
-                    Built for your workflow
-                  </strong>
-
+                  <strong>Built for your workflow</strong>
                   <small>
-                    A clean experience on desktop and
-                    mobile.
+                    A clean experience on desktop and mobile.
                   </small>
                 </span>
               </div>
@@ -155,8 +140,7 @@ export default function RegisterPage() {
           </div>
 
           <div className="auth-showcase-footer">
-            SCANTY HOST <span>·</span> BOT MANAGEMENT
-            PLATFORM
+            SCANTY HOST <span>·</span> BOT MANAGEMENT PLATFORM
           </div>
 
           <div className="auth-orb auth-orb-one" />
@@ -166,10 +150,7 @@ export default function RegisterPage() {
         <section className="auth-form-side">
           <div className="auth-card">
             <div className="auth-mobile-brand">
-              <span className="auth-brand-mark">
-                S
-              </span>
-
+              <span className="auth-brand-mark">S</span>
               <span className="auth-brand-name">
                 SCANTY<span>HOST</span>
               </span>
@@ -180,13 +161,10 @@ export default function RegisterPage() {
                 GET STARTED
               </span>
 
-              <h2>
-                Create your account
-              </h2>
+              <h2>Create your account</h2>
 
               <p>
-                Set up your SCANTY HOST account to
-                get started.
+                Set up your SCANTY HOST account to get started.
               </p>
             </div>
 
@@ -232,15 +210,11 @@ export default function RegisterPage() {
                 <div className="auth-password-wrap">
                   <input
                     type={
-                      showPassword
-                        ? "text"
-                        : "password"
+                      showPassword ? "text" : "password"
                     }
                     value={password}
                     onChange={(event) =>
-                      setPassword(
-                        event.target.value
-                      )
+                      setPassword(event.target.value)
                     }
                     placeholder="Create a password"
                     minLength={6}
@@ -253,14 +227,10 @@ export default function RegisterPage() {
                     type="button"
                     className="auth-password-toggle"
                     onClick={() =>
-                      setShowPassword(
-                        (value) => !value
-                      )
+                      setShowPassword((value) => !value)
                     }
                   >
-                    {showPassword
-                      ? "Hide"
-                      : "Show"}
+                    {showPassword ? "Hide" : "Show"}
                   </button>
                 </div>
 
@@ -269,11 +239,24 @@ export default function RegisterPage() {
                 </small>
               </label>
 
-              {error && (
+              {referralCode && (
                 <div
-                  className="auth-error"
-                  role="alert"
+                  style={{
+                    padding: "12px 14px",
+                    borderRadius: "10px",
+                    background: "rgba(54,214,161,0.10)",
+                    border: "1px solid rgba(54,214,161,0.25)",
+                    color: "#36d6a1",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                  }}
                 >
+                  Referral code applied: {referralCode}
+                </div>
+              )}
+
+              {error && (
+                <div className="auth-error" role="alert">
                   {error}
                 </div>
               )}
@@ -287,36 +270,26 @@ export default function RegisterPage() {
                   ? "Creating account..."
                   : "Create account"}
 
-                {!loading && (
-                  <span>→</span>
-                )}
+                {!loading && <span>→</span>}
               </button>
             </form>
 
             <div className="auth-switch">
               Already have an account?{" "}
-              <Link href="/login">
-                Sign in
-              </Link>
+              <Link href="/login">Sign in</Link>
             </div>
 
             <div className="auth-divider">
-              <span>
-                YOUR WORKSPACE
-              </span>
+              <span>YOUR WORKSPACE</span>
             </div>
 
-            <Link
-              href="/"
-              className="auth-back"
-            >
+            <Link href="/" className="auth-back">
               ← Back to SCANTY HOST
             </Link>
           </div>
 
           <p className="auth-legal">
-            Keep your account credentials private
-            and secure.
+            Keep your account credentials private and secure.
           </p>
         </section>
       </div>
