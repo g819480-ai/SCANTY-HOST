@@ -97,7 +97,7 @@ export const BOTS: Bot[] = [
   name: "DULLAH-XMD",
   developer: "DULLAH-XMD",
   description: "WhatsApp multi-device bot with pairing-code connection.",
-  image: "https://github.com/g819480-ai.png",
+  image: "https://i.ibb.co/x8m5MRLf/IMG-1512.webp",
   priceXmd: 50,
   priceGhs: HOST_PRICE_GHS,
   durationDays: HOST_DURATION_DAYS,
