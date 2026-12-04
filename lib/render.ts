@@ -457,3 +457,56 @@ export async function deleteRenderService(
     { method: "DELETE" }
   );
 }
+
+export async function getRenderEnvironmentVariables(
+  serviceId: string
+): Promise<RenderEnvironmentVariable[]> {
+  const response = await renderRequest<unknown>(
+    `/services/${encodeURIComponent(serviceId)}/env-vars?limit=100`,
+    { method: "GET" }
+  );
+
+  if (!Array.isArray(response)) return [];
+
+  return response
+    .map((item: any) => item?.envVar)
+    .filter(
+      (item: any) =>
+        item &&
+        typeof item.key === "string" &&
+        typeof item.value === "string"
+    )
+    .map((item: any) => ({
+      key: item.key,
+      value: item.value,
+    }));
+}
+
+export async function suspendRenderService(
+  serviceId: string
+): Promise<void> {
+  await renderRequest(
+    `/services/${encodeURIComponent(serviceId)}/suspend`,
+    { method: "POST" }
+  );
+}
+
+export async function getRenderServiceLogs(
+  serviceId: string
+): Promise<any[]> {
+  const params = new URLSearchParams({
+    ownerId: getRenderOwnerId(),
+    resource: serviceId,
+    direction: "backward",
+    limit: "100",
+    startTime: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    endTime: new Date().toISOString(),
+  });
+
+  const response = await renderRequest<any>(
+    `/logs?${params.toString()}`,
+    { method: "GET" }
+  );
+
+  return Array.isArray(response?.logs) ? response.logs : [];
+}
