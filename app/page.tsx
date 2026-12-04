@@ -7,6 +7,7 @@ import { getDashboardData } from "@/lib/dashboard";
 import { BOTS } from "@/lib/bots";
 import MobileSidebar from "@/components/mobile-sidebar";
 import AddDaysButton from "@/components/add-days-button";
+import NotificationCenter from "@/components/notification-center";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -124,9 +125,7 @@ export default async function DashboardPage() {
           <span>HOST</span>
         </div>
 
-        <div className="side-label">
-          MAIN MENU
-        </div>
+        <div className="side-label">MAIN MENU</div>
 
         <nav>
           <Link href="/" className="active">
@@ -142,18 +141,19 @@ export default async function DashboardPage() {
           </Link>
 
           <Link href="/bots">
-  ▣ My Bots
-</Link>
-            
-  
+            ▣ My Bots
+          </Link>
 
-          <a href="#wallet">
-            ◈ Wallet
-          </a>
+          <Link href="/support">
+            ♧ Support Centre
+          </Link>
 
-          <a href="#account">
-            ◎ My Account
-          </a>
+          <Link href="/referrals">
+            ◇ Refer & Earn
+          </Link>
+
+          <a href="#wallet">◈ Wallet</a>
+          <a href="#account">◎ My Account</a>
         </nav>
 
         <div className="side-bottom">
@@ -166,15 +166,23 @@ export default async function DashboardPage() {
       <main className="content">
         <header>
           <div>
-            <small>
-              SCANTY HOST / CONTROL PANEL
-            </small>
-
+            <small>SCANTY HOST / CONTROL PANEL</small>
             <h1>Dashboard</h1>
           </div>
 
-          <div className="system-status">
-            ● Hosting Control Panel
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "14px",
+              flexWrap: "wrap",
+            }}
+          >
+            <NotificationCenter />
+
+            <div className="system-status">
+              ● Hosting Control Panel
+            </div>
           </div>
         </header>
 
@@ -200,7 +208,10 @@ export default async function DashboardPage() {
             <small>WALLET BALANCE</small>
 
             <strong>
-              GHS {Number(dashboard.walletBalance || 0).toFixed(2)}
+              GHS{" "}
+              {Number(
+                dashboard.walletBalance || 0
+              ).toFixed(2)}
             </strong>
 
             <span>Current account balance</span>
@@ -290,7 +301,6 @@ export default async function DashboardPage() {
                   </div>
 
                   <h3>{bot.name}</h3>
-
                   <p>{bot.description}</p>
 
                   <div className="bot-requirements">
@@ -305,10 +315,7 @@ export default async function DashboardPage() {
                     </span>
 
                     {bot.status === "coming-soon" ? (
-                      <button
-                        type="button"
-                        disabled
-                      >
+                      <button type="button" disabled>
                         Coming Soon
                       </button>
                     ) : (
@@ -328,10 +335,7 @@ export default async function DashboardPage() {
           </div>
         </section>
 
-        <section
-          className="instances"
-          id="my-bots"
-        >
+        <section className="instances" id="my-bots">
           <h2>My Deployed Bots</h2>
 
           <p className="sub">
@@ -340,9 +344,7 @@ export default async function DashboardPage() {
 
           {dashboard.bots.length === 0 ? (
             <div className="empty">
-              <strong>
-                No deployed bots yet
-              </strong>
+              <strong>No deployed bots yet</strong>
 
               <span>
                 Your actual deployments will appear here
@@ -391,45 +393,30 @@ export default async function DashboardPage() {
                     </div>
 
                     <h3>{bot.name}</h3>
-
                     <p>{bot.type}</p>
 
                     {bot.serviceId && (
                       <div className="bot-requirements">
-                        <small>
-                          SERVICE ID
-                        </small>
-
-                        <span>
-                          {bot.serviceId}
-                        </span>
+                        <small>SERVICE ID</small>
+                        <span>{bot.serviceId}</span>
                       </div>
                     )}
 
                     <div className="bot-requirements">
-                      <small>
-                        HOSTING EXPIRY
-                      </small>
-
-                      <span>
-                        {expiry.text}
-                      </span>
+                      <small>HOSTING EXPIRY</small>
+                      <span>{expiry.text}</span>
 
                       {bot.expiresAt && (
                         <span>
                           Expires:{" "}
                           {new Date(
-                            String(
-                              bot.expiresAt
-                            )
+                            String(bot.expiresAt)
                           ).toLocaleString()}
                         </span>
                       )}
                     </div>
 
-                    <AddDaysButton
-                      botId={bot.id}
-                    />
+                    <AddDaysButton botId={bot.id} />
                   </article>
                 );
               })}
@@ -437,10 +424,7 @@ export default async function DashboardPage() {
           )}
         </section>
 
-        <section
-          className="instances"
-          id="account"
-        >
+        <section className="instances" id="account">
           <h2>Account Information</h2>
 
           <div className="bot-card">
@@ -459,9 +443,7 @@ export default async function DashboardPage() {
 
         <footer>
           © {new Date().getFullYear()} SCANTY HOST.
-          <span>
-            WhatsApp Bot Hosting Platform
-          </span>
+          <span>WhatsApp Bot Hosting Platform</span>
         </footer>
       </main>
     </div>
