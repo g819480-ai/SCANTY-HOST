@@ -8,7 +8,7 @@ import {
 import { getUserById } from "@/lib/users";
 import { getDatabase } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
-import { managerRequest } from "@/lib/scanty-manager";
+import { managerRequest, selectManagerProvider } from "@/lib/scanty-manager";
 import { ObjectId } from "mongodb";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -68,6 +68,7 @@ export async function POST(request: NextRequest) {
   let reservationMade = false;
   let deploymentRecordCreated = false;
   let managerRequestStarted = false;
+  let managerProvider: "render" | "northflank" | "aic" | undefined;
 
   try {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -151,6 +152,7 @@ export async function POST(request: NextRequest) {
     }
 
     db = await getDatabase();
+    managerProvider = await selectManagerProvider(db);
     deploymentId = randomUUID();
 
     reservationMade = await reserveDeploymentFee(
@@ -192,6 +194,7 @@ export async function POST(request: NextRequest) {
 
       status: "provisioning",
       provider: "scanty-manager",
+      managerProvider,
 
       providerProjectId: null,
       providerEnvironmentId: null,
@@ -261,7 +264,7 @@ export async function POST(request: NextRequest) {
         sessionId: sessionId.trim(),
         botConfig,
       },
-    });
+    }, managerProvider);
 
     await db.collection("bots").updateOne(
       { deploymentId, userId: user.id },

@@ -594,7 +594,7 @@ if (deployment.provider === "scanty-manager") {
     success: boolean;
     status: string;
     lastError?: string | null;
-  }>(`/api/bots/${encodeURIComponent(deploymentId)}/status`);
+  }>(`/api/bots/${encodeURIComponent(deploymentId)}/status`, {}, deployment.managerProvider || "render");
 
   const raw = String(manager.status || "queued").toLowerCase();
 

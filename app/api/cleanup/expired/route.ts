@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { deleteRailwayProject } from "@/lib/railway";
 import { deleteEnzonicProject } from "@/lib/enzonic";
+import { managerRequest } from "@/lib/scanty-manager";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -49,7 +50,13 @@ export async function GET(request: NextRequest) {
 
   for (const bot of expiredBots) {
     try {
-      if (bot.provider === "railway") {
+      if (bot.provider === "scanty-manager") {
+        await managerRequest(
+          `/api/bots/${encodeURIComponent(String(bot.deploymentId))}`,
+          { method: "DELETE" },
+          bot.managerProvider || "render"
+        );
+      } else if (bot.provider === "railway") {
         if (bot.providerProjectId) {
           await deleteRailwayProject(
             String(bot.providerProjectId)

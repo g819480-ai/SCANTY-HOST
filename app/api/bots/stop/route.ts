@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
     if (bot.provider === "scanty-manager") {
       await managerRequest(
         `/api/bots/${encodeURIComponent(deploymentId)}/stop`,
-        { method: "POST" }
+        { method: "POST" }, bot.managerProvider || "render"
       );
 
       await db.collection("bots").updateOne(

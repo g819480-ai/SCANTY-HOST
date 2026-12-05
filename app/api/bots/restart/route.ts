@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
         status?: string;
       }>(
         `/api/bots/${encodeURIComponent(deploymentId)}/restart`,
-        { method: "POST" }
+        { method: "POST" }, bot.managerProvider || "render"
       );
 
       const providerStatus = String(

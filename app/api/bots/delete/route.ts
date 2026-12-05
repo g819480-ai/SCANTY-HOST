@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
     if (bot.provider === "scanty-manager") {
       await managerRequest(
         `/api/bots/${encodeURIComponent(deploymentId)}`,
-        { method: "DELETE" }
+        { method: "DELETE" }, bot.managerProvider || "render"
       );
     } else if (bot.provider === "render") {
       if (

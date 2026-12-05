@@ -67,7 +67,8 @@ export async function GET(request: NextRequest) {
           message?: string;
         }>;
       }>(
-        `/api/bots/${encodeURIComponent(deploymentId)}/logs`
+        `/api/bots/${encodeURIComponent(deploymentId)}/logs`,
+        {}, bot.managerProvider || "render"
       );
 
       return NextResponse.json({

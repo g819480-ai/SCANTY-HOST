@@ -83,7 +83,8 @@ export async function GET(request: NextRequest) {
         sessionKey?: string;
         envVars?: Array<{ key: string; value: string }>;
       }>(
-        `/api/bots/${encodeURIComponent(deploymentId)}/manage`
+        `/api/bots/${encodeURIComponent(deploymentId)}/manage`,
+        {}, bot.managerProvider || "render"
       );
 
       return NextResponse.json({
@@ -183,7 +184,7 @@ export async function PUT(request: NextRequest) {
         {
           method: "POST",
           body: { envVars },
-        }
+        }, bot.managerProvider || "render"
       );
 
       await db.collection("bots").updateOne(
