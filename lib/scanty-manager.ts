@@ -7,7 +7,7 @@ type ManagerResponse = Record<string, any>;
 export async function managerRequest<T extends ManagerResponse = ManagerResponse>(
   endpoint: string,
   options: {
-    method?: "GET" | "POST";
+    method?: "GET" | "POST" | "DELETE";
     body?: Record<string, unknown>;
   } = {}
 ): Promise<T> {
