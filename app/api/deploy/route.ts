@@ -48,7 +48,7 @@ async function refundDeploymentFee(
 ): Promise<boolean> {
   const result = await db.collection("users").updateOne(
     {
-      _id: userId,
+      _id: new ObjectId(userId),
       reservedDeploymentIds: deploymentId,
       refundedDeploymentIds: { $ne: deploymentId },
     },
