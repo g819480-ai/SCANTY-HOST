@@ -8,8 +8,7 @@ import {
 import { getUserById } from "@/lib/users";
 import { getDatabase } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
-import { deployToRender } from "@/lib/render";
-import { createUptimeMonitor } from "@/lib/uptimerobot";
+import { managerRequest } from "@/lib/scanty-manager";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,34 +16,12 @@ export const runtime = "nodejs";
 const BOT_PRICE_GHS = 10;
 const DEPLOYMENT_DAYS = 35;
 
-function createSafeName(projectName: string, deploymentId: string) {
-  const base = projectName
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/-git-/g, "-source-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 28)
-    .replace(/-git$/g, "-source")
-    .replace(/-+$/g, "");
-
-  const uniqueSuffix = deploymentId.replace(/-/g, "").slice(0, 10);
-
-  return `${base || "scanty-bot"}-${uniqueSuffix}`;
-}
-
-/**
- * Atomically reserve the deployment fee.
- * Two simultaneous requests cannot spend the same wallet balance.
- */
 async function reserveDeploymentFee(
   db: Awaited<ReturnType<typeof getDatabase>>,
   userId: string,
   deploymentId: string
 ): Promise<boolean> {
-  const users = db.collection<any>("users");
-
-  const result = await users.updateOne(
+  const result = await db.collection("users").updateOne(
     {
       _id: userId,
       reservedDeploymentIds: { $ne: deploymentId },
@@ -56,66 +33,41 @@ async function reserveDeploymentFee(
       },
     },
     {
-      $inc: {
-        balanceGhs: -BOT_PRICE_GHS,
-      },
-      $addToSet: {
-        reservedDeploymentIds: deploymentId,
-      },
+      $inc: { balanceGhs: -BOT_PRICE_GHS },
+      $addToSet: { reservedDeploymentIds: deploymentId },
     }
   );
 
   return result.modifiedCount === 1;
 }
 
-/**
- * Refund a reservation only once.
- */
 async function refundDeploymentFee(
   db: Awaited<ReturnType<typeof getDatabase>>,
   userId: string,
   deploymentId: string
 ): Promise<boolean> {
-  const users = db.collection<any>("users");
-
-  const result = await users.updateOne(
+  const result = await db.collection("users").updateOne(
     {
       _id: userId,
       reservedDeploymentIds: deploymentId,
       refundedDeploymentIds: { $ne: deploymentId },
     },
     {
-      $inc: {
-        balanceGhs: BOT_PRICE_GHS,
-      },
-      $addToSet: {
-        refundedDeploymentIds: deploymentId,
-      },
+      $inc: { balanceGhs: BOT_PRICE_GHS },
+      $addToSet: { refundedDeploymentIds: deploymentId },
     }
   );
 
   return result.modifiedCount === 1;
 }
 
-function isDefiniteRenderRejection(error: unknown): boolean {
-  const message =
-    error instanceof Error ? error.message : String(error);
-
-  // These responses mean Render rejected the request.
-  // Network failures and timeouts are deliberately not treated
-  // as definite rejection because Render may have created the service.
-  return /Render API request failed \((400|401|403|404|409|422)\)/i.test(
-    message
-  );
-}
-
 export async function POST(request: NextRequest) {
-  let deploymentId: string | undefined;
   let db: Awaited<ReturnType<typeof getDatabase>> | undefined;
+  let deploymentId: string | undefined;
   let userId: string | undefined;
   let reservationMade = false;
   let deploymentRecordCreated = false;
-  let renderRequestStarted = false;
+  let managerRequestStarted = false;
 
   try {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -161,8 +113,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Service name must be 40 characters or fewer and use letters, numbers, spaces, or hyphens.",
+          error: "Service name must be 40 characters or fewer and use letters, numbers, spaces, or hyphens.",
         },
         { status: 400 }
       );
@@ -199,21 +150,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (bot.id === "keith-md" && !process.env.MONGODB_URI?.trim()) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "KEITH deployment storage is not configured.",
-        },
-        { status: 503 }
-      );
-    }
-
     db = await getDatabase();
     deploymentId = randomUUID();
 
-    // IMPORTANT: Charge before contacting Render.
-    // This is an atomic MongoDB operation.
     reservationMade = await reserveDeploymentFee(
       db,
       user.id,
@@ -224,8 +163,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Insufficient SCANTY HOST balance. You need GHS 10.00 available for each deployment.",
+          error: "Insufficient SCANTY HOST balance. You need GHS 10.00 available for each deployment.",
           requiredGhs: BOT_PRICE_GHS,
         },
         { status: 402 }
@@ -238,9 +176,13 @@ export async function POST(request: NextRequest) {
         DEPLOYMENT_DAYS * 24 * 60 * 60 * 1000
     );
 
-    const serviceName = createSafeName(projectName, deploymentId);
+    const serviceName = projectName
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40) || "scanty-bot";
 
-    // Record the already-paid deployment before creating the service.
     await db.collection("bots").insertOne({
       deploymentId,
       userId: user.id,
@@ -249,7 +191,7 @@ export async function POST(request: NextRequest) {
       type: bot.name,
 
       status: "provisioning",
-      provider: "render",
+      provider: "scanty-manager",
 
       providerProjectId: null,
       providerEnvironmentId: null,
@@ -273,204 +215,111 @@ export async function POST(request: NextRequest) {
 
     deploymentRecordCreated = true;
 
-    try {
-      // Preserve all existing bot environment variables.
-      // Set the Session ID last so it cannot be overwritten.
-      const variables: Record<string, string> = {
-        ...((bot.railwayEnvVars || {}) as Record<string, string>),
-        [bot.sessionEnvVar || "SESSION_ID"]: sessionId.trim(),
-      };
+    const extraEnv: Record<string, string> = {
+      ...((bot.railwayEnvVars || {}) as Record<string, string>),
+    };
 
-      // KEITH restores its WhatsMulti authentication namespace
-      // from the same MongoDB used by SCANTY HOST.
-      if (bot.id === "keith-md") {
-        const mongoUri = process.env.MONGODB_URI?.trim();
-        const mongoDb = process.env.MONGODB_DB?.trim();
+    if (bot.id === "keith-md") {
+      const mongoUri = process.env.MONGODB_URI?.trim();
+      const mongoDb = process.env.MONGODB_DB?.trim();
 
-        if (!mongoUri) {
-          throw new Error(
-            "SCANTY HOST MONGODB_URI is not configured for KEITH deployment"
-          );
-        }
-
-        variables.MONGODB_URI = mongoUri;
-
-        if (mongoDb) {
-          variables.MONGODB_DB = mongoDb;
-        }
-      }
-
-      const env = Object.entries(variables)
-        .filter(
-          ([key, value]) =>
-            Boolean(key.trim()) && typeof value === "string"
-        )
-        .map(([key, value]) => ({
-          key,
-          value,
-        }));
-
-      renderRequestStarted = true;
-
-      const result = await deployToRender({
-        name: serviceName,
-        repoFullName: repository,
-        branch: bot.branch || "main",
-        buildCommand: bot.buildCommand || "npm install",
-        startCommand: bot.startCommand || "npm start",
-        envVars: env,
-        autoDeploy: true,
-        plan: "free",
-        region: "oregon",
-      });
-
-      const serviceId = result.serviceId;
-      const providerDeploymentId = result.deploymentId;
-      const returnedUrl = result.url;
-
-      if (!serviceId) {
-        await db.collection("bots").updateOne(
-          { deploymentId, userId: user.id },
-          {
-            $set: {
-              status: "deployment_unknown",
-              provider: "render",
-              paymentStatus: "paid",
-              chargedGhs: BOT_PRICE_GHS,
-              deploymentError:
-                "Render returned an incomplete service response.",
-              updatedAt: new Date(),
-            },
-          }
-        );
-
-        return NextResponse.json(
-          {
-            success: false,
-            deploymentId,
-            status: "deployment_unknown",
-            paymentStatus: "paid",
-            chargedGhs: BOT_PRICE_GHS,
-            error:
-              "Render returned an incomplete response. Your payment is reserved while the deployment is checked. Contact support if it does not appear.",
-          },
-          { status: 502 }
+      if (!mongoUri) {
+        throw new Error(
+          "SCANTY HOST MONGODB_URI is not configured for KEITH deployment."
         );
       }
 
-      // Save the Render service details.
-      await db.collection("bots").updateOne(
-        { deploymentId, userId: user.id },
-        {
-          $set: {
-            status: "building",
-            provider: "render",
-            providerProjectId: null,
-            providerEnvironmentId: null,
-            serviceId,
-            providerDeploymentId: providerDeploymentId || null,
-            appName: serviceName,
-            url: returnedUrl || null,
-            paymentStatus: "paid",
-            chargedGhs: BOT_PRICE_GHS,
-            updatedAt: new Date(),
-          },
-        }
-      );
+      extraEnv.MONGODB_URI = mongoUri;
 
-      // UptimeRobot is optional. Its failure must never fail
-      // or cancel the Render deployment.
-      let uptimeMonitorId: string | null = null;
-      let monitoringStatus = "waiting_for_url";
-
-      if (returnedUrl) {
-        try {
-          const monitor = await createUptimeMonitor(
-            `SCANTY HOST - ${projectName}`,
-            returnedUrl
-          );
-
-          uptimeMonitorId = monitor.id;
-          monitoringStatus = "monitoring";
-        } catch (monitorError) {
-          monitoringStatus = "setup_failed";
-
-          console.error(
-            "UptimeRobot monitor setup failed:",
-            monitorError instanceof Error
-              ? monitorError.message
-              : "Unknown error"
-          );
-        }
+      if (mongoDb) {
+        extraEnv.MONGODB_DB = mongoDb;
       }
+    }
 
-      await db.collection("bots").updateOne(
-        { deploymentId, userId: user.id },
-        {
-          $set: {
-            uptimeMonitorId,
-            monitoringProvider: "uptimerobot",
-            monitoringStatus,
-            monitoringUrl: returnedUrl || null,
-            monitoringUpdatedAt: new Date(),
-          },
-        }
-      );
+    const botConfig = {
+      name: bot.name,
+      repository,
+      branch: bot.branch || "main",
+      buildCommand: bot.buildCommand || "npm install",
+      startCommand: bot.startCommand || "npm start",
+      sessionEnvVar: bot.sessionEnvVar || "SESSION_ID",
+      extraEnv,
+    };
 
-      return NextResponse.json({
-        success: true,
+    managerRequestStarted = true;
+
+    const result = await managerRequest<{
+      success: boolean;
+      deploymentId: string;
+      status: string;
+    }>("/api/bots/create", {
+      method: "POST",
+      body: {
         deploymentId,
-        provider: "render",
-        serviceId,
-        providerDeploymentId: providerDeploymentId || null,
-        appName: serviceName,
-        status: "building",
-        paymentStatus: "paid",
-        chargedGhs: BOT_PRICE_GHS,
-        chargePending: false,
-        days: DEPLOYMENT_DAYS,
-        expiresAt: expiresAt.toISOString(),
-        url: returnedUrl,
-        monitoring: {
-          provider: "uptimerobot",
-          status: monitoringStatus,
-          monitorId: uptimeMonitorId,
+        userId: user.id,
+        botId: bot.id,
+        sessionId: sessionId.trim(),
+        botConfig,
+      },
+    });
+
+    await db.collection("bots").updateOne(
+      { deploymentId, userId: user.id },
+      {
+        $set: {
+          status: "building",
+          provider: "scanty-manager",
+          managerDeploymentId: deploymentId,
+          appName: serviceName,
+          paymentStatus: "paid",
+          chargedGhs: BOT_PRICE_GHS,
+          updatedAt: new Date(),
         },
-      });
-    } catch (error) {
-      console.error("Render deployment error:", error);
+      }
+    );
 
-      const errorMessage =
-        error instanceof Error
-          ? error.message
-          : "Unable to confirm Render deployment.";
+    return NextResponse.json({
+      success: true,
+      deploymentId,
+      provider: "scanty-manager",
+      appName: serviceName,
+      status: "building",
+      paymentStatus: "paid",
+      chargedGhs: BOT_PRICE_GHS,
+      chargePending: false,
+      days: DEPLOYMENT_DAYS,
+      expiresAt: expiresAt.toISOString(),
+      managerStatus: result.status || "queued",
+    });
+  } catch (error) {
+    console.error("SCANTY Manager deployment error:", error);
 
-      // If Render definitely rejected the creation request,
-      // refund the fee. A timeout or network failure is ambiguous:
-      // Render may already have created the service.
-      if (
-        !renderRequestStarted ||
-        isDefiniteRenderRejection(error)
-      ) {
-        await refundDeploymentFee(
-          db,
-          user.id,
-          deploymentId
-        );
+    const errorMessage =
+      error instanceof Error
+        ? error.message
+        : "Unable to confirm manager deployment.";
 
-        await db.collection("bots").updateOne(
-          { deploymentId, userId: user.id },
-          {
-            $set: {
-              status: "failed",
-              paymentStatus: "refunded",
-              chargedGhs: 0,
-              refundedGhs: BOT_PRICE_GHS,
-              deploymentError: errorMessage,
-              updatedAt: new Date(),
-            },
-          }
-        );
+    if (db && deploymentId && userId && reservationMade) {
+      // Once the manager request begins, its result may be uncertain.
+      // Never refund automatically if the manager may have accepted it.
+      if (!managerRequestStarted) {
+        await refundDeploymentFee(db, userId, deploymentId);
+
+        if (deploymentRecordCreated) {
+          await db.collection("bots").updateOne(
+            { deploymentId, userId },
+            {
+              $set: {
+                status: "failed",
+                paymentStatus: "refunded",
+                chargedGhs: 0,
+                refundedGhs: BOT_PRICE_GHS,
+                deploymentError: errorMessage,
+                updatedAt: new Date(),
+              },
+            }
+          );
+        }
 
         return NextResponse.json(
           {
@@ -480,82 +329,25 @@ export async function POST(request: NextRequest) {
             paymentStatus: "refunded",
             chargedGhs: 0,
             refundedGhs: BOT_PRICE_GHS,
-            error:
-              "Render rejected the deployment. Your GHS 10.00 has been refunded.",
+            error: "Deployment could not be submitted. Your GHS 10.00 has been refunded.",
           },
           { status: 502 }
         );
       }
 
-      // Do not refund an ambiguous request. Render might have
-      // created the service even though the response was lost.
-      await db.collection("bots").updateOne(
-        { deploymentId, userId: user.id },
-        {
-          $set: {
-            status: "deployment_unknown",
-            paymentStatus: "paid",
-            chargedGhs: BOT_PRICE_GHS,
-            deploymentError: errorMessage,
-            updatedAt: new Date(),
-          },
-        }
-      );
-
-      return NextResponse.json(
-        {
-          success: false,
-          deploymentId,
-          status: "deployment_unknown",
-          paymentStatus: "paid",
-          chargedGhs: BOT_PRICE_GHS,
-          error:
-            "Render's response could not be confirmed. Your payment is reserved while we check whether the service was created. Please contact support before retrying.",
-        },
-        { status: 502 }
-      );
-    }
-  } catch (error) {
-    console.error("Deployment request error:", error);
-
-    // If the fee was reserved but the bot record could not be
-    // created, safely refund the reservation.
-    if (
-      db &&
-      deploymentId &&
-      userId &&
-      reservationMade &&
-      !deploymentRecordCreated
-    ) {
-      try {
-        await refundDeploymentFee(db, userId, deploymentId);
-      } catch (refundError) {
-        console.error(
-          "Deployment reservation refund failed:",
-          refundError
-        );
-      }
-    }
-
-    // If a deployment record exists, preserve its payment state.
-    // Do not automatically refund a potentially created service.
-    if (db && deploymentId && userId && deploymentRecordCreated) {
-      try {
+      if (deploymentRecordCreated) {
         await db.collection("bots").updateOne(
           { deploymentId, userId },
           {
             $set: {
               status: "deployment_unknown",
+              provider: "scanty-manager",
               paymentStatus: "paid",
               chargedGhs: BOT_PRICE_GHS,
+              deploymentError: errorMessage,
               updatedAt: new Date(),
             },
           }
-        );
-      } catch (updateError) {
-        console.error(
-          "Could not update uncertain deployment:",
-          updateError
         );
       }
     }
@@ -564,14 +356,20 @@ export async function POST(request: NextRequest) {
       {
         success: false,
         deploymentId: deploymentId ?? null,
+        status: managerRequestStarted ? "deployment_unknown" : "failed",
+        paymentStatus:
+          managerRequestStarted && reservationMade
+            ? "paid"
+            : "not_charged",
         chargedGhs:
-          reservationMade && deploymentRecordCreated
+          managerRequestStarted && reservationMade
             ? BOT_PRICE_GHS
             : 0,
-        error:
-          "Unable to confirm the deployment request. Please check your deployments before trying again.",
+        error: managerRequestStarted
+          ? "The manager response could not be confirmed. Your payment is reserved while we check the deployment. Do not retry yet."
+          : errorMessage,
       },
-      { status: 500 }
+      { status: 502 }
     );
   }
 }
