@@ -1,4 +1,6 @@
+
 import { NextRequest, NextResponse } from "next/server";
+import { managerRequest } from "@/lib/scanty-manager";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
 import {
@@ -13,6 +15,7 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   try {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
+
     if (!token) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
@@ -42,11 +45,10 @@ export async function POST(request: NextRequest) {
 
     const db = await getDatabase();
 
+    // Verify ownership before contacting any provider.
     const bot = await db.collection("bots").findOne({
       deploymentId,
       userId: user.id,
-      provider: "render",
-      serviceId: { $type: "string", $ne: "" },
       status: { $ne: "deleted" },
     });
 
@@ -57,29 +59,79 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await suspendRenderService(String(bot.serviceId));
+    // SCANTY HOST shared manager.
+    if (bot.provider === "scanty-manager") {
+      await managerRequest(
+        `/api/bots/${encodeURIComponent(deploymentId)}/stop`,
+        { method: "POST" }
+      );
 
-    await db.collection("bots").updateOne(
-      { _id: bot._id, userId: user.id },
-      {
-        $set: {
-          status: "stopped",
-          providerStatus: "suspended",
-          updatedAt: new Date(),
+      await db.collection("bots").updateOne(
+        {
+          _id: bot._id,
+          userId: user.id,
+          deploymentId,
         },
-      }
-    );
+        {
+          $set: {
+            status: "stopped",
+            providerStatus: "stopped",
+            updatedAt: new Date(),
+          },
+        }
+      );
 
-    return NextResponse.json({
-      success: true,
-      status: "stopped",
-      message: "Bot stopped successfully.",
-    });
+      return NextResponse.json({
+        success: true,
+        status: "stopped",
+        message: "Bot stopped successfully.",
+      });
+    }
+
+    // Existing Render support.
+    if (
+      bot.provider === "render" &&
+      typeof bot.serviceId === "string" &&
+      bot.serviceId.trim()
+    ) {
+      await suspendRenderService(String(bot.serviceId));
+
+      await db.collection("bots").updateOne(
+        { _id: bot._id, userId: user.id },
+        {
+          $set: {
+            status: "stopped",
+            providerStatus: "suspended",
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      return NextResponse.json({
+        success: true,
+        status: "stopped",
+        message: "Bot stopped successfully.",
+      });
+    }
+
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Stopping bots from this provider is not supported yet.",
+      },
+      { status: 400 }
+    );
   } catch (error) {
     console.error("Stop bot error:", error);
 
     return NextResponse.json(
-      { success: false, error: "Could not stop this bot." },
+      {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not stop this bot.",
+      },
       { status: 502 }
     );
   }
