@@ -256,19 +256,24 @@ export const BOTS: Bot[] = [
     },
   },
 
-  {
-    id: "scanty-md",
-    name: "SCANTY MD BOT",
-    developer: "SCANTY",
-    description: "Official SCANTY WhatsApp multi-device bot.",
-    image: "https://i.ibb.co/W4mf4Mxz/botdp.jpg",
-    priceXmd: 50,
-    priceGhs: HOST_PRICE_GHS,
-    durationDays: HOST_DURATION_DAYS,
-    deployedCount: 0,
-    status: "coming-soon",
-    branch: "main",
-  },
+{
+  id: "scanty-md",
+  name: "SCANTY MD BOT",
+  developer: "SCANTY",
+  description: "Official SCANTY WhatsApp multi-device bot.",
+  image: "https://i.ibb.co/W4mf4Mxz/botdp.jpg",
+  priceXmd: 50,
+  priceGhs: HOST_PRICE_GHS,
+  durationDays: HOST_DURATION_DAYS,
+  deployedCount: 0,
+  status: "available",
+  repository: "g819480-ai/Mizuki",
+  branch: "master",
+  pairingUrl: process.env.NEXT_PUBLIC_SCANTY_MD_PAIRING_URL || "",
+  sessionEnvVar: "SESSION_ID",
+  startCommand: "node bot.js",
+  buildCommand: "npm install",
+},
 ];
 
 export function getBotById(id: string) {
