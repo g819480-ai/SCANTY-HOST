@@ -1,4 +1,6 @@
+
 import { NextRequest, NextResponse } from "next/server";
+import { managerRequest } from "@/lib/scanty-manager";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
 import {
@@ -32,7 +34,7 @@ export async function GET(request: NextRequest) {
     }
 
     const deploymentId =
-      request.nextUrl.searchParams.get("deploymentId") || "";
+      request.nextUrl.searchParams.get("deploymentId")?.trim() || "";
 
     if (!deploymentId) {
       return NextResponse.json(
@@ -43,11 +45,11 @@ export async function GET(request: NextRequest) {
 
     const db = await getDatabase();
 
+    // Confirm deployment ownership before contacting a provider.
     const bot = await db.collection("bots").findOne({
       deploymentId,
       userId: user.id,
-      provider: "render",
-      serviceId: { $type: "string", $ne: "" },
+      status: { $ne: "deleted" },
     });
 
     if (!bot) {
@@ -57,19 +59,57 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const logs = await getRenderServiceLogs(
-      String(bot.serviceId)
-    );
+    // SCANTY HOST shared manager.
+    if (bot.provider === "scanty-manager") {
+      const result = await managerRequest<{
+        logs?: Array<{
+          time?: string | Date;
+          message?: string;
+        }>;
+      }>(
+        `/api/bots/${encodeURIComponent(deploymentId)}/logs`
+      );
 
-    return NextResponse.json({
-      success: true,
-      logs,
-    });
+      return NextResponse.json({
+        success: true,
+        logs: Array.isArray(result.logs) ? result.logs : [],
+      });
+    }
+
+    // Existing Render support.
+    if (
+      bot.provider === "render" &&
+      typeof bot.serviceId === "string" &&
+      bot.serviceId.trim()
+    ) {
+      const logs = await getRenderServiceLogs(
+        String(bot.serviceId)
+      );
+
+      return NextResponse.json({
+        success: true,
+        logs,
+      });
+    }
+
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Logs are not supported for this provider yet.",
+      },
+      { status: 400 }
+    );
   } catch (error) {
     console.error("Bot logs error:", error);
 
     return NextResponse.json(
-      { success: false, error: "Could not retrieve bot logs." },
+      {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not retrieve bot logs.",
+      },
       { status: 502 }
     );
   }
