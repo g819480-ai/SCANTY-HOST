@@ -7,6 +7,7 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import { deleteRenderService } from "@/lib/render";
+import { managerRequest } from "@/lib/scanty-manager";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -44,12 +45,9 @@ export async function POST(request: NextRequest) {
 
     const db = await getDatabase();
 
-    // Only find a Render service owned by the signed-in customer.
     const bot = await db.collection("bots").findOne({
       deploymentId,
       userId: user.id,
-      provider: "render",
-      serviceId: { $type: "string", $ne: "" },
       status: { $ne: "deleted" },
     });
 
@@ -60,11 +58,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Delete the actual service from Render first.
-    await deleteRenderService(String(bot.serviceId));
+    if (bot.provider === "scanty-manager") {
+      await managerRequest(
+        `/api/bots/${encodeURIComponent(deploymentId)}`,
+        { method: "DELETE" }
+      );
+    } else if (bot.provider === "render") {
+      if (
+        typeof bot.serviceId !== "string" ||
+        !bot.serviceId.trim()
+      ) {
+        return NextResponse.json(
+          { success: false, error: "Render service ID is missing." },
+          { status: 400 }
+        );
+      }
 
-    // Preserve the record for history and billing records.
-    // Remove its active service details so it no longer appears in My Bots.
+      await deleteRenderService(bot.serviceId);
+    } else {
+      return NextResponse.json(
+        { success: false, error: "This deployment provider is not supported." },
+        { status: 400 }
+      );
+    }
+
     await db.collection("bots").updateOne(
       {
         _id: bot._id,
@@ -93,7 +110,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: "Could not delete this bot. Please try again.",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not delete this bot. Please try again.",
       },
       { status: 502 }
     );
