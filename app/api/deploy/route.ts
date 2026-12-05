@@ -23,7 +23,7 @@ async function reserveDeploymentFee(
 ): Promise<boolean> {
   const result = await db.collection("users").updateOne(
     {
-      _id: userId,
+      _id: new ObjectId(userId),
       reservedDeploymentIds: { $ne: deploymentId },
       $expr: {
         $gte: [
