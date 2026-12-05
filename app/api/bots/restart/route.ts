@@ -1,4 +1,6 @@
+
 import { NextRequest, NextResponse } from "next/server";
+import { managerRequest } from "@/lib/scanty-manager";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
 import {
@@ -46,46 +48,99 @@ export async function POST(request: NextRequest) {
     const bot = await db.collection("bots").findOne({
       deploymentId,
       userId: user.id,
-      provider: "render",
-      serviceId: { $type: "string", $ne: "" },
+      status: { $ne: "deleted" },
     });
 
     if (!bot) {
       return NextResponse.json(
-        { success: false, error: "Your Render deployment was not found." },
+        { success: false, error: "Bot not found." },
         { status: 404 }
       );
     }
 
-    const deployment = await triggerRenderDeployment(
-      String(bot.serviceId)
-    );
+    // SCANTY HOST shared manager.
+    if (bot.provider === "scanty-manager") {
+      const result = await managerRequest<{
+        status?: string;
+      }>(
+        `/api/bots/${encodeURIComponent(deploymentId)}/restart`,
+        { method: "POST" }
+      );
 
-    await db.collection("bots").updateOne(
-      { deploymentId, userId: user.id },
-      {
-        $set: {
-          status: "building",
-          providerStatus: deployment.status ?? "created",
-          providerDeploymentId: deployment.id ?? null,
-          updatedAt: new Date(),
+      const providerStatus = String(
+        result.status || "restarting"
+      ).toLowerCase();
+
+      await db.collection("bots").updateOne(
+        {
+          _id: bot._id,
+          userId: user.id,
+          deploymentId,
         },
-      }
-    );
+        {
+          $set: {
+            status: "building",
+            providerStatus,
+            updatedAt: new Date(),
+          },
+        }
+      );
 
-    return NextResponse.json({
-      success: true,
-      status: "building",
-      providerStatus: deployment.status ?? "created",
-      message: "Restart request accepted by Render.",
-    });
-  } catch (error) {
-    console.error("Customer Render restart error:", error);
+      return NextResponse.json({
+        success: true,
+        status: "building",
+        providerStatus,
+        message: "Restart request accepted by SCANTY HOST Manager.",
+      });
+    }
+
+    // Existing Render support.
+    if (
+      bot.provider === "render" &&
+      typeof bot.serviceId === "string" &&
+      bot.serviceId.trim()
+    ) {
+      const deployment = await triggerRenderDeployment(
+        String(bot.serviceId)
+      );
+
+      await db.collection("bots").updateOne(
+        { _id: bot._id, userId: user.id },
+        {
+          $set: {
+            status: "building",
+            providerStatus: deployment.status ?? "created",
+            providerDeploymentId: deployment.id ?? null,
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      return NextResponse.json({
+        success: true,
+        status: "building",
+        providerStatus: deployment.status ?? "created",
+        message: "Restart request accepted by Render.",
+      });
+    }
 
     return NextResponse.json(
       {
         success: false,
-        error: "Render could not restart this deployment. Please try again.",
+        error: "Restarting bots from this provider is not supported yet.",
+      },
+      { status: 400 }
+    );
+  } catch (error) {
+    console.error("Bot restart error:", error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not restart this bot.",
       },
       { status: 502 }
     );
