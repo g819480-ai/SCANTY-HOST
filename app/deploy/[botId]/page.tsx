@@ -21,6 +21,7 @@ type DeploymentStatus =
 
 const HOST_PRICE_GHS = 10;
 const HOST_DURATION_DAYS = 35;
+const MAX_SESSION_LENGTH = 200000;
 
 const BUILD_STAGES = [
   {
@@ -74,6 +75,7 @@ export default function BotDeploymentPage() {
   const router = useRouter();
 
   const selected = BOTS.find((bot) => bot.id === params.botId);
+  const isScantyBot = selected?.id === "scanty-md";
 
   const [botName, setBotName] = useState("");
   const [sessionId, setSessionId] = useState("");
@@ -266,9 +268,15 @@ export default function BotDeploymentPage() {
       return;
     }
 
-    if (sessionId.trim().length > 20000) {
+    if (sessionId.trim().length > MAX_SESSION_LENGTH) {
       setMessageType("error");
       setMessage("The Session ID is too long.");
+      return;
+    }
+
+    if (isScantyBot && !sessionId.trim().startsWith("SCANTY-MD;;;")) {
+      setMessageType("error");
+      setMessage("Invalid SCANTY MD session. Your session must start with SCANTY-MD;;;.");
       return;
     }
 
@@ -308,10 +316,6 @@ export default function BotDeploymentPage() {
 
       const data = await response.json();
 
-      // IMPORTANT:
-      // Once the API creates a deployment record, always open
-      // its live deployment page. Do not submit another deployment
-      // just because the API response reports a pending status.
       if (data.deploymentId) {
         router.push(
           `/deploy/live/${encodeURIComponent(data.deploymentId)}`
@@ -457,9 +461,11 @@ export default function BotDeploymentPage() {
                 <div>
                   <h2>WhatsApp pairing</h2>
                   <p>
-                    {hasExternalPairing
-                      ? `Connect your WhatsApp account using ${selected.name}'s pairing service.`
-                      : `${selected.name} provides its pairing panel inside the deployed service.`}
+                    {isScantyBot
+                      ? "Connect your WhatsApp account using the SCANTY MD BOT QR or pairing-code website."
+                      : hasExternalPairing
+                        ? `Connect your WhatsApp account using ${selected.name}'s pairing service.`
+                        : `${selected.name} provides its pairing panel inside the deployed service.`}
                   </p>
                 </div>
               </div>
@@ -469,17 +475,23 @@ export default function BotDeploymentPage() {
 
                 <div className="deploy-pairing-card-copy">
                   <strong>
-                    {hasExternalPairing
-                      ? `Open ${selected.name} pairing`
-                      : "Pair after deployment"}
+                    {isScantyBot
+                      ? "SCANTY MD pairing"
+                      : hasExternalPairing
+                        ? `Open ${selected.name} pairing`
+                        : "Pair after deployment"}
                   </strong>
 
                   <p>
-                    {hasExternalPairing
-                      ? "Use the bot developer's existing pairing page to connect your WhatsApp account."
-                      : deploymentStatus === "ready" && deploymentUrl
-                        ? "Your bot is live. Open its deployment to access its built-in pairing panel."
-                        : "Deploy your bot first. Once it is live, open the service URL to access its built-in pairing panel."}
+                    {isScantyBot
+                      ? hasExternalPairing
+                        ? "Open the SCANTY MD pairing website, link your WhatsApp using QR or pairing code, and receive your SESSION_ID directly in WhatsApp."
+                        : "The SCANTY MD pairing website is being prepared. Once it is deployed, you will be able to link WhatsApp using QR or pairing code."
+                      : hasExternalPairing
+                        ? "Use the bot developer's existing pairing page to connect your WhatsApp account."
+                        : deploymentStatus === "ready" && deploymentUrl
+                          ? "Your bot is live. Open its deployment to access its built-in pairing panel."
+                          : "Deploy your bot first. Once it is live, open the service URL to access its built-in pairing panel."}
                   </p>
 
                   {hasExternalPairing && (
@@ -489,11 +501,14 @@ export default function BotDeploymentPage() {
                       rel="noopener noreferrer"
                       className="deploy-validate-button"
                     >
-                      Open pairing website →
+                      {isScantyBot
+                        ? "Open SCANTY pairing website →"
+                        : "Open pairing website →"}
                     </a>
                   )}
 
                   {!hasExternalPairing &&
+                    !isScantyBot &&
                     deploymentStatus === "ready" &&
                     deploymentUrl && (
                       <a
@@ -511,10 +526,9 @@ export default function BotDeploymentPage() {
               <div className="deploy-security-note">
                 <span>♢</span>
                 <p>
-                  Pairing is handled by the bot's existing pairing
-                  service. Opening a pairing page does not by itself
-                  confirm that a session has been transferred to your
-                  deployment.
+                  {isScantyBot
+                    ? "After linking WhatsApp, copy the complete SCANTY-MD session sent to your account and paste it below. Keep your session private."
+                    : "Pairing is handled by the bot's existing pairing service. Opening a pairing page does not by itself confirm that a session has been transferred to your deployment."}
                 </p>
               </div>
             </section>
@@ -542,9 +556,13 @@ export default function BotDeploymentPage() {
                   setSessionId(event.target.value);
                   setMessage("");
                 }}
-                placeholder="Paste your WhatsApp Session ID here..."
+                placeholder={
+                  isScantyBot
+                    ? "Paste your SCANTY-MD;;; session here..."
+                    : "Paste your WhatsApp Session ID here..."
+                }
                 rows={4}
-                maxLength={20000}
+                maxLength={MAX_SESSION_LENGTH}
                 className="deploy-input"
                 style={{
                   resize: "vertical",
@@ -555,7 +573,9 @@ export default function BotDeploymentPage() {
 
               <div className="deploy-input-footer">
                 <span>
-                  Copy the generated Session ID from the pairing website after linking WhatsApp.
+                  {isScantyBot
+                    ? "Paste the complete SCANTY-MD session received in WhatsApp."
+                    : "Copy the generated Session ID from the pairing website after linking WhatsApp."}
                 </span>
                 <span>{sessionId.length} characters</span>
               </div>
@@ -853,9 +873,13 @@ export default function BotDeploymentPage() {
               <div className="deploy-summary-row">
                 <span>Pairing</span>
                 <strong>
-                  {hasExternalPairing
-                    ? "External website"
-                    : "Built-in panel"}
+                  {isScantyBot
+                    ? hasExternalPairing
+                      ? "SCANTY website"
+                      : "Coming soon"
+                    : hasExternalPairing
+                      ? "External website"
+                      : "Built-in panel"}
                 </strong>
               </div>
 
@@ -895,9 +919,11 @@ export default function BotDeploymentPage() {
               <div>
                 <strong>Need help?</strong>
                 <p>
-                  {hasExternalPairing
-                    ? "Use the pairing website provided for this bot. Contact support if your pairing session is not accepted by the deployed service."
-                    : "Deploy your bot first, then open its live service URL to access its built-in pairing panel."}
+                  {isScantyBot
+                    ? "The SCANTY MD pairing website will be available here once it has been deployed. Your session must be generated before deploying your bot."
+                    : hasExternalPairing
+                      ? "Use the pairing website provided for this bot. Contact support if your pairing session is not accepted by the deployed service."
+                      : "Deploy your bot first, then open its live service URL to access its built-in pairing panel."}
                 </p>
               </div>
             </section>
