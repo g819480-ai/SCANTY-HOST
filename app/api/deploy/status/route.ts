@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { managerRequest } from "@/lib/scanty-manager";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
 import {
@@ -587,7 +588,56 @@ export async function GET(
         }
       );
     }
+// SCANTY HOST shared manager deployments.
+if (deployment.provider === "scanty-manager") {
+  const manager = await managerRequest<{
+    success: boolean;
+    status: string;
+    lastError?: string | null;
+  }>(`/api/bots/${encodeURIComponent(deploymentId)}/status`);
 
+  const raw = String(manager.status || "queued").toLowerCase();
+
+  const status = ["running", "ready", "online"].includes(raw)
+    ? "ready"
+    : ["failed", "crashed", "error"].includes(raw)
+      ? "failed"
+      : ["stopped", "deleted"].includes(raw)
+        ? "stopped"
+        : "building";
+
+  await notifyStatusTransition(
+    user.id,
+    deploymentId,
+    deployment,
+    status
+  );
+
+  await db.collection("bots").updateOne(
+    { deploymentId, userId: user.id },
+    {
+      $set: {
+        status,
+        providerStatus: raw,
+        ...(manager.lastError
+          ? { deploymentError: manager.lastError }
+          : {}),
+        updatedAt: new Date(),
+      },
+    }
+  );
+
+  return NextResponse.json({
+    success: true,
+    status,
+    providerStatus: raw,
+    paymentStatus: deployment.paymentStatus || "paid",
+    chargedGhs: Number(deployment.chargedGhs ?? BOT_PRICE_GHS),
+    deploymentId,
+    url: null,
+    ...(manager.lastError ? { error: manager.lastError } : {}),
+  });
+}
     // Render deployments.
     if (
       deployment.provider === "render" &&
