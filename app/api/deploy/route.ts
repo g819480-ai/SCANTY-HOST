@@ -270,7 +270,7 @@ export async function POST(request: NextRequest) {
       { deploymentId, userId: user.id },
       {
         $set: {
-          status: "building",
+          status: "queued",
           provider: "scanty-manager",
           managerDeploymentId: deploymentId,
           appName: serviceName,
@@ -286,7 +286,7 @@ export async function POST(request: NextRequest) {
       deploymentId,
       provider: "scanty-manager",
       appName: serviceName,
-      status: "building",
+      status: "queued",
       paymentStatus: "paid",
       chargedGhs: BOT_PRICE_GHS,
       chargePending: false,
