@@ -40,6 +40,12 @@ export async function POST(request: NextRequest) {
     }
 
     const db = await getDatabase();
+    const now = new Date();
+    const activeJobIds = Array.isArray(body.activeJobIds)
+      ? [...new Set(body.activeJobIds
+          .map((id: unknown) => String(id).trim())
+          .filter((id: string) => id.length > 0 && id.length <= 100))]
+      : [];
 
     await db.collection("aic_workers").updateOne(
       { workerId },
@@ -47,7 +53,7 @@ export async function POST(request: NextRequest) {
         $set: {
           workerId,
           status: "online",
-          lastSeen: new Date(),
+          lastSeen: now,
           capacity: Math.max(1, Math.min(100, Number(body.capacity) || 1)),
           activeJobs: Math.max(0, Number(body.activeJobs) || 0),
           provider: "aic",
@@ -55,6 +61,23 @@ export async function POST(request: NextRequest) {
       },
       { upsert: true }
     );
+
+    if (activeJobIds.length > 0) {
+      await db.collection("aic_jobs").updateMany(
+        {
+          jobId: { $in: activeJobIds },
+          workerId,
+          status: "processing",
+          leaseUntil: { $gt: now },
+        },
+        {
+          $set: {
+            leaseUntil: new Date(now.getTime() + 90_000),
+            updatedAt: now,
+          },
+        }
+      );
+    }
 
     return NextResponse.json({
       success: true,
