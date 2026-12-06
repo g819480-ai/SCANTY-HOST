@@ -287,25 +287,25 @@ async function handleProviderStatus(
       }
     );
 
-    return NextResponse.json({
-      success: true,
-      status: "failed",
-      providerStatus,
-      paymentStatus:
-        deployment.paymentStatus === "paid"
-          ? "paid"
-          : "not_charged",
-      chargedGhs:
-        deployment.paymentStatus === "paid"
-          ? Number(
-              deployment.chargedGhs ??
-                BOT_PRICE_GHS
-            )
-          : 0,
-      deploymentId,
-      url: url ?? deployment.url ?? null,
-    });
-  }
+    
+return NextResponse.json({
+  success: true,
+  status,
+  providerStatus: raw,
+  paymentStatus: deployment.paymentStatus || "paid",
+  chargedGhs: Number(deployment.chargedGhs ?? BOT_PRICE_GHS),
+  deploymentId,
+  url: deployment.url ?? null,
+  progress: status === "ready" ? 100 : Number(deployment.progress ?? 0),
+  progressStage:
+    status === "ready"
+      ? "Deployment successful"
+      : String(deployment.progressStage || "Request received"),
+  progressUpdatedAt: deployment.progressUpdatedAt ?? null,
+  ...(deployment.deploymentError
+    ? { error: deployment.deploymentError }
+    : {}),
+});
 
   if (status === "ready") {
     const price = Number(
