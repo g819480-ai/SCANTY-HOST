@@ -6,6 +6,7 @@ import { verifySession } from "@/lib/auth";
 import { getUserById } from "@/lib/users";
 import { getDashboardData } from "@/lib/dashboard";
 import { BOTS } from "@/lib/bots";
+import DashboardLatency from "@/components/dashboard-latency";
 import MobileSidebar from "@/components/mobile-sidebar";
 import AddDaysButton from "@/components/add-days-button";
 import NotificationCenter from "@/components/notification-center";
@@ -222,7 +223,9 @@ export default async function DashboardPage() {
 
           <Link href="/#marketplace">
             ＋ Deploy a WhatsApp Bot
-          </Link>
+       
+        </Link>
+      <DashboardLatency />
         </section>
 
         <section className="stats" id="wallet">
