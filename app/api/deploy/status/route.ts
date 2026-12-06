@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { enqueueAicCommand } from "@/lib/aic-queue";
 import { managerRequest } from "@/lib/scanty-manager";
@@ -183,7 +184,6 @@ async function notifyStatusTransition(
       });
     }
   } catch (error) {
-    // A notification failure must never interrupt deployment status checks.
     console.error("Bot notification error:", error);
   }
 }
@@ -287,25 +287,19 @@ async function handleProviderStatus(
       }
     );
 
-    
-return NextResponse.json({
-  success: true,
-  status,
-  providerStatus: raw,
-  paymentStatus: deployment.paymentStatus || "paid",
-  chargedGhs: Number(deployment.chargedGhs ?? BOT_PRICE_GHS),
-  deploymentId,
-  url: deployment.url ?? null,
-  progress: status === "ready" ? 100 : Number(deployment.progress ?? 0),
-  progressStage:
-    status === "ready"
-      ? "Deployment successful"
-      : String(deployment.progressStage || "Request received"),
-  progressUpdatedAt: deployment.progressUpdatedAt ?? null,
-  ...(deployment.deploymentError
-    ? { error: deployment.deploymentError }
-    : {}),
-});
+    return NextResponse.json({
+      success: true,
+      status: "failed",
+      providerStatus,
+      paymentStatus:
+        deployment.paymentStatus === "paid"
+          ? "paid"
+          : "not_charged",
+      chargedGhs: Number(deployment.chargedGhs ?? 0),
+      deploymentId,
+      url: url ?? deployment.url ?? null,
+    });
+  }
 
   if (status === "ready") {
     const price = Number(
@@ -422,7 +416,6 @@ async function retryUptimeRobot(
 ) {
   if (deployment.uptimeMonitorId) return;
 
-  // Retry failed monitor setup no more than once every two minutes.
   const retryAfter = new Date(
     Date.now() - 2 * 60 * 1000
   );
@@ -457,7 +450,6 @@ async function retryUptimeRobot(
     }
   );
 
-  // Another status request is already handling this monitor.
   if (claim.modifiedCount !== 1) return;
 
   try {
@@ -589,128 +581,152 @@ export async function GET(
         }
       );
     }
-// SCANTY HOST shared manager deployments.
-if (deployment.provider === "scanty-manager") {
-  if (deployment.managerProvider === "aic") {
-    const checkAfter = new Date(Date.now() - 15_000);
 
-    const claim = await db.collection("bots").updateOne(
-      {
-        deploymentId,
-        userId: user.id,
-        provider: "scanty-manager",
-        managerProvider: "aic",
-        $or: [
-          { statusCheckQueuedAt: { $exists: false } },
-          { statusCheckQueuedAt: { $lt: checkAfter } },
-        ],
-      },
-      {
-        $set: {
-          statusCheckQueuedAt: new Date(),
-        },
+    // SCANTY HOST shared manager deployments.
+    if (deployment.provider === "scanty-manager") {
+      if (deployment.managerProvider === "aic") {
+        const checkAfter = new Date(Date.now() - 15_000);
+
+        const claim = await db.collection("bots").updateOne(
+          {
+            deploymentId,
+            userId: user.id,
+            provider: "scanty-manager",
+            managerProvider: "aic",
+            $or: [
+              { statusCheckQueuedAt: { $exists: false } },
+              { statusCheckQueuedAt: { $lt: checkAfter } },
+            ],
+          },
+          {
+            $set: {
+              statusCheckQueuedAt: new Date(),
+            },
+          }
+        );
+
+        if (claim.modifiedCount === 1) {
+          const pending = await db.collection("aic_commands").findOne({
+            deploymentId,
+            status: { $in: ["queued", "processing"] },
+          });
+
+          if (!pending) {
+            await enqueueAicCommand(db, deploymentId, "status");
+          }
+        }
+
+        const raw = String(
+          deployment.providerStatus || deployment.status || "queued"
+        ).toLowerCase();
+
+        const status = String(
+          deployment.status || "building"
+        ).toLowerCase();
+
+        if (status === "ready") {
+          return handleProviderStatus(
+            db,
+            user.id,
+            deploymentId,
+            deployment,
+            raw,
+            deployment.url ?? null
+          );
+        }
+
+        await notifyStatusTransition(
+          user.id,
+          deploymentId,
+          deployment,
+          status
+        );
+
+        return NextResponse.json({
+          success: true,
+          status,
+          providerStatus: raw,
+          paymentStatus: deployment.paymentStatus || "paid",
+          chargedGhs: Number(
+            deployment.chargedGhs ?? BOT_PRICE_GHS
+          ),
+          deploymentId,
+          url: deployment.url ?? null,
+          progress:
+            status === "ready"
+              ? 100
+              : Number(deployment.progress ?? 0),
+          progressStage:
+            status === "ready"
+              ? "Deployment successful"
+              : String(
+                  deployment.progressStage || "Request received"
+                ),
+          progressUpdatedAt:
+            deployment.progressUpdatedAt ?? null,
+          ...(deployment.deploymentError
+            ? { error: deployment.deploymentError }
+            : {}),
+        });
       }
-    );
 
-    if (claim.modifiedCount === 1) {
-      const pending = await db.collection("aic_commands").findOne({
-        deploymentId,
-        status: { $in: ["queued", "processing"] },
-      });
+      const manager = await managerRequest<{
+        success: boolean;
+        status: string;
+        lastError?: string | null;
+      }>(
+        `/api/bots/${encodeURIComponent(deploymentId)}/status`,
+        {},
+        deployment.managerProvider || "render"
+      );
 
-      if (!pending) {
-        await enqueueAicCommand(db, deploymentId, "status");
-      }
-    }
+      const raw = String(manager.status || "queued").toLowerCase();
 
-    const raw = String(
-      deployment.providerStatus || deployment.status || "queued"
-    ).toLowerCase();
+      const status = ["running", "ready", "online"].includes(raw)
+        ? "ready"
+        : ["failed", "crashed", "error"].includes(raw)
+          ? "failed"
+          : ["stopped", "deleted"].includes(raw)
+            ? "stopped"
+            : "building";
 
-    const status = String(
-      deployment.status || "building"
-    ).toLowerCase();
-
-    if (status === "ready") {
-      return handleProviderStatus(
-        db,
+      await notifyStatusTransition(
         user.id,
         deploymentId,
         deployment,
-        raw,
-        deployment.url ?? null
+        status
       );
-    }
 
-    await notifyStatusTransition(
-      user.id,
-      deploymentId,
-      deployment,
-      status
-    );
+      await db.collection("bots").updateOne(
+        { deploymentId, userId: user.id },
+        {
+          $set: {
+            status,
+            providerStatus: raw,
+            ...(manager.lastError
+              ? { deploymentError: manager.lastError }
+              : {}),
+            updatedAt: new Date(),
+          },
+        }
+      );
 
-    return NextResponse.json({
-      success: true,
-      status,
-      providerStatus: raw,
-      paymentStatus: deployment.paymentStatus || "paid",
-      chargedGhs: Number(deployment.chargedGhs ?? BOT_PRICE_GHS),
-      deploymentId,
-      url: deployment.url ?? null,
-      ...(deployment.deploymentError
-        ? { error: deployment.deploymentError }
-        : {}),
-    });
-  }
-
-  const manager = await managerRequest<{
-    success: boolean;
-    status: string;
-    lastError?: string | null;
-  }>(`/api/bots/${encodeURIComponent(deploymentId)}/status`, {}, deployment.managerProvider || "render");
-
-  const raw = String(manager.status || "queued").toLowerCase();
-
-  const status = ["running", "ready", "online"].includes(raw)
-    ? "ready"
-    : ["failed", "crashed", "error"].includes(raw)
-      ? "failed"
-      : ["stopped", "deleted"].includes(raw)
-        ? "stopped"
-        : "building";
-
-  await notifyStatusTransition(
-    user.id,
-    deploymentId,
-    deployment,
-    status
-  );
-
-  await db.collection("bots").updateOne(
-    { deploymentId, userId: user.id },
-    {
-      $set: {
+      return NextResponse.json({
+        success: true,
         status,
         providerStatus: raw,
+        paymentStatus: deployment.paymentStatus || "paid",
+        chargedGhs: Number(
+          deployment.chargedGhs ?? BOT_PRICE_GHS
+        ),
+        deploymentId,
+        url: null,
         ...(manager.lastError
-          ? { deploymentError: manager.lastError }
+          ? { error: manager.lastError }
           : {}),
-        updatedAt: new Date(),
-      },
+      });
     }
-  );
 
-  return NextResponse.json({
-    success: true,
-    status,
-    providerStatus: raw,
-    paymentStatus: deployment.paymentStatus || "paid",
-    chargedGhs: Number(deployment.chargedGhs ?? BOT_PRICE_GHS),
-    deploymentId,
-    url: null,
-    ...(manager.lastError ? { error: manager.lastError } : {}),
-  });
-}
     // Render deployments.
     if (
       deployment.provider === "render" &&
@@ -729,9 +745,7 @@ if (deployment.provider === "scanty-manager") {
           providerDeployment =
             await getRenderDeployment(
               serviceId,
-              String(
-                deployment.providerDeploymentId
-              )
+              String(deployment.providerDeploymentId)
             );
         } catch {
           // The initial deployment may not yet be available.
@@ -740,25 +754,16 @@ if (deployment.provider === "scanty-manager") {
 
       if (!providerDeployment) {
         providerDeployment =
-          await getLatestRenderDeployment(
-            serviceId
-          );
+          await getLatestRenderDeployment(serviceId);
       }
 
       if (!providerDeployment) {
         return NextResponse.json({
           success: true,
-          status:
-            deployment.status ?? "building",
-          providerStatus:
-            deployment.providerStatus ??
-            "creating",
-          paymentStatus:
-            deployment.paymentStatus ??
-            "pending",
-          chargedGhs: Number(
-            deployment.chargedGhs ?? 0
-          ),
+          status: deployment.status ?? "building",
+          providerStatus: deployment.providerStatus ?? "creating",
+          paymentStatus: deployment.paymentStatus ?? "pending",
+          chargedGhs: Number(deployment.chargedGhs ?? 0),
           deploymentId,
           serviceId,
           url: deployment.url ?? null,
@@ -793,9 +798,7 @@ if (deployment.provider === "scanty-manager") {
 
       try {
         serviceUrl =
-          (await getRenderServiceUrl(
-            serviceId
-          )) ?? serviceUrl;
+          (await getRenderServiceUrl(serviceId)) ?? serviceUrl;
       } catch (error) {
         console.error(
           "Render service URL lookup error:",
@@ -814,9 +817,7 @@ if (deployment.provider === "scanty-manager") {
               ? { providerDeploymentId }
               : {}),
             providerStatus,
-            ...(serviceUrl
-              ? { url: serviceUrl }
-              : {}),
+            ...(serviceUrl ? { url: serviceUrl } : {}),
             updatedAt: new Date(),
           },
         }
@@ -864,8 +865,7 @@ if (deployment.provider === "scanty-manager") {
           status: "stopped",
           providerStatus,
           paymentStatus:
-            deployment.paymentStatus ??
-            "pending",
+            deployment.paymentStatus ?? "pending",
           chargedGhs: Number(
             deployment.chargedGhs ?? 0
           ),
@@ -894,12 +894,8 @@ if (deployment.provider === "scanty-manager") {
     ) {
       const railway =
         await getRailwayServiceStatus(
-          String(
-            deployment.providerProjectId
-          ),
-          String(
-            deployment.providerEnvironmentId
-          ),
+          String(deployment.providerProjectId),
+          String(deployment.providerEnvironmentId),
           String(deployment.serviceId)
         );
 
@@ -928,19 +924,14 @@ if (deployment.provider === "scanty-manager") {
       if (deployment.providerDeploymentId) {
         const result =
           await getEnzonicDeployment(
-            String(
-              deployment.providerDeploymentId
-            )
+            String(deployment.providerDeploymentId)
           );
 
-        providerDeployment =
-          extractDeployment(result);
+        providerDeployment = extractDeployment(result);
       } else {
         const result =
           await getEnzonicDeployments(
-            String(
-              deployment.providerProjectId
-            )
+            String(deployment.providerProjectId)
           );
 
         const root = asObject(result);
@@ -955,25 +946,16 @@ if (deployment.provider === "scanty-manager") {
               : [];
 
         if (list.length > 0) {
-          providerDeployment = asObject(
-            list[0]
-          );
+          providerDeployment = asObject(list[0]);
         }
       }
 
-      if (
-        !Object.keys(providerDeployment).length
-      ) {
+      if (!Object.keys(providerDeployment).length) {
         return NextResponse.json({
           success: true,
-          status:
-            deployment.status ?? "building",
-          paymentStatus:
-            deployment.paymentStatus ??
-            "pending",
-          chargedGhs: Number(
-            deployment.chargedGhs ?? 0
-          ),
+          status: deployment.status ?? "building",
+          paymentStatus: deployment.paymentStatus ?? "pending",
+          chargedGhs: Number(deployment.chargedGhs ?? 0),
           deploymentId,
           url: deployment.url ?? null,
         });
@@ -1018,13 +1000,9 @@ if (deployment.provider === "scanty-manager") {
     return NextResponse.json({
       success: true,
       status: deployment.status ?? "unknown",
-      paymentStatus:
-        deployment.paymentStatus ?? "pending",
-      chargedGhs: Number(
-        deployment.chargedGhs ?? 0
-      ),
-      serviceId:
-        deployment.serviceId ?? null,
+      paymentStatus: deployment.paymentStatus ?? "pending",
+      chargedGhs: Number(deployment.chargedGhs ?? 0),
+      serviceId: deployment.serviceId ?? null,
       url: deployment.url ?? null,
       deploymentId,
     });
