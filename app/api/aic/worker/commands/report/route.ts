@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import {
@@ -141,11 +142,30 @@ export async function POST(request: NextRequest) {
               botUpdate.status = "ready";
             } else if (["stopped", "deleted"].includes(raw)) {
               botUpdate.status = raw;
-            } else if (["starting", "building", "queued", "created"].includes(raw)) {
+            } else if (
+              ["starting", "building", "queued", "created"].includes(raw)
+            ) {
               botUpdate.status = "building";
             }
 
             if (raw) botUpdate.providerStatus = raw;
+
+            const progress = Number(result?.progress);
+            if (Number.isFinite(progress)) {
+              botUpdate.progress = Math.max(0, Math.min(100, progress));
+            }
+
+            if (typeof result?.progressStage === "string") {
+              botUpdate.progressStage = result.progressStage.slice(0, 100);
+            }
+
+            if (result?.progressUpdatedAt) {
+              const progressDate = new Date(result.progressUpdatedAt);
+              if (!Number.isNaN(progressDate.getTime())) {
+                botUpdate.progressUpdatedAt = progressDate;
+              }
+            }
+
             break;
           }
         }
