@@ -221,6 +221,32 @@ export async function POST(request: NextRequest) {
     const extraEnv: Record<string, string> = {
       ...((bot.railwayEnvVars || {}) as Record<string, string>),
     };
+    if (bot.id === "scanty-md") {
+  if (!/^SCANTY-MD~[A-Za-z0-9_-]{40,}$/.test(sessionId)) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Invalid SCANTY MD Session ID. Generate a new one from the pairing site.",
+      },
+      { status: 400 }
+    );
+  }
+
+  const mongoUri = process.env.MONGO_URI?.trim();
+
+  if (!mongoUri) {
+    throw new Error(
+      "MONGO_URI is not configured for SCANTY MD deployments."
+    );
+  }
+
+  extraEnv.MONGO_URI = mongoUri;
+  extraEnv.MONGO_DB_NAME =
+    process.env.MONGO_DB_NAME?.trim() || "scanty_md_bot";
+
+  // Each customer's container loads only their own WhatsApp session.
+  extraEnv.MONGO_SESSION_ID = sessionId;
+}
 
     if (bot.id === "keith-md") {
       const mongoUri = process.env.MONGODB_URI?.trim();
