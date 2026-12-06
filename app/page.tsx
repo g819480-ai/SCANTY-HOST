@@ -223,9 +223,7 @@ export default async function DashboardPage() {
 
           <Link href="/#marketplace">
             ＋ Deploy a WhatsApp Bot
-       
-        </Link>
-      <DashboardLatency />
+          </Link>
         </section>
 
         <section className="stats" id="wallet">
@@ -276,6 +274,8 @@ export default async function DashboardPage() {
             <strong>{stoppedBots}</strong>
             <span>Not currently running</span>
           </article>
+
+          <DashboardLatency />
         </section>
 
         <section id="marketplace">
