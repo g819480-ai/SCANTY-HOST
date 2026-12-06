@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth";
 import { deleteRenderService } from "@/lib/render";
 import { managerRequest } from "@/lib/scanty-manager";
+import { enqueueAicCommand } from "@/lib/aic-queue";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -59,6 +60,79 @@ export async function POST(request: NextRequest) {
     }
 
     if (bot.provider === "scanty-manager") {
+      if (bot.managerProvider === "aic") {
+        if (bot.status === "deleting") {
+          return NextResponse.json({
+            success: true,
+            status: "deleting",
+            message: "Deletion is already queued or in progress.",
+          }, { status: 202 });
+        }
+
+        const now = new Date();
+
+        const transition = await db.collection("bots").updateOne(
+          {
+            _id: bot._id,
+            userId: user.id,
+            deploymentId,
+            status: { $nin: ["deleting", "deleted"] },
+          },
+          {
+            $set: {
+              status: "deleting",
+              providerStatus: "deleting",
+              updatedAt: now,
+            },
+          }
+        );
+
+        if (transition.modifiedCount !== 1) {
+          const latest = await db.collection("bots").findOne(
+            { _id: bot._id, userId: user.id, deploymentId },
+            { projection: { status: 1 } }
+          );
+
+          if (latest?.status === "deleting") {
+            return NextResponse.json({
+              success: true,
+              status: "deleting",
+              message: "Deletion is already queued or in progress.",
+            }, { status: 202 });
+          }
+
+          return NextResponse.json(
+            { success: false, error: "The deployment state changed. Please refresh and try again." },
+            { status: 409 }
+          );
+        }
+
+        await db.collection("aic_jobs").updateMany(
+          {
+            deploymentId,
+            status: "queued",
+          },
+          {
+            $set: {
+              status: "cancelled",
+              cancelReason: "Deployment deletion requested",
+              updatedAt: new Date(),
+            },
+            $unset: {
+              leaseUntil: "",
+            },
+          }
+        );
+
+        await enqueueAicCommand(db, deploymentId, "delete");
+
+        return NextResponse.json({
+          success: true,
+          status: "deleting",
+          message: "Deletion request accepted. Removing your bot container.",
+        }, { status: 202 });
+      }
+
       await managerRequest(
         `/api/bots/${encodeURIComponent(deploymentId)}`,
         { method: "DELETE" }, bot.managerProvider || "render"

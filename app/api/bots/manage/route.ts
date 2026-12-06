@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth";
 import { BOTS } from "@/lib/bots";
 import { managerRequest } from "@/lib/scanty-manager";
+import { enqueueAicCommand, waitForAicCommandResult } from "@/lib/aic-queue";
 import {
   getRenderEnvironmentVariables,
   updateRenderEnvironment,
@@ -74,8 +75,26 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { bot } = await getOwnedBot(request, deploymentId);
+    const { db: botDb, bot } = await getOwnedBot(request, deploymentId);
     const template = BOTS.find((item) => item.id === bot.botId);
+
+    if (bot.provider === "scanty-manager" && bot.managerProvider === "aic") {
+      const commandId = await enqueueAicCommand(botDb, deploymentId, "manage_get");
+      const result = await waitForAicCommandResult<any>(botDb, commandId, 12000);
+
+      if (result?.success === false) {
+        throw new Error(result.error || "Could not load bot configuration.");
+      }
+
+      return NextResponse.json({
+        success: true,
+        deploymentId,
+        name: result.name || bot.name,
+        sessionKey: result.sessionKey || template?.sessionEnvVar || "SESSION_ID",
+        pairingUrl: template?.pairingUrl || "",
+        envVars: Array.isArray(result.envVars) ? result.envVars : [],
+      });
+    }
 
     if (bot.provider === "scanty-manager") {
       const result = await managerRequest<{
@@ -176,6 +195,27 @@ export async function PUT(request: NextRequest) {
         { success: false, error: `${sessionKey} is required.` },
         { status: 400 }
       );
+    }
+
+    if (bot.provider === "scanty-manager" && bot.managerProvider === "aic") {
+      await enqueueAicCommand(db, deploymentId, "manage_update", { envVars });
+
+      await db.collection("bots").updateOne(
+        { _id: bot._id, userId: user.id, deploymentId },
+        {
+          $set: {
+            status: "building",
+            providerStatus: "restarting",
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      return NextResponse.json({
+        success: true,
+        status: "building",
+        message: "Variables saved. Your bot is restarting.",
+      }, { status: 202 });
     }
 
     if (bot.provider === "scanty-manager") {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enqueueAicCommand } from "@/lib/aic-queue";
 import { managerRequest } from "@/lib/scanty-manager";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
@@ -590,6 +591,78 @@ export async function GET(
     }
 // SCANTY HOST shared manager deployments.
 if (deployment.provider === "scanty-manager") {
+  if (deployment.managerProvider === "aic") {
+    const checkAfter = new Date(Date.now() - 15_000);
+
+    const claim = await db.collection("bots").updateOne(
+      {
+        deploymentId,
+        userId: user.id,
+        provider: "scanty-manager",
+        managerProvider: "aic",
+        $or: [
+          { statusCheckQueuedAt: { $exists: false } },
+          { statusCheckQueuedAt: { $lt: checkAfter } },
+        ],
+      },
+      {
+        $set: {
+          statusCheckQueuedAt: new Date(),
+        },
+      }
+    );
+
+    if (claim.modifiedCount === 1) {
+      const pending = await db.collection("aic_commands").findOne({
+        deploymentId,
+        status: { $in: ["queued", "processing"] },
+      });
+
+      if (!pending) {
+        await enqueueAicCommand(db, deploymentId, "status");
+      }
+    }
+
+    const raw = String(
+      deployment.providerStatus || deployment.status || "queued"
+    ).toLowerCase();
+
+    const status = String(
+      deployment.status || "building"
+    ).toLowerCase();
+
+    if (status === "ready") {
+      return handleProviderStatus(
+        db,
+        user.id,
+        deploymentId,
+        deployment,
+        raw,
+        deployment.url ?? null
+      );
+    }
+
+    await notifyStatusTransition(
+      user.id,
+      deploymentId,
+      deployment,
+      status
+    );
+
+    return NextResponse.json({
+      success: true,
+      status,
+      providerStatus: raw,
+      paymentStatus: deployment.paymentStatus || "paid",
+      chargedGhs: Number(deployment.chargedGhs ?? BOT_PRICE_GHS),
+      deploymentId,
+      url: deployment.url ?? null,
+      ...(deployment.deploymentError
+        ? { error: deployment.deploymentError }
+        : {}),
+    });
+  }
+
   const manager = await managerRequest<{
     success: boolean;
     status: string;

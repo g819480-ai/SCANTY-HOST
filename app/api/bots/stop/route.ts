@@ -1,6 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { managerRequest } from "@/lib/scanty-manager";
+import { enqueueAicCommand } from "@/lib/aic-queue";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
 import {
@@ -61,6 +62,27 @@ export async function POST(request: NextRequest) {
 
     // SCANTY HOST shared manager.
     if (bot.provider === "scanty-manager") {
+      if (bot.managerProvider === "aic") {
+        await enqueueAicCommand(db, deploymentId, "stop");
+
+        await db.collection("bots").updateOne(
+          { _id: bot._id, userId: user.id, deploymentId },
+          {
+            $set: {
+              status: "stopping",
+              providerStatus: "stopping",
+              updatedAt: new Date(),
+            },
+          }
+        );
+
+        return NextResponse.json({
+          success: true,
+          status: "stopping",
+          message: "Stop request accepted. Your bot is stopping.",
+        }, { status: 202 });
+      }
+
       await managerRequest(
         `/api/bots/${encodeURIComponent(deploymentId)}/stop`,
         { method: "POST" }, bot.managerProvider || "render"

@@ -316,7 +316,7 @@ export default function BotDeploymentPage() {
 
       const data = await response.json();
 
-      if (data.deploymentId) {
+      if (response.ok && data.success && data.deploymentId) {
         router.push(
           `/deploy/live/${encodeURIComponent(data.deploymentId)}`
         );

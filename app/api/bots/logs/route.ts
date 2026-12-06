@@ -1,6 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { managerRequest } from "@/lib/scanty-manager";
+import { enqueueAicCommand, waitForAicCommandResult } from "@/lib/aic-queue";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
 import {
@@ -57,6 +58,21 @@ export async function GET(request: NextRequest) {
         { success: false, error: "Bot not found." },
         { status: 404 }
       );
+    }
+
+    // AIC worker queue.
+    if (bot.provider === "scanty-manager" && bot.managerProvider === "aic") {
+      const commandId = await enqueueAicCommand(db, deploymentId, "logs");
+      const result = await waitForAicCommandResult<any>(db, commandId, 12000);
+
+      if (result?.success === false) {
+        throw new Error(result.error || "Could not retrieve bot logs.");
+      }
+
+      return NextResponse.json({
+        success: true,
+        logs: Array.isArray(result.logs) ? result.logs : [],
+      });
     }
 
     // SCANTY HOST shared manager.

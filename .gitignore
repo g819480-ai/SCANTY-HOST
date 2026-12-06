@@ -9,3 +9,5 @@ coverage/
 *.log
 *.backup-*
 .DS_Store
+.vercel
+.env*

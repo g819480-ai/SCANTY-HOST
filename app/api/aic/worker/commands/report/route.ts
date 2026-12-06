@@ -1,0 +1,180 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getDatabase } from "@/lib/mongodb";
+import {
+  authorizeAicWorker,
+  decryptAicPayload,
+} from "@/lib/aic-queue";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function POST(request: NextRequest) {
+  try {
+    if (!authorizeAicWorker(request)) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json();
+    const workerId = String(body.workerId || "").trim();
+    const commandId = String(body.commandId || "").trim();
+    const deploymentId = String(body.deploymentId || "").trim();
+    const outcome = String(body.outcome || "");
+    const encryptedResult = body.encryptedResult;
+
+    if (
+      !workerId ||
+      !commandId ||
+      !deploymentId ||
+      workerId.length > 100 ||
+      commandId.length > 150 ||
+      deploymentId.length > 150 ||
+      !["completed", "failed"].includes(outcome)
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Invalid command report" },
+        { status: 400 }
+      );
+    }
+
+    if (
+      !encryptedResult ||
+      typeof encryptedResult.iv !== "string" ||
+      typeof encryptedResult.data !== "string" ||
+      typeof encryptedResult.tag !== "string"
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Invalid encrypted result" },
+        { status: 400 }
+      );
+    }
+
+    decryptAicPayload(encryptedResult);
+
+    const db = await getDatabase();
+    const now = new Date();
+
+    const commandRecord = await db.collection("aic_commands").findOne({
+      commandId,
+      deploymentId,
+      workerId,
+      status: "processing",
+      leaseUntil: { $gt: now },
+    });
+
+    if (!commandRecord) {
+      return NextResponse.json(
+        { success: false, error: "Command not found or lease expired" },
+        { status: 409 }
+      );
+    }
+
+    const update = await db.collection("aic_commands").updateOne(
+      {
+        commandId,
+        deploymentId,
+        workerId,
+        status: "processing",
+        leaseUntil: { $gt: now },
+      },
+      {
+        $set: {
+          status: outcome,
+          encryptedResult,
+          completedAt: now,
+          updatedAt: now,
+        },
+        $unset: {
+          leaseUntil: "",
+        },
+      }
+    );
+
+    if (!update.matchedCount) {
+      return NextResponse.json(
+        { success: false, error: "Command lease expired during report" },
+        { status: 409 }
+      );
+    }
+
+    if (outcome === "completed") {
+      const result = decryptAicPayload<any>(encryptedResult);
+
+      if (result?.success !== false) {
+        const botUpdate: Record<string, any> = {
+          updatedAt: now,
+        };
+
+        switch (commandRecord.command) {
+          case "stop":
+            botUpdate.status = "stopped";
+            botUpdate.providerStatus = "stopped";
+            break;
+
+          case "delete":
+            botUpdate.status = "deleted";
+            botUpdate.providerStatus = "deleted";
+            botUpdate.serviceId = null;
+            botUpdate.url = null;
+            botUpdate.deletedAt = now;
+            break;
+
+          case "restart":
+          case "manage_update":
+            botUpdate.status = "building";
+            botUpdate.providerStatus = "restarting";
+            break;
+
+          case "status": {
+            const raw = String(
+              result?.containerState === "running"
+                ? "running"
+                : result?.status ||
+                  result?.providerStatus ||
+                  result?.containerState ||
+                  ""
+            ).toLowerCase();
+
+            if (["running", "ready", "online"].includes(raw)) {
+              botUpdate.status = "ready";
+            } else if (["stopped", "deleted"].includes(raw)) {
+              botUpdate.status = raw;
+            } else if (["starting", "building", "queued", "created"].includes(raw)) {
+              botUpdate.status = "building";
+            }
+
+            if (raw) botUpdate.providerStatus = raw;
+            break;
+          }
+        }
+
+        if (Object.keys(botUpdate).length > 1) {
+          await db.collection("bots").updateOne(
+            {
+              deploymentId,
+              provider: "scanty-manager",
+              managerProvider: "aic",
+              ...(commandRecord.command === "delete"
+                ? {}
+                : { status: { $nin: ["deleting", "deleted"] } }),
+            },
+            { $set: botUpdate }
+          );
+        }
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      commandId,
+    });
+  } catch (error) {
+    console.error("AIC command report error:", error);
+    return NextResponse.json(
+      { success: false, error: "Unable to report command result" },
+      { status: 500 }
+    );
+  }
+}

@@ -8,8 +8,8 @@ import {
 import { getUserById } from "@/lib/users";
 import { getDatabase } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
-import { managerRequest, selectManagerProvider } from "@/lib/scanty-manager";
-import { ObjectId } from "mongodb";
+import { managerRequest } from "@/lib/scanty-manager";
+import { encryptAicPayload } from "@/lib/aic-queue";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -21,9 +21,9 @@ async function reserveDeploymentFee(
   userId: string,
   deploymentId: string
 ): Promise<boolean> {
-  const result = await db.collection("users").updateOne(
+  const result = await db.collection<{ _id: string; balanceGhs?: number; reservedDeploymentIds?: string[]; refundedDeploymentIds?: string[] }>("users").updateOne(
     {
-      _id: new ObjectId(userId),
+      _id: userId,
       reservedDeploymentIds: { $ne: deploymentId },
       $expr: {
         $gte: [
@@ -46,9 +46,9 @@ async function refundDeploymentFee(
   userId: string,
   deploymentId: string
 ): Promise<boolean> {
-  const result = await db.collection("users").updateOne(
+  const result = await db.collection<{ _id: string; balanceGhs?: number; reservedDeploymentIds?: string[]; refundedDeploymentIds?: string[] }>("users").updateOne(
     {
-      _id: new ObjectId(userId),
+      _id: userId,
       reservedDeploymentIds: deploymentId,
       refundedDeploymentIds: { $ne: deploymentId },
     },
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
   let reservationMade = false;
   let deploymentRecordCreated = false;
   let managerRequestStarted = false;
-  let managerProvider: "render" | "northflank" | "aic" | undefined;
+  let managerProvider: "render" | "aic" | undefined;
 
   try {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -152,7 +152,7 @@ export async function POST(request: NextRequest) {
     }
 
     db = await getDatabase();
-    managerProvider = await selectManagerProvider(db);
+    managerProvider = "aic";
     deploymentId = randomUUID();
 
     reservationMade = await reserveDeploymentFee(
@@ -251,20 +251,55 @@ export async function POST(request: NextRequest) {
 
     managerRequestStarted = true;
 
-    const result = await managerRequest<{
+    let result: {
       success: boolean;
       deploymentId: string;
       status: string;
-    }>("/api/bots/create", {
-      method: "POST",
-      body: {
+    };
+
+    if (managerProvider === "aic") {
+      const jobId = randomUUID();
+      const encryptedPayload = encryptAicPayload({
         deploymentId,
         userId: user.id,
         botId: bot.id,
-        sessionId: sessionId.trim(),
+        sessionId,
         botConfig,
-      },
-    }, managerProvider);
+      });
+
+      await db.collection("aic_jobs").insertOne({
+        jobId,
+        deploymentId,
+        userId: user.id,
+        workerId: null,
+        status: "queued",
+        encryptedPayload,
+        attempts: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      result = {
+        success: true,
+        deploymentId,
+        status: "queued",
+      };
+    } else {
+      result = await managerRequest<{
+        success: boolean;
+        deploymentId: string;
+        status: string;
+      }>("/api/bots/create", {
+        method: "POST",
+        body: {
+          deploymentId,
+          userId: user.id,
+          botId: bot.id,
+          sessionId,
+          botConfig,
+        },
+      }, managerProvider);
+    }
 
     await db.collection("bots").updateOne(
       { deploymentId, userId: user.id },

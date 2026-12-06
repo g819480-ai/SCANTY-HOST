@@ -34,7 +34,9 @@ export async function getDashboardData(userId: string) {
       bot.providerProjectId ?? bot.serviceId ?? ""
     ).trim();
 
-    return providerId.length > 0 && !hiddenStatuses.has(status);
+    const isAicDeployment = String(bot.managerProvider ?? "").toLowerCase() === "aic" && String(bot.deploymentId ?? "").trim().length > 0;
+
+    return (isAicDeployment || providerId.length > 0) && !hiddenStatuses.has(status);
   });
 
   return {
