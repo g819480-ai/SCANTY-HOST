@@ -1,3 +1,4 @@
+
 import {
   createCipheriv,
   createDecipheriv,
@@ -74,19 +75,39 @@ export function authorizeAicWorker(request: NextRequest): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-
 export async function enqueueAicCommand(
   db: any,
   deploymentId: string,
   command: string,
   payload: unknown = {}
 ) {
+  const bot = await db.collection("bots").findOne(
+    {
+      deploymentId,
+      provider: "scanty-manager",
+      managerProvider: "aic",
+    },
+    {
+      projection: {
+        nodeId: 1,
+      },
+    }
+  );
+
+  // Preserve legacy deployment ownership.
+  // Bots without an assigned node remain on NODE-01.
+  const nodeId =
+    typeof bot?.nodeId === "string" && bot.nodeId.trim()
+      ? bot.nodeId.trim()
+      : "NODE-01";
+
   const commandId = randomUUID();
   const now = new Date();
 
   await db.collection("aic_commands").insertOne({
     commandId,
     deploymentId,
+    nodeId,
     command,
     encryptedPayload: encryptAicPayload(payload),
     status: "queued",
