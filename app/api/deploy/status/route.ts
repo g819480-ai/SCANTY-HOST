@@ -885,22 +885,39 @@ export async function GET(
       );
     }
 
-    // Existing Railway deployments.
+  
+    // Railway deployments (Keith).
     if (
       deployment.provider === "railway" &&
       deployment.serviceId &&
       deployment.providerEnvironmentId &&
       deployment.providerProjectId
     ) {
-      const railway =
-        await getRailwayServiceStatus(
-          String(deployment.providerProjectId),
-          String(deployment.providerEnvironmentId),
-          String(deployment.serviceId)
-        );
+      const railway = await getRailwayServiceStatus(
+        String(deployment.providerProjectId),
+        String(deployment.providerEnvironmentId),
+        String(deployment.serviceId)
+      );
 
       const providerStatus = String(
         railway?.status ?? "building"
+      );
+
+      // Keep the latest Railway deployment ID for logs and tracking.
+      await db.collection("bots").updateOne(
+        {
+          deploymentId,
+          userId: user.id,
+        },
+        {
+          $set: {
+            providerStatus,
+            ...(railway?.id
+              ? { providerDeploymentId: String(railway.id) }
+              : {}),
+            updatedAt: new Date(),
+          },
+        }
       );
 
       return handleProviderStatus(
@@ -912,6 +929,9 @@ export async function GET(
         deployment.url ?? null
       );
     }
+
+    
+      
 
     // Existing Enzonic deployments.
     if (
