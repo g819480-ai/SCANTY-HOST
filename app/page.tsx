@@ -413,19 +413,14 @@ export default async function DashboardPage() {
                             : "coming"
                         }
                       >
-                        {bot.status.toUpperCase()}
+                        {bot.status === "legacy_unmanaged"
+                          ? "UNMANAGED"
+                          : bot.status.toUpperCase()}
                       </span>
                     </div>
 
                     <h3>{bot.name}</h3>
                     <p>{bot.type}</p>
-
-                    {bot.serviceId && (
-                      <div className="bot-requirements">
-                        <small>SERVICE ID</small>
-                        <span>{bot.serviceId}</span>
-                      </div>
-                    )}
 
                     <div className="bot-requirements">
                       <small>HOSTING EXPIRY</small>

@@ -12,10 +12,6 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import { getRenderServiceLogs } from "@/lib/render";
-import {
-  getRailwayDeploymentLogs,
-  getRailwayServiceStatus,
-} from "@/lib/railway";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -112,70 +108,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         success: true,
         logs: Array.isArray(result.logs) ? result.logs : [],
-      });
-    }
-
-    // Railway logs for Keith deployments.
-    if (bot.provider === "railway") {
-      const serviceId = String(bot.serviceId || "").trim();
-      const environmentId = String(
-        bot.providerEnvironmentId || ""
-      ).trim();
-
-      const projectId = String(
-        bot.providerProjectId || ""
-      ).trim();
-
-      if (!serviceId || !environmentId || !projectId) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Railway service information is incomplete.",
-          },
-          { status: 400 }
-        );
-      }
-
-      // Prefer the deployment ID saved during deployment or restart.
-      let railwayDeploymentId = String(
-        bot.providerDeploymentId || ""
-      ).trim();
-
-      // If no deployment ID is saved, retrieve the latest one.
-      if (!railwayDeploymentId) {
-        const latest = await getRailwayServiceStatus(
-          projectId,
-          environmentId,
-          serviceId
-        );
-
-        railwayDeploymentId = String(latest?.id || "").trim();
-      }
-
-      if (!railwayDeploymentId) {
-        return NextResponse.json({
-          success: true,
-          logs: [],
-          message: "No Railway deployment logs are available yet.",
-        });
-      }
-
-      const railwayLogs = await getRailwayDeploymentLogs(
-        railwayDeploymentId,
-        100
-      );
-
-      const logs = Array.isArray(railwayLogs)
-        ? railwayLogs.map((entry) => ({
-            time: entry.timestamp,
-            message: entry.message,
-            severity: entry.severity,
-          }))
-        : [];
-
-      return NextResponse.json({
-        success: true,
-        logs,
       });
     }
 

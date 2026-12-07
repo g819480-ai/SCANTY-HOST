@@ -34,7 +34,9 @@ export async function getDashboardData(userId: string) {
       bot.providerProjectId ?? bot.serviceId ?? ""
     ).trim();
 
-    const isAicDeployment = String(bot.managerProvider ?? "").toLowerCase() === "aic" && String(bot.deploymentId ?? "").trim().length > 0;
+    const isAicDeployment =
+      String(bot.managerProvider ?? "").toLowerCase() === "aic" &&
+      String(bot.deploymentId ?? "").trim().length > 0;
 
     return (isAicDeployment || providerId.length > 0) && !hiddenStatuses.has(status);
   });
@@ -42,21 +44,24 @@ export async function getDashboardData(userId: string) {
   return {
     walletBalance: Number(user?.balanceGhs ?? 0),
 
-    bots: bots.map((bot) => ({
-      id: String(bot._id ?? bot.deploymentId),
-      deploymentId: String(bot.deploymentId ?? ""),
-      name: String(bot.name ?? ""),
-      type: String(bot.type ?? ""),
-      status: String(bot.status ?? "unknown"),
-      provider: String(bot.provider ?? "railway"),
-      providerStatus: String(bot.providerStatus ?? ""),
-      serviceId: String(
-        bot.serviceId ?? bot.providerProjectId ?? ""
-      ),
-      url: String(bot.url ?? ""),
-      providerProjectId: bot.providerProjectId ?? null,
-      createdAt: bot.createdAt ?? null,
-      expiresAt: bot.expiresAt ?? null,
-    })),
+    bots: bots.map((bot) => {
+      const isManaged =
+        String(bot.managerProvider ?? "").toLowerCase() === "aic" ||
+        bot.provider === "scanty-manager" ||
+        bot.provider === "render";
+
+      return {
+        id: String(bot._id ?? bot.deploymentId),
+        deploymentId: String(bot.deploymentId ?? ""),
+        name: String(bot.name ?? ""),
+        type: String(bot.type ?? ""),
+        status: isManaged
+          ? String(bot.status ?? "unknown")
+          : "legacy_unmanaged",
+        url: isManaged ? String(bot.url ?? "") : "",
+        createdAt: bot.createdAt ?? null,
+        expiresAt: bot.expiresAt ?? null,
+      };
+    }),
   };
 }

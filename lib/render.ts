@@ -107,18 +107,6 @@ export type RenderEnvironmentVariable = {
   value: string;
 };
 
-export type CreateRenderServiceOptions = {
-  name: string;
-  repoFullName: string;
-  branch?: string;
-  buildCommand?: string;
-  startCommand?: string;
-  envVars?: RenderEnvironmentVariable[];
-  autoDeploy?: boolean;
-  plan?: string;
-  region?: string;
-};
-
 export type RenderService = {
   id?: string;
   name?: string;
@@ -160,82 +148,6 @@ function getServiceUrl(
   return typeof url === "string" && url
     ? url
     : null;
-}
-
-/**
- * Create a Render Web Service.
- */
-export async function createRenderService(
-  options: CreateRenderServiceOptions
-): Promise<RenderService> {
-  const {
-    name,
-    repoFullName,
-    branch = "main",
-    buildCommand = "npm install",
-    startCommand = "npm start",
-    envVars = [],
-    autoDeploy = true,
-    plan = "free",
-    region = "oregon",
-  } = options;
-
-  const [githubOwner, githubRepo] =
-    repoFullName.split("/");
-
-  if (!githubOwner || !githubRepo) {
-    throw new Error(
-      "Invalid GitHub repository. Expected owner/repository."
-    );
-  }
-
-  const body = {
-    type: "web_service",
-    name,
-    ownerId: getRenderOwnerId(),
-    repo: `https://github.com/${githubOwner}/${githubRepo}`,
-    branch,
-    autoDeployTrigger: autoDeploy ? "commit" : "off",
-    serviceDetails: {
-      runtime: "node",
-      envSpecificDetails: {
-        buildCommand,
-        startCommand,
-      },
-      plan,
-      region,
-      numInstances: 1,
-    },
-    envVars: envVars.map(({ key, value }) => ({
-      key,
-      value,
-    })),
-  };
-
-  const response = await renderRequest<unknown>(
-    "/services",
-    {
-      method: "POST",
-      body: JSON.stringify(body),
-    }
-  );
-
-  const root = asObject(response);
-  const service = unwrapService(response);
-
-  if (!service.id) {
-    throw new Error(
-      "Render response did not contain a service ID."
-    );
-  }
-
-  return {
-    ...service,
-    initialDeployId:
-      typeof root.deployId === "string"
-        ? root.deployId
-        : undefined,
-  };
 }
 
 /**
@@ -404,46 +316,6 @@ export function normalizeRenderDeploymentStatus(
   }
 
   return "building";
-}
-
-/**
- * Create a Render service and retrieve its initial deployment.
- */
-export async function deployToRender(
-  options: CreateRenderServiceOptions
-) {
-  const service = await createRenderService(options);
-
-  const serviceId = service.id;
-
-  if (!serviceId) {
-    throw new Error(
-      "Render created a response without a service ID."
-    );
-  }
-
-  let deployment: RenderDeployment | null = null;
-
-  if (service.initialDeployId) {
-    deployment = await getRenderDeployment(
-      serviceId,
-      service.initialDeployId
-    ).catch(() => null);
-  }
-
-  if (!deployment) {
-    deployment = await getLatestRenderDeployment(
-      serviceId
-    ).catch(() => null);
-  }
-
-  return {
-    service,
-    serviceId,
-    deployment,
-    deploymentId: deployment?.id || service.initialDeployId || null,
-    url: getServiceUrl(service),
-  };
 }
 
 /**

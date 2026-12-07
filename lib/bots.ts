@@ -22,7 +22,7 @@ export type Bot = {
 
   startCommand?: string;
   buildCommand?: string;
-  railwayEnvVars?: Record<string, string>;
+  extraEnvVars?: Record<string, string>;
 };
 
 const HOST_PRICE_GHS = 10;
@@ -63,7 +63,7 @@ export const BOTS: Bot[] = [
     startCommand: "node index.js",
     pairingUrl: "https://pro.bwmxmd.co.ke/pair",
     sessionEnvVar: "SESSION",
-    railwayEnvVars: {
+    extraEnvVars: {
       MODE: "public",
       TIME_ZONE: "Africa/Accra",
     },
@@ -87,7 +87,7 @@ export const BOTS: Bot[] = [
     sessionEnvVar: "SESSION_ID",
     startCommand: "node index.js",
     buildCommand: "npm install",
-    railwayEnvVars: {
+    extraEnvVars: {
       MODE: "public",
       TIME_ZONE: "Africa/Accra",
     },
@@ -146,7 +146,7 @@ export const BOTS: Bot[] = [
     pairingUrl: "https://toxicx.tech/pair",
     sessionEnvVar: "SESSION",
     startCommand: "node index.js",
-    railwayEnvVars: {
+    extraEnvVars: {
       DEVICE: "default",
     },
   },
@@ -184,7 +184,7 @@ export const BOTS: Bot[] = [
     pairingUrl: "https://session.gifted.co.ke/",
     sessionEnvVar: "SESSION_ID",
     startCommand: "node index.js",
-    railwayEnvVars: {
+    extraEnvVars: {
       MODE: "public",
       TIME_ZONE: "Africa/Accra",
     },
@@ -206,7 +206,7 @@ export const BOTS: Bot[] = [
     pairingUrl: "https://mega-pairing.onrender.com",
     sessionEnvVar: "SESSION_ID",
     startCommand: "node index.js",
-    railwayEnvVars: {
+    extraEnvVars: {
       OWNER_NUMBER: "",
       BOT_NAME: "MEGA-MD",
       BOT_OWNER: "SCANTY HOST",
@@ -231,7 +231,7 @@ export const BOTS: Bot[] = [
     branch: "main",
     pairingUrl: "https://ultra-guru-pair-1.onrender.com/pair",
     sessionEnvVar: "SESSION_ID",
-    railwayEnvVars: {
+    extraEnvVars: {
       MODE: "public",
       TIME_ZONE: "Africa/Accra",
     },
@@ -250,7 +250,7 @@ export const BOTS: Bot[] = [
     status: "maintenance",
     pairingUrl: "https://ultra-guru-pair-1.onrender.com/pair",
     sessionEnvVar: "SESSION_ID",
-    railwayEnvVars: {
+    extraEnvVars: {
       MODE: "public",
       TIME_ZONE: "Africa/Accra",
     },
@@ -281,7 +281,7 @@ export function getBotById(id: string) {
 }
 
 function envRepository(botId: string) {
-  const key = `RAILWAY_${botId
+  const key = `BOT_${botId
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "_")}_REPO`;
 

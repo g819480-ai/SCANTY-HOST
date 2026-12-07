@@ -35,8 +35,6 @@ export default async function MyBotsPage() {
     name: bot.name,
     type: bot.type,
     status: bot.status,
-    provider: bot.provider,
-    serviceId: bot.serviceId,
     url: bot.url,
     createdAt: bot.createdAt
       ? new Date(bot.createdAt).toISOString()

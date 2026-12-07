@@ -12,8 +12,6 @@ type Bot = {
   name: string;
   type: string;
   status: string;
-  provider: string;
-  serviceId: string;
   url: string;
   createdAt: string | null;
   expiresAt: string | null;
@@ -71,6 +69,7 @@ export default function MyBotsManager({
   function statusLabel(status: string) {
     const value = status.toLowerCase();
 
+    if (value === "legacy_unmanaged") return "UNMANAGED";
     if (["ready", "live", "running", "online"].includes(value)) return "LIVE";
     if (["stopped", "suspended"].includes(value)) return "STOPPED";
     if (["failed", "error"].includes(value)) return "FAILED";
@@ -82,6 +81,7 @@ export default function MyBotsManager({
   function statusClass(status: string) {
     const value = status.toLowerCase();
 
+    if (value === "legacy_unmanaged") return "failed";
     if (["ready", "live", "running", "online"].includes(value)) return "live";
     if (["stopped", "suspended"].includes(value)) return "stopped";
     if (["failed", "error"].includes(value)) return "failed";

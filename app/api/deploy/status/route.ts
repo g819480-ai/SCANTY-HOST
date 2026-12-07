@@ -8,16 +8,8 @@ import {
   SESSION_COOKIE,
   verifySessionToken,
 } from "@/lib/auth";
-import {
-  getRailwayServiceStatus,
-  createRailwayDomain,
-} from "@/lib/railway";
 import { createUptimeMonitor } from "@/lib/uptimerobot";
 import { createNotification } from "@/lib/engagement";
-import {
-  getEnzonicDeployment,
-  getEnzonicDeployments,
-} from "@/lib/enzonic";
 import {
   getLatestRenderDeployment,
   getRenderDeployment,
@@ -80,60 +72,6 @@ function normalizeStatus(value: unknown): string {
   }
 
   return "building";
-}
-
-function asObject(
-  value: unknown
-): Record<string, unknown> {
-  return value &&
-    typeof value === "object" &&
-    !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-function extractDeployment(
-  value: unknown
-): Record<string, unknown> {
-  const root = asObject(value);
-  const data = asObject(root.data);
-  const deployment = asObject(data.deployment);
-
-  if (Object.keys(deployment).length) {
-    return deployment;
-  }
-
-  const rootDeployment = asObject(root.deployment);
-
-  if (Object.keys(rootDeployment).length) {
-    return rootDeployment;
-  }
-
-  return Object.keys(data).length ? data : root;
-}
-
-function extractStatus(
-  value: Record<string, unknown>
-): string {
-  return String(
-    value.status ??
-      value.state ??
-      value.deployment_status ??
-      value.phase ??
-      "building"
-  );
-}
-
-function extractUrl(
-  value: Record<string, unknown>
-): string | null {
-  const url =
-    value.url ??
-    value.deployment_url ??
-    value.public_url ??
-    value.domain;
-
-  return typeof url === "string" ? url : null;
 }
 
 async function notifyStatusTransition(
@@ -888,187 +826,17 @@ export async function GET(
       );
     }
 
-    // Railway deployments (Keith).
-    if (
-      deployment.provider === "railway" &&
-      deployment.serviceId &&
-      deployment.providerEnvironmentId &&
-      deployment.providerProjectId
-    ) {
-      const serviceId = String(deployment.serviceId);
-      const environmentId = String(
-        deployment.providerEnvironmentId
-      );
-      const projectId = String(deployment.providerProjectId);
-
-      const railway = await getRailwayServiceStatus(
-        projectId,
-        environmentId,
-        serviceId
-      );
-
-      const providerStatus = String(
-        railway?.status ?? "building"
-      );
-
-      let serviceUrl: string | null =
-        deployment.url ?? null;
-
-      // Recover the public domain if initial creation failed.
-      if (!serviceUrl) {
-        try {
-          const domain = await createRailwayDomain(
-            serviceId,
-            environmentId
-          );
-
-          if (domain) {
-            serviceUrl = domain.startsWith("http")
-              ? domain
-              : `https://${domain}`;
-          }
-        } catch (error) {
-          console.error(
-            "Railway domain recovery error:",
-            error
-          );
-        }
-      }
-
-      await db.collection("bots").updateOne(
-        {
-          deploymentId,
-          userId: user.id,
-        },
-        {
-          $set: {
-            providerStatus,
-            ...(railway?.id
-              ? { providerDeploymentId: String(railway.id) }
-              : {}),
-            ...(serviceUrl ? { url: serviceUrl } : {}),
-            updatedAt: new Date(),
-          },
-        }
-      );
-
-      // Create the uptime monitor only after the bot is live.
-      if (
-        normalizeStatus(providerStatus) === "ready" &&
-        serviceUrl &&
-        !deployment.uptimeMonitorId
-      ) {
-        await retryUptimeRobot(
-          db,
-          deployment,
-          user.id,
-          deploymentId,
-          serviceUrl
-        );
-      }
-
-      return handleProviderStatus(
-        db,
-        user.id,
-        deploymentId,
-        deployment,
-        providerStatus,
-        serviceUrl
-      );
-    }
-
-    // Existing Enzonic deployments.
-    if (
-      deployment.provider === "enzonic" &&
-      deployment.providerProjectId
-    ) {
-      let providerDeployment:
-        Record<string, unknown> = {};
-
-      if (deployment.providerDeploymentId) {
-        const result =
-          await getEnzonicDeployment(
-            String(deployment.providerDeploymentId)
-          );
-
-        providerDeployment = extractDeployment(result);
-      } else {
-        const result =
-          await getEnzonicDeployments(
-            String(deployment.providerProjectId)
-          );
-
-        const root = asObject(result);
-        const data = asObject(root.data);
-
-        const list = Array.isArray(result)
-          ? result
-          : Array.isArray(root.deployments)
-            ? root.deployments
-            : Array.isArray(data.deployments)
-              ? data.deployments
-              : [];
-
-        if (list.length > 0) {
-          providerDeployment = asObject(list[0]);
-        }
-      }
-
-      if (!Object.keys(providerDeployment).length) {
-        return NextResponse.json({
-          success: true,
-          status: deployment.status ?? "building",
-          paymentStatus: deployment.paymentStatus ?? "pending",
-          chargedGhs: Number(deployment.chargedGhs ?? 0),
-          deploymentId,
-          url: deployment.url ?? null,
-        });
-      }
-
-      const providerStatus =
-        extractStatus(providerDeployment);
-
-      const providerUrl =
-        extractUrl(providerDeployment);
-
-      const providerDeploymentId =
-        providerDeployment.id ??
-        providerDeployment.deployment_id;
-
-      if (providerDeploymentId) {
-        await db.collection("bots").updateOne(
-          {
-            deploymentId,
-            userId: user.id,
-          },
-          {
-            $set: {
-              providerDeploymentId: String(
-                providerDeploymentId
-              ),
-            },
-          }
-        );
-      }
-
-      return handleProviderStatus(
-        db,
-        user.id,
-        deploymentId,
-        deployment,
-        providerStatus,
-        providerUrl
-      );
-    }
-
+    // Records from providers no longer managed by SCANTY HOST remain untouched.
+    // Never infer that a legacy deployment is live or route it to another manager.
     return NextResponse.json({
       success: true,
-      status: deployment.status ?? "unknown",
+      status: "legacy_unmanaged",
+      providerStatus: "legacy_unmanaged",
       paymentStatus: deployment.paymentStatus ?? "pending",
       chargedGhs: Number(deployment.chargedGhs ?? 0),
-      serviceId: deployment.serviceId ?? null,
-      url: deployment.url ?? null,
       deploymentId,
+      url: null,
+      message: "This legacy deployment is not managed by SCANTY HOST. Contact support for help.",
     });
   } catch (error) {
     console.error(

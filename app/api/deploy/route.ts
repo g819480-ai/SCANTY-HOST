@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -9,16 +8,6 @@ import { getUserById } from "@/lib/users";
 import { getDatabase } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
 import { encryptAicPayload } from "@/lib/aic-queue";
-import {
-  getRailwayProject,
-  createRailwayService,
-  connectRailwayService,
-  updateRailwayService,
-  setRailwayVariables,
-  commitRailwayChanges,
-  deployRailwayService,
-  createRailwayDomain,
-} from "@/lib/railway";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -88,7 +77,6 @@ export async function POST(request: NextRequest) {
   let reservationMade = false;
   let deploymentRecordCreated = false;
   let providerRequestStarted = false;
-  let isKeithDeployment = false;
 
   try {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -171,50 +159,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    isKeithDeployment = bot.id === "keith-md";
-
-    // Verify the shared Railway project and environment before charging.
-    let railwayProjectId = "";
-    let railwayEnvironmentId = "";
-
-    if (isKeithDeployment) {
-      railwayProjectId =
-        process.env.RAILWAY_PROJECT_ID?.trim() || "";
-      railwayEnvironmentId =
-        process.env.RAILWAY_ENVIRONMENT_ID?.trim() || "";
-
-      if (!railwayProjectId || !railwayEnvironmentId) {
-        throw new Error(
-          "Railway project settings are missing from Vercel."
-        );
-      }
-
-      const railwayProject =
-        await getRailwayProject(railwayProjectId);
-
-      if (!railwayProject || railwayProject.id !== railwayProjectId) {
-        throw new Error(
-          "The configured shared Railway project could not be found."
-        );
-      }
-
-      const environments =
-        railwayProject.environments?.edges?.map(
-          (edge) => edge.node
-        ) || [];
-
-      const environmentExists = environments.some(
-        (environment) =>
-          environment.id === railwayEnvironmentId
-      );
-
-      if (!environmentExists) {
-        throw new Error(
-          "The Railway environment ID does not belong to the configured project."
-        );
-      }
-    }
-
     db = await getDatabase();
     deploymentId = randomUUID();
 
@@ -237,8 +181,7 @@ export async function POST(request: NextRequest) {
 
     const createdAt = new Date();
     const expiresAt = new Date(
-      createdAt.getTime() +
-        DEPLOYMENT_DAYS * 24 * 60 * 60 * 1000
+      createdAt.getTime() + DEPLOYMENT_DAYS * 24 * 60 * 60 * 1000
     );
 
     const serviceName = projectName
@@ -248,41 +191,25 @@ export async function POST(request: NextRequest) {
       .replace(/^-|-$/g, "")
       .slice(0, 40) || "scanty-bot";
 
-    const provider = isKeithDeployment
-      ? "railway"
-      : "scanty-manager";
-
     await db.collection("bots").insertOne({
       deploymentId,
       userId: user.id,
       botId: bot.id,
       name: projectName,
       type: bot.name,
-
       status: "provisioning",
-      provider,
-      ...(isKeithDeployment
-        ? {}
-        : { managerProvider: "aic" }),
-
-      providerProjectId: isKeithDeployment
-        ? railwayProjectId
-        : null,
-      providerEnvironmentId: isKeithDeployment
-        ? railwayEnvironmentId
-        : null,
+      provider: "scanty-manager",
+      managerProvider: "aic",
       serviceId: null,
       providerDeploymentId: null,
-
+      managerDeploymentId: deploymentId,
       appName: serviceName,
       templateId: bot.id,
       repository,
       branch: bot.branch || "main",
-
       priceGhs: BOT_PRICE_GHS,
       chargedGhs: BOT_PRICE_GHS,
       paymentStatus: "paid",
-
       days: DEPLOYMENT_DAYS,
       createdAt,
       expiresAt,
@@ -292,7 +219,7 @@ export async function POST(request: NextRequest) {
     deploymentRecordCreated = true;
 
     const extraEnv: Record<string, string> = {
-      ...((bot.railwayEnvVars || {}) as Record<string, string>),
+      ...(bot.extraEnvVars || {}),
     };
 
     if (bot.id === "scanty-md") {
@@ -343,134 +270,7 @@ export async function POST(request: NextRequest) {
       extraEnv,
     };
 
-    providerRequestStarted = true;
-
-    // KEITH: create an independent service inside the shared Railway project.
-    if (isKeithDeployment) {
-      const uniqueServiceName =
-        `${serviceName}-${deploymentId.slice(0, 6)}`;
-
-      const railwayService = await createRailwayService(
-        railwayProjectId,
-        uniqueServiceName,
-        repository
-      );
-
-      await db.collection("bots").updateOne(
-        { deploymentId, userId: user.id },
-        {
-          $set: {
-            serviceId: railwayService.id,
-            appName: uniqueServiceName,
-            status: "provisioning",
-            updatedAt: new Date(),
-          },
-        }
-      );
-
-      await connectRailwayService(
-        railwayService.id,
-        repository,
-        bot.branch || "main"
-      );
-
-      await updateRailwayService(
-        railwayService.id,
-        railwayEnvironmentId,
-        {
-          buildCommand: bot.buildCommand || "npm install",
-          startCommand: bot.startCommand || "npm start",
-        }
-      );
-
-      const railwayVariables: Record<string, string> = {
-        ...extraEnv,
-        [bot.sessionEnvVar || "SESSION"]: sessionId,
-      };
-
-      await setRailwayVariables(
-        railwayProjectId,
-        railwayEnvironmentId,
-        railwayService.id,
-        railwayVariables
-      );
-
-      await commitRailwayChanges(railwayEnvironmentId);
-
-      const providerDeploymentId =
-        await deployRailwayService(
-          railwayService.id,
-          railwayEnvironmentId
-        );
-
-      await db.collection("bots").updateOne(
-        { deploymentId, userId: user.id },
-        {
-          $set: {
-            status: "queued",
-            provider: "railway",
-            serviceId: railwayService.id,
-            providerDeploymentId,
-            providerProjectId: railwayProjectId,
-            providerEnvironmentId: railwayEnvironmentId,
-            providerStatus: "building",
-            appName: uniqueServiceName,
-            updatedAt: new Date(),
-          },
-        }
-      );
-
-      let serviceUrl: string | null = null;
-
-      try {
-        serviceUrl = await createRailwayDomain(
-          railwayService.id,
-          railwayEnvironmentId
-        );
-
-        if (serviceUrl) {
-          await db.collection("bots").updateOne(
-            { deploymentId, userId: user.id },
-            {
-              $set: {
-                url: serviceUrl.startsWith("http")
-                  ? serviceUrl
-                  : `https://${serviceUrl}`,
-                updatedAt: new Date(),
-              },
-            }
-          );
-        }
-      } catch (domainError) {
-        console.error(
-          "Railway domain creation could not be confirmed:",
-          domainError
-        );
-      }
-
-      return NextResponse.json({
-        success: true,
-        deploymentId,
-        provider: "railway",
-        serviceId: railwayService.id,
-        appName: uniqueServiceName,
-        status: "queued",
-        paymentStatus: "paid",
-        chargedGhs: BOT_PRICE_GHS,
-        chargePending: false,
-        days: DEPLOYMENT_DAYS,
-        expiresAt: expiresAt.toISOString(),
-        url: serviceUrl
-          ? serviceUrl.startsWith("http")
-            ? serviceUrl
-            : `https://${serviceUrl}`
-          : null,
-      });
-    }
-
-    // All non-Keith bots continue using the AIC VPS deployment queue.
     const jobId = randomUUID();
-
     const encryptedPayload = encryptAicPayload({
       deploymentId,
       userId: user.id,
@@ -478,6 +278,8 @@ export async function POST(request: NextRequest) {
       sessionId,
       botConfig,
     });
+
+    providerRequestStarted = true;
 
     await db.collection("aic_jobs").insertOne({
       jobId,
@@ -568,12 +370,8 @@ export async function POST(request: NextRequest) {
           {
             $set: {
               status: "deployment_unknown",
-              provider: isKeithDeployment
-                ? "railway"
-                : "scanty-manager",
-              ...(isKeithDeployment
-                ? {}
-                : { managerProvider: "aic" }),
+              provider: "scanty-manager",
+              managerProvider: "aic",
               paymentStatus: "paid",
               chargedGhs: BOT_PRICE_GHS,
               deploymentError: errorMessage,
@@ -600,7 +398,7 @@ export async function POST(request: NextRequest) {
             ? BOT_PRICE_GHS
             : 0,
         error: providerRequestStarted
-          ? "The provider response could not be confirmed. Your payment is reserved while we check the deployment. Do not retry yet."
+          ? "The deployment queue response could not be confirmed. Your payment is reserved while we check the deployment. Do not retry yet."
           : errorMessage,
       },
       { status: 502 }

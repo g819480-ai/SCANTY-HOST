@@ -9,7 +9,6 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import { triggerRenderDeployment } from "@/lib/render";
-import { deployRailwayService } from "@/lib/railway";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -116,52 +115,6 @@ export async function POST(request: NextRequest) {
         providerStatus,
         message: "Restart request accepted by SCANTY HOST Manager.",
       });
-    }
-
-    // Railway support for Keith deployments.
-    if (bot.provider === "railway") {
-      const serviceId = String(bot.serviceId || "").trim();
-      const environmentId = String(
-        bot.providerEnvironmentId || ""
-      ).trim();
-
-      if (!serviceId || !environmentId) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Railway service or environment information is missing.",
-          },
-          { status: 400 }
-        );
-      }
-
-      const railwayDeploymentId = await deployRailwayService(
-        serviceId,
-        environmentId
-      );
-
-      await db.collection("bots").updateOne(
-        {
-          _id: bot._id,
-          userId: user.id,
-          deploymentId,
-        },
-        {
-          $set: {
-            status: "building",
-            providerStatus: "building",
-            providerDeploymentId: railwayDeploymentId,
-            updatedAt: new Date(),
-          },
-        }
-      );
-
-      return NextResponse.json({
-        success: true,
-        status: "building",
-        providerStatus: "building",
-        message: "Restart request accepted by Railway.",
-      }, { status: 202 });
     }
 
     // Existing Render support.

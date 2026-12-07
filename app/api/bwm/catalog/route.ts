@@ -61,7 +61,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        provider: "railway",
         currency: "GHS",
         pricing: catalogue,
         templates: catalogue,
