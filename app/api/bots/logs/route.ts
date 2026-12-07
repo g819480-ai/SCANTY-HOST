@@ -1,7 +1,10 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { managerRequest } from "@/lib/scanty-manager";
-import { enqueueAicCommand, waitForAicCommandResult } from "@/lib/aic-queue";
+import {
+  enqueueAicCommand,
+  waitForAicCommandResult,
+} from "@/lib/aic-queue";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
 import {
@@ -9,6 +12,10 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import { getRenderServiceLogs } from "@/lib/render";
+import {
+  getRailwayDeploymentLogs,
+  getRailwayServiceStatus,
+} from "@/lib/railway";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -61,12 +68,26 @@ export async function GET(request: NextRequest) {
     }
 
     // AIC worker queue.
-    if (bot.provider === "scanty-manager" && bot.managerProvider === "aic") {
-      const commandId = await enqueueAicCommand(db, deploymentId, "logs");
-      const result = await waitForAicCommandResult<any>(db, commandId, 12000);
+    if (
+      bot.provider === "scanty-manager" &&
+      bot.managerProvider === "aic"
+    ) {
+      const commandId = await enqueueAicCommand(
+        db,
+        deploymentId,
+        "logs"
+      );
+
+      const result = await waitForAicCommandResult<any>(
+        db,
+        commandId,
+        12000
+      );
 
       if (result?.success === false) {
-        throw new Error(result.error || "Could not retrieve bot logs.");
+        throw new Error(
+          result.error || "Could not retrieve bot logs."
+        );
       }
 
       return NextResponse.json({
@@ -84,12 +105,77 @@ export async function GET(request: NextRequest) {
         }>;
       }>(
         `/api/bots/${encodeURIComponent(deploymentId)}/logs`,
-        {}, bot.managerProvider || "render"
+        {},
+        bot.managerProvider || "render"
       );
 
       return NextResponse.json({
         success: true,
         logs: Array.isArray(result.logs) ? result.logs : [],
+      });
+    }
+
+    // Railway logs for Keith deployments.
+    if (bot.provider === "railway") {
+      const serviceId = String(bot.serviceId || "").trim();
+      const environmentId = String(
+        bot.providerEnvironmentId || ""
+      ).trim();
+
+      const projectId = String(
+        bot.providerProjectId || ""
+      ).trim();
+
+      if (!serviceId || !environmentId || !projectId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Railway service information is incomplete.",
+          },
+          { status: 400 }
+        );
+      }
+
+      // Prefer the deployment ID saved during deployment or restart.
+      let railwayDeploymentId = String(
+        bot.providerDeploymentId || ""
+      ).trim();
+
+      // If no deployment ID is saved, retrieve the latest one.
+      if (!railwayDeploymentId) {
+        const latest = await getRailwayServiceStatus(
+          projectId,
+          environmentId,
+          serviceId
+        );
+
+        railwayDeploymentId = String(latest?.id || "").trim();
+      }
+
+      if (!railwayDeploymentId) {
+        return NextResponse.json({
+          success: true,
+          logs: [],
+          message: "No Railway deployment logs are available yet.",
+        });
+      }
+
+      const railwayLogs = await getRailwayDeploymentLogs(
+        railwayDeploymentId,
+        100
+      );
+
+      const logs = Array.isArray(railwayLogs)
+        ? railwayLogs.map((entry) => ({
+            time: entry.timestamp,
+            message: entry.message,
+            severity: entry.severity,
+          }))
+        : [];
+
+      return NextResponse.json({
+        success: true,
+        logs,
       });
     }
 
