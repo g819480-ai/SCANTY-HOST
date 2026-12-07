@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import AddDaysButton from "@/components/add-days-button";
+import DeleteBotButton from "@/components/delete-bot-button";
 
 type Bot = {
   id: string;
@@ -30,7 +31,6 @@ export default function MyBotsManager({
 
   const filteredBots = useMemo(() => {
     const query = search.toLowerCase().trim();
-
     if (!query) return bots;
 
     return bots.filter((bot) =>
@@ -61,7 +61,9 @@ export default function MyBotsManager({
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "Expiry unavailable";
 
-    const days = Math.ceil((date.getTime() - Date.now()) / 86400000);
+    const days = Math.ceil(
+      (date.getTime() - Date.now()) / 86400000
+    );
 
     return days <= 0 ? "Expired" : `${days} days left`;
   }
@@ -72,6 +74,7 @@ export default function MyBotsManager({
     if (["ready", "live", "running", "online"].includes(value)) return "LIVE";
     if (["stopped", "suspended"].includes(value)) return "STOPPED";
     if (["failed", "error"].includes(value)) return "FAILED";
+    if (value === "deleting") return "DELETING";
 
     return "BUILDING";
   }
@@ -101,7 +104,11 @@ export default function MyBotsManager({
   ) {
     const isRestart = action === "restart";
 
-    if (!window.confirm(isRestart ? "Restart this bot?" : "Stop this bot?")) {
+    if (
+      !window.confirm(
+        isRestart ? "Restart this bot?" : "Stop this bot?"
+      )
+    ) {
       return;
     }
 
@@ -562,7 +569,9 @@ export default function MyBotsManager({
           {bots.length === 0
             ? "Your deployed bots will appear here."
             : "Try another search."}
-          <p><Link href="/#marketplace">Deploy a bot →</Link></p>
+          <p>
+            <Link href="/#marketplace">Deploy a bot →</Link>
+          </p>
         </div>
       ) : (
         <div className="bot-list">
@@ -651,6 +660,11 @@ export default function MyBotsManager({
                     Support
                   </Link>
                 </div>
+
+                <DeleteBotButton
+                  deploymentId={bot.deploymentId}
+                  botName={bot.name}
+                />
 
                 {bot.url && (
                   <a
