@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { getDatabase } from "@/lib/mongodb";
@@ -31,31 +32,62 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const workerId = String(body.workerId || "").trim();
+    const nodeId = String(body.nodeId || "").trim();
 
-    if (!workerId || workerId.length > 100) {
+    if (
+      !workerId ||
+      workerId.length > 100 ||
+      !nodeId ||
+      nodeId.length > 100 ||
+      workerId !== nodeId
+    ) {
       return NextResponse.json(
-        { success: false, error: "Invalid worker ID" },
+        { success: false, error: "Invalid worker or node identity" },
         { status: 400 }
       );
     }
 
     const db = await getDatabase();
     const now = new Date();
+
     const activeJobIds = Array.isArray(body.activeJobIds)
-      ? [...new Set(body.activeJobIds
-          .map((id: unknown) => String(id).trim())
-          .filter((id: string) => id.length > 0 && id.length <= 100))]
+      ? [...new Set(
+          body.activeJobIds
+            .map((id: unknown) => String(id).trim())
+            .filter((id: string) => id.length > 0 && id.length <= 100)
+        )]
       : [];
+
+    const memoryTotalMb = Number(body.memoryTotalMb);
+    const memoryUsedMb = Number(body.memoryUsedMb);
+    const cpuCount = Number(body.cpuCount);
+
+    const resourceMetrics = {
+      memoryTotalMb:
+        Number.isFinite(memoryTotalMb) && memoryTotalMb > 0
+          ? Math.round(memoryTotalMb)
+          : null,
+      memoryUsedMb:
+        Number.isFinite(memoryUsedMb) && memoryUsedMb >= 0
+          ? Math.round(memoryUsedMb)
+          : null,
+      cpuCount:
+        Number.isFinite(cpuCount) && cpuCount > 0
+          ? Math.round(cpuCount)
+          : null,
+    };
 
     await db.collection("aic_workers").updateOne(
       { workerId },
       {
         $set: {
           workerId,
+          nodeId,
           status: "online",
           lastSeen: now,
           capacity: Math.max(1, Math.min(100, Number(body.capacity) || 1)),
           activeJobs: Math.max(0, Number(body.activeJobs) || 0),
+          resourceMetrics,
           provider: "aic",
         },
       },
@@ -82,6 +114,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       workerId,
+      nodeId,
       status: "online",
     });
   } catch (error) {
