@@ -170,11 +170,12 @@ export async function GET(request: NextRequest) {
         },
         {
           $set: {
-            status: isAicDeployment(bot) ? "deleting" : "deletion_failed",
+            status: "deletion_failed",
             providerStatus: "deletion_failed",
             deletionError:
               error instanceof Error ? error.message.slice(0, 500) : "Deletion failed",
             deletionFailedAt: new Date(),
+            deletionRetryAt: new Date(Date.now() + 15 * 60 * 1000),
             updatedAt: new Date(),
           },
         }

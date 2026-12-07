@@ -14,11 +14,20 @@ export async function GET(request: NextRequest) {
 
   const db = await getDatabase();
   const now = new Date();
+  const abandonedBefore = new Date(now.getTime() - 30 * 60 * 1000);
   const rewards = await db
     .collection("referralRewards")
     .find({
-      status: { $in: ["pending", "failed"] },
-      $or: [{ nextRetryAt: { $exists: false } }, { nextRetryAt: { $lte: now } }],
+      $or: [
+        {
+          status: { $in: ["pending", "failed"] },
+          $or: [
+            { nextRetryAt: { $exists: false } },
+            { nextRetryAt: { $lte: now } },
+          ],
+        },
+        { status: "processing", updatedAt: { $lte: abandonedBefore } },
+      ],
     })
     .sort({ createdAt: 1 })
     .limit(100)
@@ -32,8 +41,16 @@ export async function GET(request: NextRequest) {
     const claimed = await db.collection("referralRewards").updateOne(
       {
         _id: reward._id,
-        status: { $in: ["pending", "failed"] },
-        $or: [{ nextRetryAt: { $exists: false } }, { nextRetryAt: { $lte: now } }],
+        $or: [
+          {
+            status: { $in: ["pending", "failed"] },
+            $or: [
+              { nextRetryAt: { $exists: false } },
+              { nextRetryAt: { $lte: now } },
+            ],
+          },
+          { status: "processing", updatedAt: { $lte: abandonedBefore } },
+        ],
       },
       {
         $set: { status: "processing", updatedAt: new Date() },
@@ -57,7 +74,22 @@ export async function GET(request: NextRequest) {
       );
 
       const after = await db.collection("referralRewards").findOne({ _id: reward._id });
-      if (after?.status === "paid") paid++;
+      if (after?.status === "paid") {
+        paid++;
+      } else {
+        failed++;
+        await db.collection("referralRewards").updateOne(
+          { _id: reward._id, status: "processing" },
+          {
+            $set: {
+              status: "failed",
+              lastError: "Reward attempt did not reach paid state.",
+              nextRetryAt: new Date(Date.now() + 15 * 60 * 1000),
+              updatedAt: new Date(),
+            },
+          }
+        );
+      }
     } catch (error) {
       failed++;
       await db.collection("referralRewards").updateOne(

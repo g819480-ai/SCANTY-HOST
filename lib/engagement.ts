@@ -170,7 +170,35 @@ export async function applyReferralReward(
       );
 
       if (credit.modifiedCount !== 1) {
-        return null;
+        const referrer = await users.findOne(
+          { _id: referrerId },
+          { projection: { rewardedReferralIds: 1 } , session }
+        );
+
+        if (referrer?.rewardedReferralIds?.includes(referredUserId)) {
+          const paidAt = new Date();
+          await rewards.updateOne(
+            rewardKey,
+            {
+              $set: {
+                status: "paid",
+                paidAt,
+                updatedAt: paidAt,
+                referrerUserId: referrerId,
+                sourceDepositId: qualifyingDepositId,
+              },
+              $unset: { nextRetryAt: "", lastError: "" },
+            },
+            { session }
+          );
+
+          return {
+            referrerUserId: referrerId,
+            amountGhs: REFERRAL_REWARD_GHS,
+          };
+        }
+
+        throw new Error("Referrer account is unavailable for reward credit.");
       }
 
       const paidAt = new Date();

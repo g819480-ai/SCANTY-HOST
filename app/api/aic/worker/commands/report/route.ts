@@ -100,8 +100,50 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (outcome === "completed") {
-      const result = decryptAicPayload<any>(encryptedResult);
+    const result = decryptAicPayload<any>(encryptedResult);
+    const deleteConfirmationFailure =
+      commandRecord.command === "delete" &&
+      outcome === "completed" &&
+      (result?.success !== true || result?.containerRemoved === false);
+
+    if (deleteConfirmationFailure) {
+      await db.collection("aic_commands").updateOne(
+        { commandId, status: "completed" },
+        {
+          $set: {
+            status: "failed",
+            error:
+              typeof result?.error === "string"
+                ? result.error.slice(0, 500)
+                : "The worker reported that the container was not removed.",
+            nextRetryAt: new Date(Date.now() + 15 * 60 * 1000),
+            updatedAt: now,
+          },
+        }
+      );
+
+      await db.collection("bots").updateOne(
+        {
+          deploymentId,
+          provider: "scanty-manager",
+          managerProvider: "aic",
+          status: { $ne: "deleted" },
+        },
+        {
+          $set: {
+            status: "deletion_failed",
+            providerStatus: "deletion_failed",
+            deletionError:
+              typeof result?.error === "string"
+                ? result.error.slice(0, 500)
+                : "The worker reported that the container was not removed.",
+            deletionFailedAt: now,
+            deletionRetryAt: new Date(Date.now() + 15 * 60 * 1000),
+            updatedAt: now,
+          },
+        }
+      );
+    } else if (outcome === "completed") {
 
       if (result?.success !== false) {
         const botUpdate: Record<string, any> = {
@@ -196,8 +238,12 @@ export async function POST(request: NextRequest) {
           $set: {
             status: "deletion_failed",
             providerStatus: "deletion_failed",
-            deletionError: "The AIC worker could not complete deletion.",
+            deletionError:
+              typeof result?.error === "string"
+                ? result.error.slice(0, 500)
+                : "The AIC worker could not complete deletion.",
             deletionFailedAt: now,
+            deletionRetryAt: new Date(Date.now() + 15 * 60 * 1000),
             updatedAt: now,
           },
         }
@@ -206,10 +252,12 @@ export async function POST(request: NextRequest) {
 
     // Remove encrypted deployment payloads and command records
     // only after the VPS worker confirms successful deletion.
-    if (commandRecord.command === "delete" && outcome === "completed") {
-      const deleteResult = decryptAicPayload<any>(encryptedResult);
-
-      if (deleteResult?.success !== false) {
+    if (
+      commandRecord.command === "delete" &&
+      outcome === "completed" &&
+      !deleteConfirmationFailure
+    ) {
+      if (result?.success !== false) {
         await db.collection("aic_jobs").deleteMany({
           deploymentId,
         });
