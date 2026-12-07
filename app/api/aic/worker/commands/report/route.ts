@@ -184,6 +184,24 @@ export async function POST(request: NextRequest) {
           );
         }
       }
+    } else if (commandRecord.command === "delete") {
+      await db.collection("bots").updateOne(
+        {
+          deploymentId,
+          provider: "scanty-manager",
+          managerProvider: "aic",
+          status: { $ne: "deleted" },
+        },
+        {
+          $set: {
+            status: "deletion_failed",
+            providerStatus: "deletion_failed",
+            deletionError: "The AIC worker could not complete deletion.",
+            deletionFailedAt: now,
+            updatedAt: now,
+          },
+        }
+      );
     }
 
     // Remove encrypted deployment payloads and command records

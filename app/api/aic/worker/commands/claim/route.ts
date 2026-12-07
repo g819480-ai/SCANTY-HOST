@@ -123,8 +123,9 @@ export async function POST(request: NextRequest) {
 
       if (
         !bot ||
-        ["deleting", "deleted"].includes(bot.status) ||
-        botNodeId !== nodeId
+        botNodeId !== nodeId ||
+        (bot.status === "deleted" && command.command !== "delete") ||
+        (bot.status === "deleting" && command.command !== "delete")
       ) {
         await db.collection("aic_commands").updateOne(
           {
@@ -141,7 +142,9 @@ export async function POST(request: NextRequest) {
                 ? "Deployment record not found"
                 : botNodeId !== nodeId
                   ? "Deployment belongs to another node"
-                  : "Deployment is deleting or deleted",
+                  : bot.status === "deleted"
+                    ? "Deployment is deleted"
+                    : "Deployment is deleting and this command is no longer valid",
               updatedAt: new Date(),
             },
             $unset: {

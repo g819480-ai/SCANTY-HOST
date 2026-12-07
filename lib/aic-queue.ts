@@ -81,6 +81,19 @@ export async function enqueueAicCommand(
   command: string,
   payload: unknown = {}
 ) {
+  if (command === "delete") {
+    const existing = await db.collection("aic_commands").findOne(
+      {
+        deploymentId,
+        command: "delete",
+        status: { $in: ["queued", "processing"] },
+      },
+      { projection: { commandId: 1 } }
+    );
+
+    if (existing?.commandId) return String(existing.commandId);
+  }
+
   const bot = await db.collection("bots").findOne(
     {
       deploymentId,

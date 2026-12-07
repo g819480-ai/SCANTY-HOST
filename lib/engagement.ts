@@ -117,6 +117,31 @@ export async function applyReferralReward(
     return;
   }
 
+  const rewardKey = { referredUserId };
+  const now = new Date();
+
+  // Claim a durable reward record before doing any wallet work. This makes a
+  // transient failure visible to the retry cron and gives every attempt the
+  // same idempotency key.
+  await rewards.updateOne(
+    rewardKey,
+    {
+      $setOnInsert: {
+        id: randomUUID(),
+        type: "referral_reward",
+        sourceDepositId: qualifyingDepositId,
+        referredUserId,
+        referrerUserId: referrerId,
+        amountGhs: REFERRAL_REWARD_GHS,
+        status: "pending",
+        attempts: 0,
+        createdAt: now,
+      },
+      $set: { updatedAt: now },
+    },
+    { upsert: true }
+  );
+
   const session = (await getMongoClient()).startSession();
 
   try {
@@ -129,7 +154,7 @@ export async function applyReferralReward(
       );
 
       if (existingReward) {
-        return null;
+        if (existingReward.status === "paid") return null;
       }
 
       const credit = await users.updateOne(
@@ -148,20 +173,19 @@ export async function applyReferralReward(
         return null;
       }
 
-      const id = randomUUID();
       const paidAt = new Date();
 
-      await rewards.insertOne(
+      await rewards.updateOne(
+        rewardKey,
         {
-          id,
-          type: "referral_reward",
-          sourceDepositId: qualifyingDepositId,
-          referredUserId,
-          referrerUserId: referrerId,
-          amountGhs: REFERRAL_REWARD_GHS,
-          status: "paid",
-          paidAt,
-          createdAt: paidAt,
+          $set: {
+            status: "paid",
+            paidAt,
+            updatedAt: paidAt,
+            referrerUserId: referrerId,
+            sourceDepositId: qualifyingDepositId,
+          },
+          $unset: { nextRetryAt: "", lastError: "" },
         },
         { session }
       );
@@ -173,15 +197,33 @@ export async function applyReferralReward(
     });
 
     if (paidReward) {
-      await createNotification({
-        userId: paidReward.referrerUserId,
-        type: "referral_reward",
-        title: "Referral reward received",
-        message: `You received GHS ${paidReward.amountGhs.toFixed(2)} for referring a customer.`,
-        eventKey: `referral-reward:${referredUserId}`,
-        href: "/referrals",
-      });
+      try {
+        await createNotification({
+          userId: paidReward.referrerUserId,
+          type: "referral_reward",
+          title: "Referral reward received",
+          message: `You received GHS ${paidReward.amountGhs.toFixed(2)} for referring a customer.`,
+          eventKey: `referral-reward:${referredUserId}`,
+          href: "/referrals",
+        });
+      } catch (notificationError) {
+        console.error("Referral reward notification failed:", notificationError);
+      }
     }
+  } catch (error) {
+    await rewards.updateOne(
+      rewardKey,
+      {
+        $set: {
+          status: "failed",
+          lastError: error instanceof Error ? error.message.slice(0, 500) : "Reward processing failed",
+          nextRetryAt: new Date(Date.now() + 15 * 60 * 1000),
+          updatedAt: new Date(),
+        },
+        $inc: { attempts: 1 },
+      }
+    );
+    throw error;
   } finally {
     await session.endSession();
   }
