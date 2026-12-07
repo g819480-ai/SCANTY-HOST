@@ -11,7 +11,7 @@ export default function AddDaysButton({
 
   async function addDays() {
     const confirmed = window.confirm(
-      "Add 35 days to this bot for GHS 10?"
+      "Add 40 days to this bot for GHS 10?"
     );
 
     if (!confirmed) return;
@@ -34,7 +34,7 @@ export default function AddDaysButton({
       }
 
       alert(
-        `35 days added successfully.\nNew expiry: ${new Date(
+        `40 days added successfully.\nNew expiry: ${new Date(
           data.expiresAt
         ).toLocaleString()}`
       );
@@ -64,7 +64,7 @@ export default function AddDaysButton({
         cursor: loading ? "not-allowed" : "pointer",
       }}
     >
-      {loading ? "Adding 35 Days..." : "＋ Add 35 Days — GHS 10"}
+      {loading ? "Adding 40 Days..." : "＋ Add 40 Days — GHS 10"}
     </button>
   );
 }

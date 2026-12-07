@@ -336,7 +336,7 @@ export default async function DashboardPage() {
                     </span>
 
                     <span>
-                      Price: GHS 10 / 35 days
+                      Price: GHS 10 / 40 days
                     </span>
 
                     {bot.status === "coming-soon" ? (

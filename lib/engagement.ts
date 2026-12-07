@@ -1,7 +1,8 @@
-
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Document } from "mongodb";
-import { getDatabase } from "@/lib/mongodb";
+import { getDatabase, getMongoClient } from "@/lib/mongodb";
+
+export const REFERRAL_REWARD_GHS = 3.5;
 
 type ReferralUser = Document & {
   _id: string;
@@ -82,84 +83,106 @@ export async function ensureReferralCode(userId: string) {
   throw new Error("Could not create referral code.");
 }
 
+/**
+ * Pays the one-time referral reward after the referred customer's deposit
+ * has been approved and credited. The wallet credit and reward-history record
+ * are committed together, and the per-referral guard prevents duplicate pay.
+ */
 export async function applyReferralReward(
-  referredUserId: string
+  referredUserId: string,
+  qualifyingDepositId: string
 ) {
   const db = await getDatabase();
+  const deposits = db.collection("deposits");
   const users = db.collection<ReferralUser>("users");
+  const rewards = db.collection("referralRewards");
+
+  const qualifyingDeposit = await deposits.findOne({
+    id: qualifyingDepositId,
+    userId: referredUserId,
+    status: "approved",
+  });
+
+  if (!qualifyingDeposit) {
+    return;
+  }
 
   const referred = await users.findOne(
     { _id: referredUserId },
     { projection: { referredBy: 1 } }
   );
+  const referrerId = String(referred?.referredBy || "");
 
-  const referrerId = String(
-    referred?.referredBy || ""
-  );
-
-  if (
-    !referrerId ||
-    referrerId === referredUserId
-  ) {
+  if (!referrerId || referrerId === referredUserId) {
     return;
   }
 
-  const setting = await db
-    .collection("settings")
-    .findOne({
-      key: "referralRewardGhs",
+  const session = (await getMongoClient()).startSession();
+
+  try {
+    const paidReward = await session.withTransaction(async () => {
+      // Existing history or the atomic user marker means this referral was
+      // already rewarded, even if another approved deposit is later submitted.
+      const existingReward = await rewards.findOne(
+        { referredUserId },
+        { session }
+      );
+
+      if (existingReward) {
+        return null;
+      }
+
+      const credit = await users.updateOne(
+        {
+          _id: referrerId,
+          rewardedReferralIds: { $ne: referredUserId },
+        },
+        {
+          $inc: { balanceGhs: REFERRAL_REWARD_GHS },
+          $addToSet: { rewardedReferralIds: referredUserId },
+        },
+        { session }
+      );
+
+      if (credit.modifiedCount !== 1) {
+        return null;
+      }
+
+      const id = randomUUID();
+      const paidAt = new Date();
+
+      await rewards.insertOne(
+        {
+          id,
+          type: "referral_reward",
+          sourceDepositId: qualifyingDepositId,
+          referredUserId,
+          referrerUserId: referrerId,
+          amountGhs: REFERRAL_REWARD_GHS,
+          status: "paid",
+          paidAt,
+          createdAt: paidAt,
+        },
+        { session }
+      );
+
+      return {
+        referrerUserId: referrerId,
+        amountGhs: REFERRAL_REWARD_GHS,
+      };
     });
 
-  const reward = Number(
-    setting?.value ??
-      process.env.REFERRAL_REWARD_GHS ??
-      2
-  );
-
-  if (
-    !Number.isFinite(reward) ||
-    reward <= 0
-  ) {
-    return;
+    if (paidReward) {
+      await createNotification({
+        userId: paidReward.referrerUserId,
+        type: "referral_reward",
+        title: "Referral reward received",
+        message: `You received GHS ${paidReward.amountGhs.toFixed(2)} for referring a customer.`,
+        eventKey: `referral-reward:${referredUserId}`,
+        href: "/referrals",
+      });
+    }
+  } finally {
+    await session.endSession();
   }
-
-  // Prevents the same referral from being rewarded twice.
-  const credit = await users.updateOne(
-    {
-      _id: referrerId,
-      rewardedReferralIds: {
-        $ne: referredUserId,
-      },
-    },
-    {
-      $inc: {
-        balanceGhs: reward,
-      },
-      $addToSet: {
-        rewardedReferralIds: referredUserId,
-      },
-    } as any
-  );
-
-  if (credit.modifiedCount !== 1) {
-    return;
-  }
-
-  await db.collection("referralRewards").insertOne({
-    id: randomUUID(),
-    referredUserId,
-    referrerUserId: referrerId,
-    amountGhs: reward,
-    status: "paid",
-    paidAt: new Date(),
-  });
-
-  await createNotification({
-    userId: referrerId,
-    type: "referral_reward",
-    title: "Referral reward received",
-    message: `You received GHS ${reward.toFixed(2)} for referring a customer.`,
-    eventKey: `referral-reward:${referredUserId}`,
-    href: "/referrals",
-  });
 }

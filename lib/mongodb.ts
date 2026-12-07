@@ -11,7 +11,7 @@ declare global {
   var _mongoClientPromise: Promise<MongoClient> | undefined;
 }
 
-export async function getDatabase(): Promise<Db> {
+export async function getMongoClient(): Promise<MongoClient> {
   const uri = process.env.MONGODB_URI;
 
   if (!uri) {
@@ -33,6 +33,12 @@ export async function getDatabase(): Promise<Db> {
   }
 
   const connectedClient = await clientPromise;
+
+  return connectedClient;
+}
+
+export async function getDatabase(): Promise<Db> {
+  const connectedClient = await getMongoClient();
 
   return connectedClient.db(
     process.env.MONGODB_DB || "SCANTY_HOST"

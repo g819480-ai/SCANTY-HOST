@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const BOT_PRICE_GHS = 10;
-const DEPLOYMENT_DAYS = 35;
+const DEPLOYMENT_DAYS = 40;
 
 async function reserveDeploymentFee(
   db: Awaited<ReturnType<typeof getDatabase>>,

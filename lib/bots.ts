@@ -26,7 +26,7 @@ export type Bot = {
 };
 
 const HOST_PRICE_GHS = 10;
-const HOST_DURATION_DAYS = 35;
+const HOST_DURATION_DAYS = 40;
 
 export const BOTS: Bot[] = [
   {

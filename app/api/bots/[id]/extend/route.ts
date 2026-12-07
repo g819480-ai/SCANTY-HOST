@@ -6,7 +6,7 @@ import {
 } from "@/lib/users";
 import { ObjectId } from "mongodb";
 
-const EXTENSION_DAYS = 35;
+const EXTENSION_DAYS = 40;
 const EXTENSION_PRICE_GHS = 10;
 
 export const dynamic = "force-dynamic";
@@ -97,7 +97,7 @@ export async function POST(
       return NextResponse.json(
         {
           success: false,
-          error: "Insufficient balance. GHS 10 is required for 35 more days.",
+          error: "Insufficient balance. GHS 10 is required for 40 more days.",
           required: EXTENSION_PRICE_GHS,
           balance: Number(user.balanceGhs ?? 0),
         },
@@ -144,7 +144,7 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      message: "35 days added successfully.",
+      message: "40 days added successfully.",
       daysAdded: EXTENSION_DAYS,
       amountChargedGhs: EXTENSION_PRICE_GHS,
       expiresAt: newExpiresAt.toISOString(),

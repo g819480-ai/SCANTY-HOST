@@ -20,7 +20,7 @@ type DeploymentStatus =
   | "unknown";
 
 const HOST_PRICE_GHS = 10;
-const HOST_DURATION_DAYS = 35;
+const HOST_DURATION_DAYS = 40;
 const MAX_SESSION_LENGTH = 200000;
 
 const BUILD_STAGES = [

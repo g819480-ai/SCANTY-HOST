@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getDatabase } from "./mongodb";
 import { creditUserBalance } from "./users";
+import { applyReferralReward } from "./engagement";
 
 export type DepositStatus =
   | "pending"
@@ -154,17 +155,13 @@ export async function approveDeposit(
     );
   }
 
-  try {
-    const newBalance =
-      await creditUserBalance(
-        deposit.userId,
-        deposit.amountGhs
-      );
+  let newBalance: number;
 
-    return {
-      deposit,
-      newBalance,
-    };
+  try {
+    newBalance = await creditUserBalance(
+      deposit.userId,
+      deposit.amountGhs
+    );
   } catch (error) {
     await db
       .collection<DepositRecord>(
@@ -188,6 +185,23 @@ export async function approveDeposit(
 
     throw error;
   }
+
+  try {
+    await applyReferralReward(deposit.userId, deposit.id);
+  } catch (error) {
+    // The deposit and customer wallet credit are already successful. Do not
+    // revert the payment if referral reward processing has a transient error.
+    console.error(
+      "Referral reward processing failed after approved deposit:",
+      deposit.id,
+      error
+    );
+  }
+
+  return {
+    deposit,
+    newBalance,
+  };
 }
 
 export async function rejectDeposit(
