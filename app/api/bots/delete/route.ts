@@ -7,6 +7,7 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import { deleteRenderService } from "@/lib/render";
+import { deleteRailwayService } from "@/lib/railway";
 import { managerRequest } from "@/lib/scanty-manager";
 import { enqueueAicCommand } from "@/lib/aic-queue";
 
@@ -102,7 +103,10 @@ export async function POST(request: NextRequest) {
           }
 
           return NextResponse.json(
-            { success: false, error: "The deployment state changed. Please refresh and try again." },
+            {
+              success: false,
+              error: "The deployment state changed. Please refresh and try again.",
+            },
             { status: 409 }
           );
         }
@@ -135,8 +139,41 @@ export async function POST(request: NextRequest) {
 
       await managerRequest(
         `/api/bots/${encodeURIComponent(deploymentId)}`,
-        { method: "DELETE" }, bot.managerProvider || "render"
+        { method: "DELETE" },
+        bot.managerProvider || "render"
       );
+    } else if (bot.provider === "railway") {
+      if (
+        typeof bot.serviceId !== "string" ||
+        !bot.serviceId.trim()
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Railway service ID is missing. The shared Railway project has not been changed.",
+          },
+          { status: 400 }
+        );
+      }
+
+      await db.collection("bots").updateOne(
+        {
+          _id: bot._id,
+          userId: user.id,
+          deploymentId,
+        },
+        {
+          $set: {
+            status: "deleting",
+            providerStatus: "deleting",
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      // Delete only this customer's service.
+      // Never delete the shared Railway project.
+      await deleteRailwayService(String(bot.serviceId));
     } else if (bot.provider === "render") {
       if (
         typeof bot.serviceId !== "string" ||
