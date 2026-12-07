@@ -186,11 +186,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      commandId,
-    });
-    
     // Remove encrypted deployment payloads and command records
     // only after the VPS worker confirms successful deletion.
     if (commandRecord.command === "delete" && outcome === "completed") {
@@ -207,6 +202,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    return NextResponse.json({
+      success: true,
+      commandId,
+    });
+    
+  
   } catch (error) {
     console.error("AIC command report error:", error);
     return NextResponse.json(
