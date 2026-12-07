@@ -8,7 +8,10 @@ import {
   SESSION_COOKIE,
   verifySessionToken,
 } from "@/lib/auth";
-import { getRailwayServiceStatus } from "@/lib/railway";
+import {
+  getRailwayServiceStatus,
+  createRailwayDomain,
+} from "@/lib/railway";
 import { createUptimeMonitor } from "@/lib/uptimerobot";
 import { createNotification } from "@/lib/engagement";
 import {
@@ -885,7 +888,6 @@ export async function GET(
       );
     }
 
-  
     // Railway deployments (Keith).
     if (
       deployment.provider === "railway" &&
@@ -893,17 +895,46 @@ export async function GET(
       deployment.providerEnvironmentId &&
       deployment.providerProjectId
     ) {
+      const serviceId = String(deployment.serviceId);
+      const environmentId = String(
+        deployment.providerEnvironmentId
+      );
+      const projectId = String(deployment.providerProjectId);
+
       const railway = await getRailwayServiceStatus(
-        String(deployment.providerProjectId),
-        String(deployment.providerEnvironmentId),
-        String(deployment.serviceId)
+        projectId,
+        environmentId,
+        serviceId
       );
 
       const providerStatus = String(
         railway?.status ?? "building"
       );
 
-      // Keep the latest Railway deployment ID for logs and tracking.
+      let serviceUrl: string | null =
+        deployment.url ?? null;
+
+      // Recover the public domain if initial creation failed.
+      if (!serviceUrl) {
+        try {
+          const domain = await createRailwayDomain(
+            serviceId,
+            environmentId
+          );
+
+          if (domain) {
+            serviceUrl = domain.startsWith("http")
+              ? domain
+              : `https://${domain}`;
+          }
+        } catch (error) {
+          console.error(
+            "Railway domain recovery error:",
+            error
+          );
+        }
+      }
+
       await db.collection("bots").updateOne(
         {
           deploymentId,
@@ -915,10 +946,26 @@ export async function GET(
             ...(railway?.id
               ? { providerDeploymentId: String(railway.id) }
               : {}),
+            ...(serviceUrl ? { url: serviceUrl } : {}),
             updatedAt: new Date(),
           },
         }
       );
+
+      // Create the uptime monitor only after the bot is live.
+      if (
+        normalizeStatus(providerStatus) === "ready" &&
+        serviceUrl &&
+        !deployment.uptimeMonitorId
+      ) {
+        await retryUptimeRobot(
+          db,
+          deployment,
+          user.id,
+          deploymentId,
+          serviceUrl
+        );
+      }
 
       return handleProviderStatus(
         db,
@@ -926,12 +973,9 @@ export async function GET(
         deploymentId,
         deployment,
         providerStatus,
-        deployment.url ?? null
+        serviceUrl
       );
     }
-
-    
-      
 
     // Existing Enzonic deployments.
     if (
