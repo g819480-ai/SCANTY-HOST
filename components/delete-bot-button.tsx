@@ -80,8 +80,8 @@ export default function DeleteBotButton({
               lineHeight: 1.5,
             }}
           >
-            Permanently delete <strong>{botName}</strong> and its hosted
-            service? This action cannot be undone.
+            Permanently delete <strong>{botName}</strong> and its
+            hosted service and stored credentials? This cannot be undone.
           </p>
 
           <div style={{ display: "flex", gap: "8px" }}>
