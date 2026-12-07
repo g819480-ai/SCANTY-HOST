@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { authorizeAicWorker } from "@/lib/aic-queue";
@@ -16,26 +17,66 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const workerId = String(body.workerId || "").trim();
+    const nodeId = String(body.nodeId || "").trim();
 
-    if (!workerId || workerId.length > 100) {
+    if (
+      !workerId ||
+      workerId.length > 100 ||
+      !nodeId ||
+      nodeId.length > 100 ||
+      workerId !== nodeId
+    ) {
       return NextResponse.json(
-        { success: false, error: "Invalid worker ID" },
+        { success: false, error: "Invalid worker or node identity" },
         { status: 400 }
       );
     }
 
     const db = await getDatabase();
     const now = new Date();
+
+    // A worker must have registered this node through heartbeat.
+    const worker = await db.collection("aic_workers").findOne({
+      workerId,
+      nodeId,
+      status: "online",
+      lastSeen: { $gt: new Date(now.getTime() - 60_000) },
+    });
+
+    if (!worker) {
+      return NextResponse.json(
+        { success: false, error: "Worker is not registered or heartbeat is stale" },
+        { status: 409 }
+      );
+    }
+
     const leaseUntil = new Date(now.getTime() + 90_000);
+
+    // Legacy jobs without nodeId belong to NODE-01.
+    const ownershipFilter =
+      nodeId === "NODE-01"
+        ? {
+            $or: [
+              { nodeId: "NODE-01" },
+              { nodeId: { $exists: false } },
+              { nodeId: null },
+            ],
+          }
+        : { nodeId };
 
     for (let attempt = 0; attempt < 20; attempt++) {
       const job = await db.collection("aic_jobs").findOneAndUpdate(
         {
-          $or: [
-            { status: "queued" },
+          $and: [
+            ownershipFilter,
             {
-              status: "processing",
-              leaseUntil: { $lt: now },
+              $or: [
+                { status: "queued" },
+                {
+                  status: "processing",
+                  leaseUntil: { $lt: now },
+                },
+              ],
             },
           ],
         },
@@ -43,6 +84,7 @@ export async function POST(request: NextRequest) {
           $set: {
             status: "processing",
             workerId,
+            nodeId,
             leaseUntil,
             claimedAt: now,
             updatedAt: now,
@@ -69,16 +111,29 @@ export async function POST(request: NextRequest) {
           managerProvider: "aic",
         },
         {
-          projection: { status: 1 },
+          projection: {
+            status: 1,
+            nodeId: 1,
+          },
         }
       );
 
-      if (!bot || ["deleting", "deleted"].includes(bot.status)) {
+      const botNodeId =
+        typeof bot?.nodeId === "string" && bot.nodeId.trim()
+          ? bot.nodeId.trim()
+          : "NODE-01";
+
+      if (
+        !bot ||
+        ["deleting", "deleted"].includes(bot.status) ||
+        botNodeId !== nodeId
+      ) {
         await db.collection("aic_jobs").updateOne(
           {
             jobId: job.jobId,
             deploymentId: job.deploymentId,
             workerId,
+            nodeId,
             status: "processing",
           },
           {
@@ -86,7 +141,9 @@ export async function POST(request: NextRequest) {
               status: "cancelled",
               cancelReason: !bot
                 ? "Deployment record not found"
-                : "Deployment is deleting or deleted",
+                : botNodeId !== nodeId
+                  ? "Deployment belongs to another node"
+                  : "Deployment is deleting or deleted",
               updatedAt: new Date(),
             },
             $unset: {
@@ -116,6 +173,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("AIC job claim error:", error);
+
     return NextResponse.json(
       { success: false, error: "Unable to claim job" },
       { status: 500 }
