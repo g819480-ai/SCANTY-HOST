@@ -112,7 +112,6 @@ export const BOTS: Bot[] = [
     startCommand: "node dullahxmd.js",
     buildCommand: "npm install",
   },
-
   {
     id: "cypherx",
     name: "CYPHERX",
@@ -125,12 +124,12 @@ export const BOTS: Bot[] = [
     deployedCount: 0,
     repository: "TristanCage/CypherX",
     branch: "main",
-    status: "available",
+    status: "maintenance",
     pairingUrl: "https://pair.cypherx.site",
     sessionEnvVar: "SESSION_ID",
     startCommand: "node index.js",
   },
-
+  
   {
     id: "toxic-md",
     name: "TOXIC-MD",
