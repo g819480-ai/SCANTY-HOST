@@ -124,7 +124,7 @@ export const BOTS: Bot[] = [
     deployedCount: 0,
     repository: "TristanCage/CypherX",
     branch: "main",
-    status: "maintenance",
+    status: "available",
     pairingUrl: "https://pair.cypherx.site",
     sessionEnvVar: "SESSION_ID",
     startCommand: "node index.js",
