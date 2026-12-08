@@ -93,6 +93,27 @@ export const BOTS: Bot[] = [
       TIME_ZONE: "Africa/Accra",
     },
   },
+    {
+    id: "malonex",
+    name: "MALONEX",
+    developer: "MaloneX",
+    description: "WhatsApp multi-device bot with official external pairing support.",
+    image: "https://raw.githubusercontent.com/g819480-ai/MaloneX-/main/assets/malonex-logo.png",
+    priceXmd: 50,
+    priceGhs: HOST_PRICE_GHS,
+    durationDays: HOST_DURATION_DAYS,
+    deployedCount: 0,
+    status: "available",
+    repository: "g819480-ai/MaloneX-",
+    branch: "main",
+    pairingUrl: "https://brian.pairsite.space/",
+    sessionEnvVar: "SESSION",
+    startCommand: "node index.js",
+    buildCommand: "npm install",
+    extraEnvVars: {
+      DEVICE: "default",
+    },
+  },
 
   {
     id: "dullah-xmd",
