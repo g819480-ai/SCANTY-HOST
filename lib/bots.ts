@@ -92,24 +92,25 @@ export const BOTS: Bot[] = [
       TIME_ZONE: "Africa/Accra",
     },
   },
-  {
-  id: "dullah-xmd",
-  name: "DULLAH-XMD",
-  developer: "DULLAH-XMD",
-  description: "WhatsApp multi-device bot with pairing-code connection.",
-  image: "https://i.ibb.co/x8m5MRLf/IMG-1512.webp",
+  
+{
+  id: "cypherx",
+  name: "CYPHERX",
+  developer: "TristanCage",
+  description: "WhatsApp multi-device bot.",
+  image: "https://github.com/TristanCage.png",
   priceXmd: 50,
   priceGhs: HOST_PRICE_GHS,
   durationDays: HOST_DURATION_DAYS,
   deployedCount: 0,
-  repository: "g819480-ai/DULLAH-XMD",
+  repository: "TristanCage/CypherX",
   branch: "main",
-  pairingUrl: "https://donepazi-06f1777f806e.herokuapp.com/",
-  status: "maintenance",
-  sessionEnvVar: "SESSION",
-  startCommand: "node dullahxmd.js",
-  buildCommand: "npm install",
+  status: "available",
+  pairingUrl: "https://pair.cypherx.site",
+  sessionEnvVar: "SESSION_ID",
+  startCommand: "node index.js",
 },
+
 
   {
     id: "cypherx",
