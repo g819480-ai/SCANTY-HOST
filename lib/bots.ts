@@ -123,7 +123,7 @@ export const BOTS: Bot[] = [
     deployedCount: 0,
     repository: "g819480-ai/CypherX",
     branch: "main",
-    status: "maintenance",
+    status: "available",
     pairingUrl: "https://cypherx.site/pairing",
     sessionEnvVar: "SESSION_ID",
     startCommand: "node index.js",
