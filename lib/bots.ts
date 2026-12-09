@@ -231,7 +231,29 @@ export const BOTS: Bot[] = [
   startCommand: "bun src/index.ts",
   buildCommand: "bun install",
 },
-
+{
+  id: "bmedia-md",
+  name: "BMEDIA-MD",
+  developer: "BMEDIA",
+  description: "WhatsApp multi-device bot with pairing-code login and MongoDB-backed session support.",
+  image: "https://github.com/ABERYUF.png",
+  priceXmd: 50,
+  priceGhs: HOST_PRICE_GHS,
+  durationDays: HOST_DURATION_DAYS,
+  deployedCount: 0,
+  status: "available",
+  repository: "g819480-ai/BMEDIA-MD",
+  branch: "main",
+  pairingUrl: "https://bmediamd.koyeb.app",
+  sessionEnvVar: "SESSION_ID",
+  startCommand: "npm start",
+  buildCommand: "npm install",
+  extraEnvVars: {
+    SESSION_DB_NAME: "bmedia_sessions",
+    SESSION_COLLECTION: "sessions",
+    TIMEZONE: "Africa/Accra",
+  },
+},
 
   {
     id: "scanty-md",
