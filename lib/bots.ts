@@ -213,6 +213,25 @@ export const BOTS: Bot[] = [
   },
 },
 
+{
+  id: "asena",
+  name: "ASENA",
+  developer: "shellhaki",
+  description: "WhatsApp multi-device bot with official web pairing and session support.",
+  image: "https://github.com/shellhaki.png",
+  priceXmd: 50,
+  priceGhs: HOST_PRICE_GHS,
+  durationDays: HOST_DURATION_DAYS,
+  deployedCount: 0,
+  status: "available",
+  repository: "shellhaki/asena",
+  branch: "main",
+  pairingUrl: "https://asena.fun/pair",
+  sessionEnvVar: "SESSION_ID",
+  startCommand: "bun src/index.ts",
+  buildCommand: "bun install",
+},
+
 
   {
     id: "scanty-md",
