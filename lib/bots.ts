@@ -212,32 +212,6 @@ export const BOTS: Bot[] = [
     SESSION_API: "https://pairing.drexapp.space",
   },
 },
-  
-  
-  {
-    id: "mega-md",
-    name: "MEGA-MD",
-    developer: "MEGA",
-    description: "WhatsApp multi-device bot with pairing code and QR support.",
-    image: "https://i.ibb.co/GfJw2Znj/IMG-1439.png",
-    priceXmd: 50,
-    priceGhs: HOST_PRICE_GHS,
-    durationDays: HOST_DURATION_DAYS,
-    deployedCount: 0,
-    status: "maintenance",
-    repository: "g819480-ai/MEGA-MD",
-    branch: "main",
-    pairingUrl: "https://mega-pairing.onrender.com",
-    sessionEnvVar: "SESSION_ID",
-    startCommand: "node index.js",
-    extraEnvVars: {
-      OWNER_NUMBER: "",
-      BOT_NAME: "MEGA-MD",
-      BOT_OWNER: "SCANTY HOST",
-      TIMEZONE: "Africa/Accra",
-      PORT: "5000",
-    },
-  },
 
 
   {
