@@ -6,13 +6,21 @@ const siteUrl = "https://scanty-host.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
+
   title: {
     default: "SCANTY HOST | WhatsApp Bot Hosting",
     template: "%s | SCANTY HOST",
   },
+
   description:
     "SCANTY HOST is a WhatsApp bot hosting and management platform. Deploy, manage and monitor your WhatsApp bots from one convenient dashboard.",
+
   applicationName: "SCANTY HOST",
+
+  verification: {
+    google: "-gKBrLbKeTIZD7Sgfp3B1Q_hl82qu3J16LWNYppT_OE",
+  },
+
   keywords: [
     "SCANTY HOST",
     "Scanty Host Ghana",
@@ -21,6 +29,7 @@ export const metadata: Metadata = {
     "WhatsApp bot manager",
     "WhatsApp automation hosting",
   ],
+
   openGraph: {
     type: "website",
     url: siteUrl,
@@ -29,21 +38,25 @@ export const metadata: Metadata = {
     description:
       "Deploy, manage and monitor your WhatsApp bots with SCANTY HOST.",
   },
+
   twitter: {
     card: "summary",
     title: "SCANTY HOST | WhatsApp Bot Hosting",
     description:
       "Deploy and manage your WhatsApp bots with SCANTY HOST.",
   },
+
   robots: {
     index: true,
     follow: true,
   },
+
   appleWebApp: {
     capable: true,
     title: "SCANTY HOST",
     statusBarStyle: "black-translucent",
   },
+
   icons: {
     icon: "/icon",
     apple: "/apple-icon",
