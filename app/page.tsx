@@ -146,9 +146,18 @@ export default async function DashboardPage() {
             ▣ My Bots
           </Link>
 
-          <Link href="/support">
-            ♧ Support Centre
-          </Link>
+          <div className="support-nav-item">
+            <Link href="/support">
+              ♧ Support Centre
+            </Link>
+            <a
+              className="support-email"
+              href="mailto:g819480@gmail.com"
+              aria-label="Email SCANTY HOST support at g819480@gmail.com"
+            >
+              g819480@gmail.com
+            </a>
+          </div>
 
           <Link href="/referrals">
             ◇ Refer & Earn

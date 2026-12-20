@@ -88,6 +88,30 @@ header small,
   color: white;
 }
 
+.support-nav-item {
+  display: grid;
+  gap: 2px;
+}
+
+.support-nav-item > a:first-child {
+  display: block;
+}
+
+.support-email {
+  display: block;
+  padding: 0 12px 7px;
+  color: #64dcb1;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.support-email:hover {
+  color: #9af3d1;
+  text-decoration: underline;
+}
+
 .side-bottom {
   margin-top: auto;
   border: 1px solid #26344a;
@@ -2258,6 +2282,19 @@ body {
 
   .mobile-sidebar-nav a.mobile-nav-active span {
     color: #35d991;
+  }
+
+  .mobile-sidebar-nav .support-nav-item {
+    gap: 1px;
+  }
+
+  .mobile-sidebar-nav .support-nav-item > a:first-child {
+    display: flex;
+  }
+
+  .mobile-sidebar-nav .support-email {
+    padding: 0 15px 6px 56px;
+    font-size: 12px;
   }
 
   .mobile-sidebar-account {

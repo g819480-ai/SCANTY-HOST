@@ -75,9 +75,18 @@ export default function MobileSidebar({ email }: MobileSidebarProps) {
             <span>＋</span> Make a Deposit
           </Link>
 
-          <Link href="/support" onClick={closeMenu}>
-            <span>♧</span> Support Centre
-          </Link>
+          <div className="support-nav-item">
+            <Link href="/support" onClick={closeMenu}>
+              <span>♧</span> Support Centre
+            </Link>
+            <a
+              className="support-email"
+              href="mailto:g819480@gmail.com"
+              aria-label="Email SCANTY HOST support at g819480@gmail.com"
+            >
+              g819480@gmail.com
+            </a>
+          </div>
 
           <Link href="/referrals" onClick={closeMenu}>
             <span>◇</span> Refer & Earn
