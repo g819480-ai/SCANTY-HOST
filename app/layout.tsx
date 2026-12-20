@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 const siteUrl = "https://scanty-host.vercel.app";
+const portfolioUrl = "https://g819480-ai.github.io/SCANTY-/";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
   },
 
   description:
-    "SCANTY HOST is a WhatsApp bot hosting and management platform. Deploy, manage and monitor your WhatsApp bots from one convenient dashboard.",
+    "SCANTY HOST is a WhatsApp bot hosting platform for deploying, managing and monitoring WhatsApp bots from one secure workspace.",
 
   applicationName: "SCANTY HOST",
 
@@ -36,7 +37,7 @@ export const metadata: Metadata = {
     siteName: "SCANTY HOST",
     title: "SCANTY HOST | WhatsApp Bot Hosting",
     description:
-      "Deploy, manage and monitor your WhatsApp bots with SCANTY HOST.",
+      "Deploy, manage and monitor your WhatsApp bots from one secure SCANTY HOST workspace.",
   },
 
   twitter: {
@@ -44,6 +45,10 @@ export const metadata: Metadata = {
     title: "SCANTY HOST | WhatsApp Bot Hosting",
     description:
       "Deploy and manage your WhatsApp bots with SCANTY HOST.",
+  },
+
+  alternates: {
+    canonical: siteUrl,
   },
 
   robots: {
@@ -75,7 +80,30 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "SoftwareApplication",
+              name: "SCANTY HOST",
+              applicationCategory: "BusinessApplication",
+              operatingSystem: "Web",
+              url: siteUrl,
+              description:
+                "A WhatsApp bot hosting platform for deploying, managing and monitoring bots.",
+              publisher: {
+                "@type": "Organization",
+                name: "SCANTY",
+                url: portfolioUrl,
+              },
+              sameAs: [portfolioUrl],
+            }),
+          }}
+        />
+      </body>
     </html>
   );
 }

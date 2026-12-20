@@ -290,6 +290,14 @@ export default function LoginPage() {
             Keep your account credentials private
             and secure.
           </p>
+          <a
+            className="auth-legal"
+            href="https://g819480-ai.github.io/SCANTY-/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Official SCANTY portfolio
+          </a>
         </section>
       </div>
     </main>
