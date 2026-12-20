@@ -14,6 +14,7 @@ export const runtime = "nodejs";
 
 const BOT_PRICE_GHS = 10;
 const DEPLOYMENT_DAYS = 40;
+const NEW_DEPLOYMENT_NODE_ID = "NODE-02";
 
 async function reserveDeploymentFee(
   db: Awaited<ReturnType<typeof getDatabase>>,
@@ -200,6 +201,7 @@ export async function POST(request: NextRequest) {
       status: "provisioning",
       provider: "scanty-manager",
       managerProvider: "aic",
+      nodeId: NEW_DEPLOYMENT_NODE_ID,
       serviceId: null,
       providerDeploymentId: null,
       managerDeploymentId: deploymentId,
@@ -276,6 +278,7 @@ export async function POST(request: NextRequest) {
       userId: user.id,
       botId: bot.id,
       sessionId,
+      nodeId: NEW_DEPLOYMENT_NODE_ID,
       botConfig,
     });
 
@@ -285,6 +288,7 @@ export async function POST(request: NextRequest) {
       jobId,
       deploymentId,
       userId: user.id,
+      nodeId: NEW_DEPLOYMENT_NODE_ID,
       workerId: null,
       status: "queued",
       encryptedPayload,
