@@ -1,11 +1,7 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getDatabase } from "@/lib/mongodb";
-import {
-  approveDeposit,
-  rejectDeposit,
-} from "@/lib/deposits";
+import { approveDeposit, rejectDeposit } from "@/lib/deposits";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,12 +14,7 @@ export async function GET(request: NextRequest) {
     const collection = db.collection("deposits");
 
     const [deposits, counts] = await Promise.all([
-      collection
-        .find({})
-        .sort({ createdAt: -1 })
-        .limit(500)
-        .toArray(),
-
+      collection.find({}).sort({ createdAt: -1 }).limit(500).toArray(),
       collection.aggregate([
         {
           $group: {
@@ -51,24 +42,18 @@ export async function GET(request: NextRequest) {
       summary.totalDeposits += count;
       summary.totalSubmittedGhs += amount;
 
-      if (item._id === "pending") {
-        summary.pendingCount = count;
-      }
+      if (item._id === "pending") summary.pendingCount = count;
 
       if (item._id === "approved") {
         summary.approvedCount = count;
         summary.totalApprovedGhs = amount;
       }
 
-      if (item._id === "rejected") {
-        summary.rejectedCount = count;
-      }
+      if (item._id === "rejected") summary.rejectedCount = count;
     }
 
     const userIds = [
-      ...new Set(
-        deposits.map((deposit) => String(deposit.userId))
-      ),
+      ...new Set(deposits.map((deposit) => String(deposit.userId))),
     ];
 
     const customers = await db
@@ -78,11 +63,7 @@ export async function GET(request: NextRequest) {
         name?: string;
       }>("users")
       .find({ _id: { $in: userIds } })
-      .project({
-        _id: 1,
-        email: 1,
-        name: 1,
-      })
+      .project({ _id: 1, email: 1, name: 1 })
       .toArray();
 
     const customerMap = new Map(
@@ -104,8 +85,14 @@ export async function GET(request: NextRequest) {
       status: deposit.status || "pending",
       createdAt: deposit.createdAt,
       reviewedAt: deposit.reviewedAt || null,
+      creditedAt:
+        deposit.status === "approved"
+          ? deposit.reviewedAt || deposit.createdAt
+          : null,
       reviewedBy: deposit.reviewedBy || null,
       rejectionReason: deposit.rejectionReason || "",
+      paymentMethod:
+        deposit.source === "berrapay" ? "Berrapay" : "Manual MoMo",
       customer: customerMap.get(String(deposit.userId)) || {
         name: "",
         email: "Customer account not found",
@@ -117,12 +104,8 @@ export async function GET(request: NextRequest) {
         success: true,
         overview: {
           ...summary,
-          totalSubmittedGhs: Number(
-            summary.totalSubmittedGhs.toFixed(2)
-          ),
-          totalApprovedGhs: Number(
-            summary.totalApprovedGhs.toFixed(2)
-          ),
+          totalSubmittedGhs: Number(summary.totalSubmittedGhs.toFixed(2)),
+          totalApprovedGhs: Number(summary.totalApprovedGhs.toFixed(2)),
         },
         deposits: records,
       },
@@ -133,8 +116,7 @@ export async function GET(request: NextRequest) {
       }
     );
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "";
+    const message = error instanceof Error ? error.message : "";
 
     if (message === "UNAUTHORIZED") {
       return NextResponse.json(
@@ -182,10 +164,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "approve") {
-      const result = await approveDeposit(
-        depositId,
-        admin.id
-      );
+      const result = await approveDeposit(depositId, admin.id);
 
       return NextResponse.json({
         success: true,
@@ -199,19 +178,14 @@ export async function POST(request: NextRequest) {
         ? body.reason.trim().slice(0, 500)
         : undefined;
 
-    await rejectDeposit(
-      depositId,
-      admin.id,
-      reason
-    );
+    await rejectDeposit(depositId, admin.id, reason);
 
     return NextResponse.json({
       success: true,
       message: "Deposit rejected. No balance was credited.",
     });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "";
+    const message = error instanceof Error ? error.message : "";
 
     if (message === "UNAUTHORIZED") {
       return NextResponse.json(
