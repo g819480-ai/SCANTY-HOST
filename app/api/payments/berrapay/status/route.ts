@@ -47,32 +47,35 @@ export async function GET(request: NextRequest) {
       {
         orderId: reference,
         userId: user.id,
-        kind: "deployment",
+        kind: "wallet_deposit",
       },
       {
         projection: {
           orderId: 1,
           status: 1,
-          deploymentId: 1,
+          amountGhs: 1,
+          creditedAt: 1,
         },
       }
     );
 
     if (!order) {
       return NextResponse.json(
-        { success: false, error: "Payment order not found." },
+        { success: false, error: "Wallet deposit not found." },
         { status: 404 }
       );
     }
+
+    const updatedUser = await getUserById(user.id);
 
     return NextResponse.json(
       {
         success: true,
         status: order.status,
-        deploymentId:
-          order.status === "queued"
-            ? order.deploymentId
-            : null,
+        amountGhs: Number(order.amountGhs || 0),
+        credited: order.status === "credited",
+        creditedAt: order.creditedAt || null,
+        balanceGhs: updatedUser?.balanceGhs ?? 0,
       },
       {
         headers: {
@@ -82,7 +85,10 @@ export async function GET(request: NextRequest) {
     );
   } catch {
     return NextResponse.json(
-      { success: false, error: "Unable to check payment status." },
+      {
+        success: false,
+        error: "Unable to check payment status.",
+      },
       { status: 500 }
     );
   }
