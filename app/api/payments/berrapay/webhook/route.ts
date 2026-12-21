@@ -5,6 +5,7 @@ import {
 } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase, getMongoClient } from "@/lib/mongodb";
+import { applyReferralReward } from "@/lib/engagement";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -117,17 +118,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const expectedAmount = Math.round(
-    Number(order.amountGhs) * 100
-  ) / 100;
+  const expectedAmount =
+    Math.round(Number(order.amountGhs) * 100) / 100;
 
-  const paidAmount = Math.round(
-    Number(checkout.amount_paid ?? checkout.amount) * 100
-  ) / 100;
+  const paidAmount =
+    Math.round(
+      Number(checkout.amount_paid ?? checkout.amount) * 100
+    ) / 100;
 
-  const checkoutAmount = Math.round(
-    Number(checkout.amount) * 100
-  ) / 100;
+  const checkoutAmount =
+    Math.round(Number(checkout.amount) * 100) / 100;
 
   if (
     !Number.isFinite(expectedAmount) ||
@@ -164,13 +164,6 @@ export async function POST(request: NextRequest) {
       { received: false, error: "Payment mode mismatch." },
       { status: 400 }
     );
-  }
-
-  if (order.status === "credited") {
-    return NextResponse.json({
-      received: true,
-      duplicate: true,
-    });
   }
 
   const client = await getMongoClient();
@@ -253,6 +246,34 @@ export async function POST(request: NextRequest) {
       );
     });
 
+    // Keep a verified Berrapay payment in the deposit history.
+    // The orderId makes this operation safe to repeat on webhook retries.
+    await db.collection("deposits").updateOne(
+      { id: orderId },
+      {
+        $setOnInsert: {
+          id: orderId,
+          userId: String(order.userId),
+          amountGhs: expectedAmount,
+          paymentReference: orderId,
+          screenshotUrl: "",
+          status: "approved",
+          createdAt: order.createdAt || new Date(),
+          reviewedAt: new Date(),
+          reviewedBy: "berrapay",
+          source: "berrapay",
+        },
+      },
+      { upsert: true }
+    );
+
+    // Existing referral logic awards the GHS 3.50 reward once.
+    // Retrying this webhook is safe if reward processing temporarily fails.
+    await applyReferralReward(
+      String(order.userId),
+      orderId
+    );
+
     return NextResponse.json({
       received: true,
       credited: true,
@@ -274,10 +295,48 @@ export async function POST(request: NextRequest) {
       });
 
       if (latest?.status === "credited") {
-        return NextResponse.json({
-          received: true,
-          duplicate: true,
-        });
+        // A previous delivery may have credited the wallet.
+        // Continue safely so the deposit record and referral can be repaired.
+        try {
+          await db.collection("deposits").updateOne(
+            { id: orderId },
+            {
+              $setOnInsert: {
+                id: orderId,
+                userId: String(order.userId),
+                amountGhs: expectedAmount,
+                paymentReference: orderId,
+                screenshotUrl: "",
+                status: "approved",
+                createdAt: order.createdAt || new Date(),
+                reviewedAt: new Date(),
+                reviewedBy: "berrapay",
+                source: "berrapay",
+              },
+            },
+            { upsert: true }
+          );
+
+          await applyReferralReward(
+            String(order.userId),
+            orderId
+          );
+
+          return NextResponse.json({
+            received: true,
+            duplicate: true,
+          });
+        } catch (repairError) {
+          console.error(
+            "Berrapay duplicate repair failed:",
+            repairError
+          );
+
+          return NextResponse.json(
+            { received: false, error: "Payment follow-up processing failed." },
+            { status: 500 }
+          );
+        }
       }
 
       return NextResponse.json(
@@ -289,7 +348,7 @@ export async function POST(request: NextRequest) {
     console.error("Berrapay wallet webhook error:", message);
 
     return NextResponse.json(
-      { received: false, error: "Wallet credit failed." },
+      { received: false, error: "Wallet credit or follow-up processing failed." },
       { status: 500 }
     );
   } finally {
