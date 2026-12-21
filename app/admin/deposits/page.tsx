@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -13,6 +12,8 @@ type Deposit = {
   status: string;
   createdAt: string;
   reviewedAt?: string | null;
+  creditedAt?: string | null;
+  paymentMethod?: string;
   rejectionReason?: string;
   customer: {
     name: string;
@@ -145,7 +146,7 @@ export default function AdminDepositsPage() {
     }
   }
 
-  function formatDate(value: string) {
+  function formatDate(value?: string | null) {
     if (!value) return "Unknown date";
 
     const date = new Date(value);
@@ -157,6 +158,11 @@ export default function AdminDepositsPage() {
 
   const filteredDeposits = deposits.filter((deposit) => {
     if (filter === "all") return true;
+
+    if (filter === "credited") {
+      return deposit.status.toLowerCase() === "approved";
+    }
+
     return deposit.status.toLowerCase() === filter;
   });
 
@@ -182,8 +188,8 @@ export default function AdminDepositsPage() {
             <span className="eyebrow">ADMIN CONTROL PANEL</span>
             <h1>Deposit Overview</h1>
             <p>
-              Monitor customer payments, verify proof and manage
-              wallet credits.
+              Monitor customer payments, verify proof and track
+              credited customer accounts.
             </p>
           </div>
 
@@ -214,9 +220,9 @@ export default function AdminDepositsPage() {
           </article>
 
           <article className="stat-card approved-card">
-            <span>Approved</span>
+            <span>Credited Accounts</span>
             <strong>{overview.approvedCount}</strong>
-            <small>Successfully reviewed</small>
+            <small>Successfully credited</small>
           </article>
 
           <article className="stat-card rejected-card">
@@ -236,7 +242,7 @@ export default function AdminDepositsPage() {
           </article>
 
           <article className="money-card">
-            <span>Total Approved / Credited</span>
+            <span>Total Wallet Credits</span>
             <strong>
               GHS {overview.totalApprovedGhs.toFixed(2)}
             </strong>
@@ -249,15 +255,17 @@ export default function AdminDepositsPage() {
             <div>
               <span className="eyebrow">PAYMENT MANAGEMENT</span>
               <h2>Customer Deposits</h2>
-              <p>Review screenshots before crediting wallets.</p>
+              <p>
+                Review payments and track every credited account.
+              </p>
             </div>
           </div>
 
           <div className="filters">
             {[
-              { value: "all", label: "All" },
+              { value: "all", label: "All Deposits" },
               { value: "pending", label: "Pending" },
-              { value: "approved", label: "Approved" },
+              { value: "credited", label: "Credited Accounts" },
               { value: "rejected", label: "Rejected" },
             ].map((item) => (
               <button
@@ -269,6 +277,9 @@ export default function AdminDepositsPage() {
                 {item.label}
                 {item.value === "pending" && (
                   <span>{overview.pendingCount}</span>
+                )}
+                {item.value === "credited" && (
+                  <span>{overview.approvedCount}</span>
                 )}
               </button>
             ))}
@@ -297,7 +308,9 @@ export default function AdminDepositsPage() {
                     <span
                       className={`status ${deposit.status.toLowerCase()}`}
                     >
-                      {deposit.status}
+                      {deposit.status === "approved"
+                        ? "Credited"
+                        : deposit.status}
                     </span>
                   </div>
 
@@ -307,7 +320,9 @@ export default function AdminDepositsPage() {
                       <strong>
                         {deposit.customer?.name || "Unnamed customer"}
                       </strong>
-                      <span>{deposit.customer?.email || "No email"}</span>
+                      <span>
+                        {deposit.customer?.email || "No email"}
+                      </span>
                     </div>
 
                     <div>
@@ -318,23 +333,36 @@ export default function AdminDepositsPage() {
 
                   <div className="details">
                     <p>
+                      <strong>Payment method:</strong>{" "}
+                      {deposit.paymentMethod || "Manual MoMo"}
+                    </p>
+
+                    <p>
                       <strong>Submitted:</strong>{" "}
                       {formatDate(deposit.createdAt)}
                     </p>
 
                     {deposit.paymentReference && (
                       <p>
-                        <strong>Reference:</strong>{" "}
+                        <strong>Transaction reference:</strong>{" "}
                         {deposit.paymentReference}
                       </p>
                     )}
 
-                    {deposit.reviewedAt && (
-                      <p>
-                        <strong>Reviewed:</strong>{" "}
-                        {formatDate(deposit.reviewedAt)}
+                    {deposit.status.toLowerCase() === "approved" && (
+                      <p className="credited-date">
+                        <strong>Wallet credited:</strong>{" "}
+                        {formatDate(deposit.creditedAt)}
                       </p>
                     )}
+
+                    {deposit.reviewedAt &&
+                      deposit.status.toLowerCase() !== "approved" && (
+                        <p>
+                          <strong>Reviewed:</strong>{" "}
+                          {formatDate(deposit.reviewedAt)}
+                        </p>
+                      )}
 
                     {deposit.rejectionReason && (
                       <p>
@@ -722,6 +750,10 @@ export default function AdminDepositsPage() {
 
         .details strong {
           color: #dce4ef;
+        }
+
+        .credited-date strong {
+          color: #69e4b4;
         }
 
         .screenshot-link {
