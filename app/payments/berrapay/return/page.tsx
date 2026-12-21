@@ -2,9 +2,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export default function BerrapayReturnPage() {
+  const router = useRouter();
+
   const [message, setMessage] = useState(
     "Checking your payment securely..."
   );
@@ -25,6 +27,7 @@ export default function BerrapayReturnPage() {
 
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let redirectTimer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
 
     async function checkPayment() {
@@ -42,7 +45,9 @@ export default function BerrapayReturnPage() {
         if (cancelled) return;
 
         if (!response.ok || !data.success) {
-          throw new Error(data.error || "Unable to verify payment.");
+          throw new Error(
+            data.error || "Unable to verify payment."
+          );
         }
 
         setAmount(Number(data.amountGhs || 0));
@@ -51,15 +56,26 @@ export default function BerrapayReturnPage() {
           setStatus("success");
           setBalance(Number(data.balanceGhs || 0));
           setMessage(
-            "Your payment has been confirmed and your SCANTY HOST wallet has been credited."
+            "Payment confirmed! Your SCANTY HOST wallet has been credited."
           );
+
+          redirectTimer = setTimeout(() => {
+            if (!cancelled) {
+              router.replace("/deposit?payment=success");
+            }
+          }, 4000);
+
           return;
         }
 
-        if (["failed", "cancelled", "expired"].includes(data.status)) {
+        if (
+          ["failed", "cancelled", "expired"].includes(
+            data.status
+          )
+        ) {
           setStatus("error");
           setMessage(
-            "This payment was not completed. You can return to your wallet and try again."
+            "Payment was not completed. You can return to your wallet and try again."
           );
           return;
         }
@@ -67,15 +83,14 @@ export default function BerrapayReturnPage() {
         attempts += 1;
         setStatus("waiting");
         setMessage(
-          "We are waiting for Berrapay to confirm your payment. Please keep this page open."
+          "Payment is being confirmed. Please wait..."
         );
 
         if (attempts < 60) {
           timer = setTimeout(checkPayment, 3000);
         } else {
-          setStatus("waiting");
           setMessage(
-            "Confirmation is taking longer than expected. Your wallet has not been credited unless payment is verified. Please check your wallet again shortly."
+            "Confirmation is taking longer than expected. Your wallet will only be credited after verified payment."
           );
         }
       } catch (error) {
@@ -86,7 +101,7 @@ export default function BerrapayReturnPage() {
         setMessage(
           error instanceof Error
             ? error.message
-            : "Unable to check payment. Retrying..."
+            : "Checking payment. Please wait..."
         );
 
         if (attempts < 60) {
@@ -99,9 +114,11 @@ export default function BerrapayReturnPage() {
 
     return () => {
       cancelled = true;
+
       if (timer) clearTimeout(timer);
+      if (redirectTimer) clearTimeout(redirectTimer);
     };
-  }, []);
+  }, [router]);
 
   return (
     <main
@@ -126,7 +143,7 @@ export default function BerrapayReturnPage() {
           boxShadow: "0 12px 35px rgba(20,30,50,.07)",
         }}
       >
-        <div style={{ fontSize: 38, marginBottom: 12 }}>
+        <div style={{ fontSize: 42, marginBottom: 12 }}>
           {status === "success"
             ? "✓"
             : status === "error"
@@ -142,7 +159,8 @@ export default function BerrapayReturnPage() {
 
         {amount !== null && (
           <p>
-            Deposit amount: <strong>GHS {amount.toFixed(2)}</strong>
+            Deposit amount:{" "}
+            <strong>GHS {amount.toFixed(2)}</strong>
           </p>
         )}
 
@@ -160,24 +178,26 @@ export default function BerrapayReturnPage() {
             <h2 style={{ margin: "8px 0", fontSize: 28 }}>
               GHS {balance.toFixed(2)}
             </h2>
+            <p>Redirecting you to your wallet...</p>
           </div>
         )}
 
-        <Link
-          href="/deposit"
-          style={{
-            display: "inline-block",
-            marginTop: 18,
-            padding: "12px 22px",
-            borderRadius: 9,
-            background: "#102b25",
-            color: "#fff",
-            textDecoration: "none",
-            fontWeight: 700,
-          }}
-        >
-          Return to Wallet
-        </Link>
+        {status === "error" && (
+          <button
+            onClick={() => router.replace("/deposit")}
+            style={{
+              marginTop: 18,
+              padding: "12px 22px",
+              border: 0,
+              borderRadius: 9,
+              background: "#102b25",
+              color: "#fff",
+              fontWeight: 700,
+            }}
+          >
+            Return to Wallet
+          </button>
+        )}
       </section>
     </main>
   );
