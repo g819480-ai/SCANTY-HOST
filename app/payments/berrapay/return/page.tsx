@@ -9,6 +9,8 @@ export default function BerrapayReturnPage() {
     "Checking your payment securely..."
   );
   const [status, setStatus] = useState("checking");
+  const [balance, setBalance] = useState<number | null>(null);
+  const [amount, setAmount] = useState<number | null>(null);
 
   useEffect(() => {
     const reference = new URLSearchParams(
@@ -39,36 +41,25 @@ export default function BerrapayReturnPage() {
 
         if (cancelled) return;
 
-        if (
-          response.ok &&
-          data.success &&
-          data.status === "queued" &&
-          data.deploymentId
-        ) {
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || "Unable to verify payment.");
+        }
+
+        setAmount(Number(data.amountGhs || 0));
+
+        if (data.credited === true) {
           setStatus("success");
+          setBalance(Number(data.balanceGhs || 0));
           setMessage(
-            "Payment confirmed! Your deployment has entered the AIC queue."
+            "Your payment has been confirmed and your SCANTY HOST wallet has been credited."
           );
-
-          timer = setTimeout(() => {
-            if (!cancelled) {
-              window.location.assign(
-                `/deploy/live/${encodeURIComponent(data.deploymentId)}`
-              );
-            }
-          }, 1200);
-
           return;
         }
 
-        if (
-          response.ok &&
-          data.success &&
-          ["failed", "cancelled", "expired"].includes(data.status)
-        ) {
+        if (["failed", "cancelled", "expired"].includes(data.status)) {
           setStatus("error");
           setMessage(
-            "Payment was not completed. Return to SCANTY HOST and try again."
+            "This payment was not completed. You can return to your wallet and try again."
           );
           return;
         }
@@ -76,22 +67,27 @@ export default function BerrapayReturnPage() {
         attempts += 1;
         setStatus("waiting");
         setMessage(
-          "Waiting for Berrapay to confirm your payment. Please keep this page open."
+          "We are waiting for Berrapay to confirm your payment. Please keep this page open."
         );
 
         if (attempts < 60) {
           timer = setTimeout(checkPayment, 3000);
         } else {
+          setStatus("waiting");
           setMessage(
-            "Confirmation is taking longer than expected. Your payment status has not been assumed. Please check again shortly."
+            "Confirmation is taking longer than expected. Your wallet has not been credited unless payment is verified. Please check your wallet again shortly."
           );
         }
-      } catch {
+      } catch (error) {
         if (cancelled) return;
 
         attempts += 1;
         setStatus("waiting");
-        setMessage("Unable to check right now. Retrying...");
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Unable to check payment. Retrying..."
+        );
 
         if (attempts < 60) {
           timer = setTimeout(checkPayment, 4000);
@@ -127,9 +123,10 @@ export default function BerrapayReturnPage() {
           background: "#fff",
           border: "1px solid #e4e8ef",
           textAlign: "center",
+          boxShadow: "0 12px 35px rgba(20,30,50,.07)",
         }}
       >
-        <div style={{ fontSize: 36, marginBottom: 12 }}>
+        <div style={{ fontSize: 38, marginBottom: 12 }}>
           {status === "success"
             ? "✓"
             : status === "error"
@@ -137,15 +134,50 @@ export default function BerrapayReturnPage() {
               : "◌"}
         </div>
 
-        <h1>Berrapay payment</h1>
+        <h1>Wallet deposit</h1>
 
         <p style={{ color: "#667085", lineHeight: 1.7 }}>
           {message}
         </p>
 
-        {status === "error" && (
-          <Link href="/bots">Return to SCANTY HOST</Link>
+        {amount !== null && (
+          <p>
+            Deposit amount: <strong>GHS {amount.toFixed(2)}</strong>
+          </p>
         )}
+
+        {status === "success" && balance !== null && (
+          <div
+            style={{
+              margin: "20px 0",
+              padding: 18,
+              borderRadius: 12,
+              background: "#ecfdf5",
+              color: "#047857",
+            }}
+          >
+            <small>UPDATED WALLET BALANCE</small>
+            <h2 style={{ margin: "8px 0", fontSize: 28 }}>
+              GHS {balance.toFixed(2)}
+            </h2>
+          </div>
+        )}
+
+        <Link
+          href="/deposit"
+          style={{
+            display: "inline-block",
+            marginTop: 18,
+            padding: "12px 22px",
+            borderRadius: 9,
+            background: "#102b25",
+            color: "#fff",
+            textDecoration: "none",
+            fontWeight: 700,
+          }}
+        >
+          Return to Wallet
+        </Link>
       </section>
     </main>
   );
