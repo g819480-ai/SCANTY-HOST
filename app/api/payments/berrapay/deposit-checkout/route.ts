@@ -88,9 +88,12 @@ export async function POST(request: NextRequest) {
           description: `SCANTY HOST wallet deposit`,
           reference: orderId,
           customer: {
-            name: user.name || "SCANTY HOST customer",
-            email: user.email,
-          },
+  name: (user.name || "SCANTY HOST customer")
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7E]/g, "")
+    .trim() || "SCANTY HOST customer",
+  email: user.email.trim().toLowerCase(),
+},
           return_url:
             `${origin}/payments/berrapay/return?reference=${encodeURIComponent(orderId)}`,
           expires_in_minutes: 30,
