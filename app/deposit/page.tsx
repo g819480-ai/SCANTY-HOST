@@ -17,9 +17,11 @@ export default function DepositPage() {
   const [balance, setBalance] = useState(0);
   const [deposits, setDeposits] = useState<Deposit[]>([]);
   const [amount, setAmount] = useState("");
+  const [manualAmount, setManualAmount] = useState("");
   const [reference, setReference] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
+  const [berrapayLoading, setBerrapayLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -51,12 +53,56 @@ export default function DepositPage() {
     loadDeposits();
   }, []);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function startBerrapayPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+
+    const amountGhs = Math.round(Number(amount) * 100) / 100;
+
+    if (!Number.isFinite(amountGhs) || amountGhs < 1) {
+      setError("Enter a valid Berrapay deposit amount of at least GHS 1.");
+      return;
+    }
+
+    setBerrapayLoading(true);
+
+    try {
+      const response = await fetch(
+        "/api/payments/berrapay/deposit-checkout",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({ amountGhs }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success || !data.checkoutUrl) {
+        throw new Error(data.error || "Unable to start Berrapay payment.");
+      }
+
+      window.location.assign(data.checkoutUrl);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to start Berrapay payment."
+      );
+      setBerrapayLoading(false);
+    }
+  }
+
+  async function handleManualSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
     setError("");
 
-    const depositAmount = Number(amount);
+    const depositAmount = Number(manualAmount);
 
     if (!Number.isFinite(depositAmount) || depositAmount <= 0) {
       setError("Enter an amount greater than GHS 0.");
@@ -121,10 +167,10 @@ export default function DepositPage() {
       }
 
       setMessage(
-        "Deposit submitted successfully. Your payment is waiting for admin review."
+        "Manual deposit submitted successfully. Your payment is waiting for admin review."
       );
 
-      setAmount("");
+      setManualAmount("");
       setReference("");
       setFile(null);
 
@@ -159,8 +205,8 @@ export default function DepositPage() {
   function statusClass(status: string) {
     const value = (status || "pending").toLowerCase();
 
-    if (value === "approved") return "approved";
-    if (value === "rejected") return "rejected";
+    if (value === "approved" || value === "credited") return "approved";
+    if (value === "rejected" || value === "failed") return "rejected";
 
     return "pending";
   }
@@ -196,86 +242,97 @@ export default function DepositPage() {
           <div>
             <span>AVAILABLE WALLET BALANCE</span>
             <h1>GHS {balance.toFixed(2)}</h1>
-            <p>Your balance is used when deploying bots.</p>
+            <p>Your balance is used when deploying or extending bots.</p>
+          </div>
+          <div className="wallet-icon">◈</div>
+        </section>
+
+        {error && <div className="error-message global-message">{error}</div>}
+        {message && <div className="success-message global-message">{message}</div>}
+
+        <section className="panel">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">AUTOMATIC PAYMENT</span>
+              <h2>Deposit with Berrapay</h2>
+              <p>
+                Pay securely using the available payment methods on Berrapay.
+                Your wallet is credited after payment verification.
+              </p>
+            </div>
+            <span className="available-label">Main payment</span>
           </div>
 
-          <div className="wallet-icon">◈</div>
+          <form onSubmit={startBerrapayPayment}>
+            <label htmlFor="berrapay-amount">Deposit amount (GHS)</label>
+            <input
+              id="berrapay-amount"
+              type="number"
+              min="1"
+              max="100000"
+              step="0.01"
+              placeholder="Enter amount to deposit"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              required
+            />
+
+            <button type="submit" disabled={berrapayLoading}>
+              {berrapayLoading
+                ? "Connecting to Berrapay..."
+                : "Continue with Berrapay"}
+            </button>
+          </form>
+
+          <p className="secure-note">
+            Your wallet will only be credited after the payment is verified.
+            Returning from checkout alone does not confirm payment.
+          </p>
         </section>
 
         <section className="panel">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">ADD FUNDS</span>
-              <h2>Make a Deposit</h2>
+              <span className="eyebrow">ALTERNATIVE PAYMENT</span>
+              <h2>Manual Mobile Money</h2>
               <p>
-                Send your payment, then submit the details and
-                screenshot for manual verification.
+                You can still send money manually and submit your payment
+                screenshot for administrator approval.
               </p>
             </div>
+            <span className="manual-label">Manual</span>
           </div>
 
-          <div className="payment-methods">
-            <article className="payment-method">
-              <div className="method-heading">
-                <strong>Mobile Money</strong>
-                <span>Available</span>
-              </div>
-
-              <small>PAYMENT NUMBER</small>
+          <div className="manual-account">
+            <div>
+              <small>MOBILE MONEY NUMBER</small>
               <h3>0538573022</h3>
-
+            </div>
+            <div>
               <small>ACCOUNT NAME</small>
               <h3>Queenstar Ofori</h3>
-            </article>
-
-            <article className="payment-method">
-              <div className="method-heading">
-                <strong>Eversend</strong>
-                <span>Available</span>
-              </div>
-
-              <small>PAYMENT NUMBER</small>
-              <h3>0538573022</h3>
-
-              <small>ACCOUNT NAME</small>
-              <h3>Queenstar Ofori</h3>
-            </article>
-
-            <article className="payment-method coming-soon">
-              <div className="method-heading">
-                <strong>Korapay</strong>
-                <span className="soon-label">Coming Soon</span>
-              </div>
-
-              <div className="coming-content">
-                <div className="coming-icon">◷</div>
-                <p>
-                  Korapay deposits will be available soon.
-                </p>
-              </div>
-            </article>
+            </div>
           </div>
 
           <div className="notice">
             <strong>Important</strong>
             <p>
-              Use the payment number and account name shown above.
-              Enter the exact amount you sent and upload a clear
-              screenshot. Your balance will only be credited after
-              an administrator approves your deposit.
+              Send the exact amount you enter below to the number above.
+              Upload a clear payment screenshot. Your wallet will be credited
+              after an administrator approves your deposit.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit}>
-            <label htmlFor="amount">Amount sent (GHS)</label>
+          <form onSubmit={handleManualSubmit}>
+            <label htmlFor="manual-amount">Amount sent (GHS)</label>
             <input
-              id="amount"
+              id="manual-amount"
               type="number"
               min="0.01"
               step="0.01"
-              placeholder="Enter any amount"
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
+              placeholder="Enter amount sent"
+              value={manualAmount}
+              onChange={(event) => setManualAmount(event.target.value)}
               required
             />
 
@@ -290,9 +347,7 @@ export default function DepositPage() {
               onChange={(event) => setReference(event.target.value)}
             />
 
-            <label htmlFor="payment-screenshot">
-              Payment screenshot
-            </label>
+            <label htmlFor="payment-screenshot">Payment screenshot</label>
             <input
               id="payment-screenshot"
               type="file"
@@ -308,18 +363,11 @@ export default function DepositPage() {
             </small>
 
             {file && (
-              <p className="selected-file">
-                Selected: {file.name}
-              </p>
-            )}
-
-            {error && <div className="error-message">{error}</div>}
-            {message && (
-              <div className="success-message">{message}</div>
+              <p className="selected-file">Selected: {file.name}</p>
             )}
 
             <button type="submit" disabled={loading}>
-              {loading ? "Submitting deposit..." : "Submit Deposit"}
+              {loading ? "Submitting deposit..." : "Submit Manual Deposit"}
             </button>
           </form>
         </section>
@@ -328,7 +376,7 @@ export default function DepositPage() {
           <div className="section-heading">
             <div>
               <span className="eyebrow">TRANSACTION RECORDS</span>
-              <h2>Deposit History</h2>
+              <h2>Manual Deposit History</h2>
             </div>
 
             <button
@@ -342,7 +390,7 @@ export default function DepositPage() {
 
           {deposits.length === 0 ? (
             <div className="empty-state">
-              No deposits yet. Your submitted deposits will appear here.
+              No manual deposits yet. Your submitted deposits will appear here.
             </div>
           ) : (
             <div className="history-list">
@@ -356,17 +404,12 @@ export default function DepositPage() {
                       GHS {Number(deposit.amountGhs || 0).toFixed(2)}
                     </strong>
                     <p>{formatDate(deposit.createdAt)}</p>
-
                     {deposit.paymentReference && (
-                      <small>
-                        Reference: {deposit.paymentReference}
-                      </small>
+                      <small>Reference: {deposit.paymentReference}</small>
                     )}
                   </div>
 
-                  <span
-                    className={`status ${statusClass(deposit.status)}`}
-                  >
+                  <span className={`status ${statusClass(deposit.status)}`}>
                     {deposit.status || "pending"}
                   </span>
                 </article>
@@ -475,7 +518,7 @@ const styles = `
   .section-heading {
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
     gap: 15px;
     margin-bottom: 22px;
   }
@@ -492,86 +535,43 @@ const styles = `
     margin: 0;
   }
 
-  .payment-methods {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 13px;
-    margin-bottom: 18px;
+  .available-label,
+  .manual-label {
+    flex-shrink: 0;
+    color: #36d6a1;
+    background: #12372f;
+    border-radius: 20px;
+    padding: 7px 10px;
+    font-size: 10px;
+    font-weight: 800;
   }
 
-  .payment-method {
+  .manual-label {
+    color: #f4c56a;
+    background: #3b3020;
+  }
+
+  .manual-account {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
     background: #0b1422;
     border: 1px solid #2b3c50;
     border-radius: 13px;
     padding: 17px;
-    min-width: 0;
+    margin-bottom: 18px;
   }
 
-  .method-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 19px;
-  }
-
-  .method-heading strong {
-    font-size: 15px;
-  }
-
-  .method-heading span {
-    color: #36d6a1;
-    font-size: 10px;
-    font-weight: 800;
-    background: #12372f;
-    padding: 6px 8px;
-    border-radius: 20px;
-  }
-
-  .payment-method small {
-    display: block;
+  .manual-account small {
     color: #8998aa;
     font-size: 10px;
     letter-spacing: 1px;
-    margin-top: 12px;
   }
 
-  .payment-method h3 {
+  .manual-account h3 {
     font-size: 16px;
-    margin: 5px 0 0;
+    margin: 8px 0 0;
     overflow-wrap: anywhere;
-  }
-
-  .coming-soon {
-    border-style: dashed;
-    border-color: #465268;
-    opacity: 0.85;
-  }
-
-  .method-heading .soon-label {
-    color: #f4c56a;
-    background: #3b3020;
-    white-space: nowrap;
-  }
-
-  .coming-content {
-    min-height: 93px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: flex-start;
-  }
-
-  .coming-icon {
-    font-size: 25px;
-    color: #f4c56a;
-  }
-
-  .coming-content p {
-    color: #aab5c6;
-    font-size: 13px;
-    line-height: 1.5;
-    margin: 7px 0 0;
   }
 
   .notice {
@@ -628,9 +628,11 @@ const styles = `
   }
 
   .file-help,
-  .selected-file {
+  .selected-file,
+  .secure-note {
     color: #91a0b4;
     font-size: 11px;
+    line-height: 1.6;
   }
 
   .selected-file {
@@ -652,6 +654,14 @@ const styles = `
   form button:disabled {
     opacity: 0.55;
     cursor: not-allowed;
+  }
+
+  .secure-note {
+    margin: 15px 0 0;
+  }
+
+  .global-message {
+    margin-bottom: 18px;
   }
 
   .error-message,
@@ -764,10 +774,6 @@ const styles = `
       padding: 17px;
     }
 
-    .payment-methods {
-      grid-template-columns: 1fr;
-    }
-
     .balance-card {
       padding: 20px;
     }
@@ -778,6 +784,10 @@ const styles = `
 
     .section-heading h2 {
       font-size: 19px;
+    }
+
+    .manual-account {
+      grid-template-columns: 1fr;
     }
   }
 `;
