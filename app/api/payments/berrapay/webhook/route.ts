@@ -2,31 +2,12 @@
 import {
   createHmac,
   timingSafeEqual,
-  randomUUID,
 } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getDatabase } from "@/lib/mongodb";
-import { decryptAicPayload } from "@/lib/aic-queue";
+import { getDatabase, getMongoClient } from "@/lib/mongodb";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-type DeploymentPayload = {
-  deploymentId: string;
-  userId: string;
-  botId: string;
-  sessionId: string;
-  nodeId: string;
-  botConfig: {
-    name: string;
-    repository: string;
-    branch: string;
-    buildCommand: string;
-    startCommand: string;
-    sessionEnvVar: string;
-    extraEnv: Record<string, string>;
-  };
-};
 
 function verifySignature(
   rawBody: string,
@@ -101,7 +82,10 @@ export async function POST(request: NextRequest) {
   }
 
   if (event.type !== "checkout.paid") {
-    return NextResponse.json({ received: true, ignored: true });
+    return NextResponse.json({
+      received: true,
+      ignored: true,
+    });
   }
 
   const checkout = event.data?.object;
@@ -123,20 +107,33 @@ export async function POST(request: NextRequest) {
 
   const order = await db.collection("berrapay_orders").findOne({
     orderId,
-    kind: "deployment",
+    kind: "wallet_deposit",
   });
 
   if (!order) {
     return NextResponse.json(
-      { received: false, error: "Order not found." },
+      { received: false, error: "Wallet deposit order not found." },
       { status: 404 }
     );
   }
 
+  const expectedAmount = Math.round(
+    Number(order.amountGhs) * 100
+  ) / 100;
+
+  const paidAmount = Math.round(
+    Number(checkout.amount_paid ?? checkout.amount) * 100
+  ) / 100;
+
+  const checkoutAmount = Math.round(
+    Number(checkout.amount) * 100
+  ) / 100;
+
   if (
-    Number(checkout.amount_paid ?? checkout.amount) !==
-      Number(order.amountGhs) ||
-    Number(checkout.amount) !== Number(order.amountGhs) ||
+    !Number.isFinite(expectedAmount) ||
+    expectedAmount <= 0 ||
+    paidAmount !== expectedAmount ||
+    checkoutAmount !== expectedAmount ||
     String(checkout.currency).toUpperCase() !== "GHS"
   ) {
     return NextResponse.json(
@@ -157,11 +154,11 @@ export async function POST(request: NextRequest) {
 
   const expectedMode = (
     process.env.BERRAPAY_MODE || "test"
-  ).toLowerCase();
+  ).trim().toLowerCase();
 
   if (
     event.mode &&
-    event.mode !== expectedMode
+    String(event.mode).toLowerCase() !== expectedMode
   ) {
     return NextResponse.json(
       { received: false, error: "Payment mode mismatch." },
@@ -169,169 +166,133 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (["queued", "paid"].includes(order.status)) {
+  if (order.status === "credited") {
     return NextResponse.json({
       received: true,
       duplicate: true,
     });
   }
 
-  const claim = await db.collection("berrapay_orders").updateOne(
-    {
-      orderId,
-      status: "pending",
-    },
-    {
-      $set: {
-        status: "processing",
-        eventId,
-        paidAt: new Date(),
-        updatedAt: new Date(),
-      },
-    }
-  );
+  const client = await getMongoClient();
+  const session = client.startSession();
 
-  if (claim.modifiedCount !== 1) {
-    const latest = await db.collection("berrapay_orders").findOne({
-      orderId,
+  try {
+    await session.withTransaction(async () => {
+      const currentOrder = await db
+        .collection("berrapay_orders")
+        .findOne(
+          { orderId, kind: "wallet_deposit" },
+          { session }
+        );
+
+      if (!currentOrder) {
+        throw new Error("ORDER_NOT_FOUND");
+      }
+
+      if (currentOrder.status === "credited") {
+        return;
+      }
+
+      if (currentOrder.status !== "pending") {
+        throw new Error("ORDER_NOT_PENDING");
+      }
+
+      const credit = await db.collection("users").updateOne(
+        { _id: String(currentOrder.userId) },
+        {
+          $inc: {
+            balanceGhs: expectedAmount,
+          },
+        },
+        { session }
+      );
+
+      if (credit.matchedCount !== 1) {
+        throw new Error("USER_NOT_FOUND");
+      }
+
+      const update = await db
+        .collection("berrapay_orders")
+        .updateOne(
+          {
+            orderId,
+            kind: "wallet_deposit",
+            status: "pending",
+          },
+          {
+            $set: {
+              status: "credited",
+              eventId,
+              checkoutId: String(checkout.id || ""),
+              paidAt: new Date(),
+              creditedAt: new Date(),
+              updatedAt: new Date(),
+            },
+          },
+          { session }
+        );
+
+      if (update.modifiedCount !== 1) {
+        throw new Error("ORDER_UPDATE_FAILED");
+      }
+
+      await db.collection("berrapay_events").updateOne(
+        { eventId },
+        {
+          $setOnInsert: {
+            eventId,
+            orderId,
+            type: "checkout.paid",
+            receivedAt: new Date(),
+          },
+        },
+        {
+          upsert: true,
+          session,
+        }
+      );
     });
 
     return NextResponse.json({
       received: true,
-      duplicate: latest?.status !== "pending",
+      credited: true,
     });
-  }
-
-  try {
-    const payload =
-      decryptAicPayload<DeploymentPayload>(
-        order.encryptedPayload
-      );
-
-    const now = new Date();
-    const days = Number(order.days || 40);
-    const price = Number(order.amountGhs);
-
-    const expiresAt = new Date(
-      now.getTime() + days * 24 * 60 * 60 * 1000
-    );
-
-    // Create the bot record once.
-    await db.collection("bots").updateOne(
-      { deploymentId: payload.deploymentId },
-      {
-        $setOnInsert: {
-          deploymentId: payload.deploymentId,
-          userId: payload.userId,
-          botId: payload.botId,
-          name: order.projectName,
-          type: payload.botConfig.name,
-          status: "queued",
-          provider: "scanty-manager",
-          managerProvider: "aic",
-          nodeId: payload.nodeId,
-          serviceId: null,
-          providerDeploymentId: null,
-          managerDeploymentId: payload.deploymentId,
-          appName: order.appName,
-          templateId: payload.botId,
-          repository: payload.botConfig.repository,
-          branch: payload.botConfig.branch,
-          priceGhs: price,
-          chargedGhs: price,
-          paymentStatus: "paid",
-          paymentProvider: "berrapay",
-          paymentReference: orderId,
-          days,
-          createdAt: now,
-          expiresAt,
-          updatedAt: now,
-        },
-      },
-      { upsert: true }
-    );
-
-    // Upsert by deploymentId to prevent duplicate AIC jobs.
-    await db.collection("aic_jobs").updateOne(
-      { deploymentId: payload.deploymentId },
-      {
-        $setOnInsert: {
-          jobId: randomUUID(),
-          deploymentId: payload.deploymentId,
-          userId: payload.userId,
-          nodeId: payload.nodeId,
-          workerId: null,
-          status: "queued",
-          encryptedPayload: order.encryptedPayload,
-          attempts: 0,
-          createdAt: now,
-          updatedAt: now,
-        },
-      },
-      { upsert: true }
-    );
-
-    await db.collection("bots").updateOne(
-      { deploymentId: payload.deploymentId },
-      {
-        $set: {
-          status: "queued",
-          paymentStatus: "paid",
-          paymentProvider: "berrapay",
-          paymentReference: orderId,
-          chargedGhs: price,
-          updatedAt: new Date(),
-        },
-      }
-    );
-
-    await db.collection("berrapay_orders").updateOne(
-      { orderId, status: "processing" },
-      {
-        $set: {
-          status: "queued",
-          updatedAt: new Date(),
-        },
-        $unset: {
-          encryptedPayload: "",
-          processingError: "",
-        },
-      }
-    );
-
-    await db.collection("berrapay_events").updateOne(
-      { eventId },
-      {
-        $setOnInsert: {
-          eventId,
-          orderId,
-          receivedAt: new Date(),
-        },
-      },
-      { upsert: true }
-    );
-
-    return NextResponse.json({ received: true });
   } catch (error) {
-    console.error(
-      "Berrapay webhook processing error:",
-      error instanceof Error ? error.message : "Unknown error"
-    );
+    const message =
+      error instanceof Error ? error.message : "Unknown error";
 
-    await db.collection("berrapay_orders").updateOne(
-      { orderId, status: "processing" },
-      {
-        $set: {
-          status: "pending",
-          processingError: "Queue processing failed. Awaiting retry.",
-          updatedAt: new Date(),
-        },
+    if (message === "ORDER_NOT_FOUND") {
+      return NextResponse.json(
+        { received: false, error: "Order not found." },
+        { status: 404 }
+      );
+    }
+
+    if (message === "ORDER_NOT_PENDING") {
+      const latest = await db.collection("berrapay_orders").findOne({
+        orderId,
+      });
+
+      if (latest?.status === "credited") {
+        return NextResponse.json({
+          received: true,
+          duplicate: true,
+        });
       }
-    );
+
+      return NextResponse.json(
+        { received: false, error: "Order is not payable." },
+        { status: 409 }
+      );
+    }
+
+    console.error("Berrapay wallet webhook error:", message);
 
     return NextResponse.json(
-      { received: false, error: "Processing failed." },
+      { received: false, error: "Wallet credit failed." },
       { status: 500 }
     );
+  } finally {
+    await session.endSession();
   }
 }
