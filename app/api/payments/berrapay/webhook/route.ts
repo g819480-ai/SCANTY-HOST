@@ -190,8 +190,10 @@ export async function POST(request: NextRequest) {
         throw new Error("ORDER_NOT_PENDING");
       }
 
-      const credit = await db.collection("users").updateOne(
-        { _id: String(currentOrder.userId) },
+      const credit = await db
+  .collection<{ _id: string; balanceGhs?: number }>("users")
+  .updateOne(
+    { _id: String(currentOrder.userId) },
         {
           $inc: {
             balanceGhs: expectedAmount,
