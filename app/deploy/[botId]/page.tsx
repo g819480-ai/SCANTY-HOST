@@ -7,6 +7,7 @@ import Link from "next/link";
 import { BOTS } from "@/lib/bots";
 
 type MessageType = "error" | "success" | "info";
+type PaymentMethod = "berrapay" | "wallet";
 
 type DeploymentStatus =
   | "provisioning"
@@ -79,6 +80,9 @@ export default function BotDeploymentPage() {
 
   const [botName, setBotName] = useState("");
   const [sessionId, setSessionId] = useState("");
+  const [paymentMethod, setPaymentMethod] =
+    useState<PaymentMethod>("berrapay");
+
   const [deploying, setDeploying] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] =
@@ -105,7 +109,9 @@ export default function BotDeploymentPage() {
     async function pollDeployment() {
       try {
         const response = await fetch(
-          `/api/deploy/status?deploymentId=${encodeURIComponent(deploymentId)}`,
+          `/api/deploy/status?deploymentId=${encodeURIComponent(
+            deploymentId
+          )}`,
           {
             method: "GET",
             credentials: "include",
@@ -145,9 +151,7 @@ export default function BotDeploymentPage() {
 
         setDeploymentStatus(status);
 
-        if (data.url) {
-          setDeploymentUrl(data.url);
-        }
+        if (data.url) setDeploymentUrl(data.url);
 
         if (status === "ready") {
           setDeploying(false);
@@ -156,9 +160,7 @@ export default function BotDeploymentPage() {
           setMessage("Your application is successfully deployed.");
 
           timer = setTimeout(() => {
-            if (!cancelled) {
-              router.push("/bots?deployed=1");
-            }
+            if (!cancelled) router.push("/bots?deployed=1");
           }, 3500);
 
           return;
@@ -207,7 +209,6 @@ export default function BotDeploymentPage() {
     if (!deploymentId || deploymentStatus === "ready") return;
 
     const target = getProgressTarget(deploymentStatus);
-
     if (target === 0) return;
 
     const timer = setInterval(() => {
@@ -243,6 +244,7 @@ export default function BotDeploymentPage() {
 
     setBotName("");
     setSessionId("");
+    setPaymentMethod("berrapay");
     setDeploymentId("");
     setDeploymentStatus("unknown");
     setDeploymentUrl("");
@@ -274,9 +276,14 @@ export default function BotDeploymentPage() {
       return;
     }
 
-    if (isScantyBot && !sessionId.trim().startsWith("SCANTY-MD;;;")) {
+    if (
+      isScantyBot &&
+      !sessionId.trim().startsWith("SCANTY-MD;;;")
+    ) {
       setMessageType("error");
-      setMessage("Invalid SCANTY MD session. Your session must start with SCANTY-MD;;;.");
+      setMessage(
+        "Invalid SCANTY MD session. Your session must start with SCANTY-MD;;;."
+      );
       return;
     }
 
@@ -300,7 +307,13 @@ export default function BotDeploymentPage() {
     setProgress(8);
 
     try {
-      const response = await fetch("/api/deploy", {
+      const isBerrapay = paymentMethod === "berrapay";
+
+      const endpoint = isBerrapay
+        ? "/api/payments/berrapay/deployment-checkout"
+        : "/api/deploy";
+
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -316,17 +329,30 @@ export default function BotDeploymentPage() {
 
       const data = await response.json();
 
-      if (response.ok && data.success && data.deploymentId) {
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.error || "Your hosting request could not be submitted."
+        );
+      }
+
+      if (isBerrapay) {
+        if (!data.checkoutUrl) {
+          throw new Error(
+            "Berrapay did not return a checkout link. Please try again or contact support."
+          );
+        }
+
+        // Redirect to Berrapay. Payment must be verified by
+        // the server webhook before the AIC deployment is queued.
+        window.location.assign(data.checkoutUrl);
+        return;
+      }
+
+      if (data.deploymentId) {
         router.push(
           `/deploy/live/${encodeURIComponent(data.deploymentId)}`
         );
         return;
-      }
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.error || "Deployment could not be submitted."
-        );
       }
 
       throw new Error(
@@ -615,6 +641,104 @@ export default function BotDeploymentPage() {
               </div>
             </section>
 
+            <section className="deploy-panel">
+              <div className="deploy-panel-heading">
+                <div className="deploy-step-number">03</div>
+                <div>
+                  <h2>Choose payment method</h2>
+                  <p>
+                    Select how you want to pay for your hosting.
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="deploy-payment-options"
+                style={{
+                  display: "grid",
+                  gap: "12px",
+                  marginTop: "16px",
+                }}
+              >
+                <label
+                  className="deploy-payment-option"
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "12px",
+                    padding: "16px",
+                    border: paymentMethod === "berrapay"
+                      ? "2px solid var(--primary, #2563eb)"
+                      : "1px solid var(--border, #dedede)",
+                    borderRadius: "14px",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="payment-method"
+                    value="berrapay"
+                    checked={paymentMethod === "berrapay"}
+                    onChange={() => setPaymentMethod("berrapay")}
+                    disabled={deploying}
+                  />
+
+                  <span>
+                    <strong>Berrapay</strong>
+                    <span style={{ display: "block", marginTop: "4px" }}>
+                      Pay securely using supported Mobile Money or card
+                      checkout.
+                    </span>
+                    <small style={{ display: "block", marginTop: "6px" }}>
+                      Recommended payment method
+                    </small>
+                  </span>
+                </label>
+
+                <label
+                  className="deploy-payment-option"
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "12px",
+                    padding: "16px",
+                    border: paymentMethod === "wallet"
+                      ? "2px solid var(--primary, #2563eb)"
+                      : "1px solid var(--border, #dedede)",
+                    borderRadius: "14px",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="payment-method"
+                    value="wallet"
+                    checked={paymentMethod === "wallet"}
+                    onChange={() => setPaymentMethod("wallet")}
+                    disabled={deploying}
+                  />
+
+                  <span>
+                    <strong>SCANTY HOST Wallet</strong>
+                    <span style={{ display: "block", marginTop: "4px" }}>
+                      Pay using your available wallet balance.
+                    </span>
+                    <small style={{ display: "block", marginTop: "6px" }}>
+                      You can top up your wallet using the existing
+                      manual MoMo proof process.
+                    </small>
+                  </span>
+                </label>
+              </div>
+
+              <p style={{ marginTop: "14px" }}>
+                Amount to pay:{" "}
+                <strong>GHS {HOST_PRICE_GHS.toFixed(2)}</strong>
+                {" · "}
+                {HOST_DURATION_DAYS} days hosting
+              </p>
+            </section>
+
             {deploymentId && (
               <section className="lux-deployment">
                 <div className="lux-deployment-header">
@@ -827,7 +951,13 @@ export default function BotDeploymentPage() {
                 onClick={deployBot}
                 disabled={!available || deploying || Boolean(deploymentId)}
               >
-                {deploying ? "Deploying..." : "Deploy bot"}
+                {deploying
+                  ? paymentMethod === "berrapay"
+                    ? "Opening checkout..."
+                    : "Deploying..."
+                  : paymentMethod === "berrapay"
+                    ? "Continue to Berrapay"
+                    : "Deploy using wallet"}
                 {!deploying && <span>→</span>}
               </button>
             </div>
@@ -889,6 +1019,15 @@ export default function BotDeploymentPage() {
               </div>
 
               <div className="deploy-summary-row">
+                <span>Payment</span>
+                <strong>
+                  {paymentMethod === "berrapay"
+                    ? "Berrapay"
+                    : "Wallet"}
+                </strong>
+              </div>
+
+              <div className="deploy-summary-row">
                 <span>Price</span>
                 <strong>GHS {HOST_PRICE_GHS.toFixed(2)}</strong>
               </div>
@@ -904,7 +1043,7 @@ export default function BotDeploymentPage() {
                 <span className="deploy-status-dot" />
                 <div>
                   <strong>Deployment engine</strong>
-                  <small>SCANTY HOST</small>
+                  <small>SCANTY HOST AIC</small>
                 </div>
               </div>
 
