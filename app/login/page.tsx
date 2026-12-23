@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import GithubIcon from "@/components/github-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,23 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const oauthError = new URLSearchParams(
+      window.location.search
+    ).get("error");
+
+    const messages: Record<string, string> = {
+      github_cancelled: "GitHub sign-in was cancelled.",
+      github_invalid_request: "The GitHub sign-in request was incomplete.",
+      github_invalid_state: "The GitHub sign-in session expired. Please try again.",
+      github_failed: "GitHub sign-in could not be completed. Please try again.",
+    };
+
+    if (oauthError && messages[oauthError]) {
+      setError(messages[oauthError]);
+    }
+  }, []);
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>
@@ -264,6 +282,18 @@ export default function LoginPage() {
                 )}
               </button>
             </form>
+
+            <div className="auth-social-divider">
+              <span>OR</span>
+            </div>
+
+            <a
+              href="/api/auth/github/start"
+              className="auth-github-button"
+            >
+              <GithubIcon />
+              Continue with GitHub
+            </a>
 
             <div className="auth-switch">
               New to SCANTY HOST?{" "}

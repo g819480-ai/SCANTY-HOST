@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import { getDatabase } from "./mongodb";
 
 export type UserRole = "customer" | "admin";
@@ -25,8 +26,10 @@ type MongoUser = {
   email: string;
   name?: string;
   passwordHash: string;
+  githubId?: string;
   role: UserRole;
   balanceGhs?: number;
+  referredBy?: string;
   createdAt?: Date;
 };
 
@@ -53,6 +56,11 @@ export async function ensureUsersIndexes() {
   await db.collection("users").createIndex(
     { email: 1 },
     { unique: true }
+  );
+
+  await db.collection("users").createIndex(
+    { githubId: 1 },
+    { unique: true, sparse: true }
   );
 }
 
@@ -120,6 +128,109 @@ export async function findUserByEmail(email: string) {
     ),
     createdAt: user.createdAt,
   };
+}
+
+export async function linkOrCreateGithubUser(input: {
+  githubId: string;
+  email: string;
+  name?: string;
+  referralCode?: string;
+}) {
+  const db = await getDatabase();
+  const users = db.collection<MongoUser>("users");
+
+  await ensureUsersIndexes();
+
+  const existingByGithub = await users.findOne({
+    githubId: input.githubId,
+  });
+
+  if (existingByGithub) {
+    return toPublicUser(existingByGithub);
+  }
+
+  const normalizedEmail = normalizeEmail(input.email);
+  const existingByEmail = await users.findOne({
+    email: normalizedEmail,
+  });
+
+  if (existingByEmail) {
+    if (
+      existingByEmail.githubId &&
+      existingByEmail.githubId !== input.githubId
+    ) {
+      throw new Error(
+        "This email is already linked to another GitHub account."
+      );
+    }
+
+    await users.updateOne(
+      {
+        _id: existingByEmail._id,
+        $or: [
+          { githubId: { $exists: false } },
+          { githubId: input.githubId },
+        ],
+      },
+      {
+        $set: {
+          githubId: input.githubId,
+        },
+      }
+    );
+
+    return toPublicUser(existingByEmail);
+  }
+
+  let referredBy: string | undefined;
+  const referralCode = input.referralCode?.trim().toUpperCase();
+
+  if (referralCode) {
+    const referrer = await users.findOne({
+      referralCode,
+    });
+
+    if (referrer) {
+      referredBy = String(referrer._id);
+    }
+  }
+
+  const document: MongoUser = {
+    _id: crypto.randomUUID(),
+    email: normalizedEmail,
+    name: input.name?.trim() || undefined,
+    passwordHash: await bcrypt.hash(
+      randomBytes(32).toString("hex"),
+      12
+    ),
+    githubId: input.githubId,
+    role: "customer",
+    balanceGhs: 0,
+    ...(referredBy ? { referredBy } : {}),
+    createdAt: new Date(),
+  };
+
+  try {
+    await users.insertOne(document);
+    return toPublicUser(document);
+  } catch (error) {
+    const duplicate = error as { code?: number };
+
+    if (duplicate.code === 11000) {
+      const linkedUser = await users.findOne({
+        $or: [
+          { githubId: input.githubId },
+          { email: normalizedEmail },
+        ],
+      });
+
+      if (linkedUser) {
+        return toPublicUser(linkedUser);
+      }
+    }
+
+    throw error;
+  }
 }
 
 export async function verifyUserPassword(

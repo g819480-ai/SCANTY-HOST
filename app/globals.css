@@ -1690,6 +1690,55 @@ footer span {
   font-size: 17px;
 }
 
+.auth-social-divider {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 19px 0;
+  color: #596780;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+}
+
+.auth-social-divider::before,
+.auth-social-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: #263149;
+}
+
+.auth-github-button {
+  width: 100%;
+  min-height: 49px;
+  padding: 0 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #34415b;
+  border-radius: 10px;
+  background: #151d2d;
+  color: #f2f5ff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: .18s;
+}
+
+.auth-github-button:hover {
+  border-color: #687aa3;
+  background: #1b263b;
+  transform: translateY(-1px);
+}
+
+.auth-github-button svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
 .auth-error {
   padding: 11px 13px;
   border: 1px solid #713e51;

@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
+import GithubIcon from "@/components/github-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,21 @@ export default function RegisterPage() {
 
     if (code) {
       setReferralCode(code.trim().toUpperCase());
+    }
+
+    const oauthError = new URLSearchParams(
+      window.location.search
+    ).get("error");
+
+    const messages: Record<string, string> = {
+      github_cancelled: "GitHub sign-in was cancelled.",
+      github_invalid_request: "The GitHub sign-in request was incomplete.",
+      github_invalid_state: "The GitHub sign-in session expired. Please try again.",
+      github_failed: "GitHub sign-in could not be completed. Please try again.",
+    };
+
+    if (oauthError && messages[oauthError]) {
+      setError(messages[oauthError]);
     }
   }, []);
 
@@ -273,6 +289,22 @@ export default function RegisterPage() {
                 {!loading && <span>→</span>}
               </button>
             </form>
+
+            <div className="auth-social-divider">
+              <span>OR</span>
+            </div>
+
+            <a
+              href={`/api/auth/github/start${
+                referralCode
+                  ? `?ref=${encodeURIComponent(referralCode)}`
+                  : ""
+              }`}
+              className="auth-github-button"
+            >
+              <GithubIcon />
+              Continue with GitHub
+            </a>
 
             <div className="auth-switch">
               Already have an account?{" "}
