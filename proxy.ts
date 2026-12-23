@@ -4,7 +4,7 @@ import { jwtVerify } from "jose";
 
 const COOKIE_NAME = "scanty_session";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const loginUrl = new URL("/login", request.url);
   const homeUrl = new URL("/", request.url);
 
