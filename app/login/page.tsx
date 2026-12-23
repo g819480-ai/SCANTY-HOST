@@ -3,7 +3,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import GithubIcon from "@/components/github-icon";
 import GoogleIcon from "@/components/google-icon";
 
 export const dynamic = "force-dynamic";
@@ -27,10 +26,6 @@ export default function LoginPage() {
       google_invalid_request: "The Google sign-in request was incomplete.",
       google_invalid_state: "The Google sign-in session expired. Please try again.",
       google_failed: "Google sign-in could not be completed. Please try again.",
-      github_cancelled: "GitHub sign-in was cancelled.",
-      github_invalid_request: "The GitHub sign-in request was incomplete.",
-      github_invalid_state: "The GitHub sign-in session expired. Please try again.",
-      github_failed: "GitHub sign-in could not be completed. Please try again.",
     };
 
     if (oauthError && messages[oauthError]) {
@@ -300,13 +295,6 @@ export default function LoginPage() {
               Continue with Google
             </a>
 
-            <a
-              href="/api/auth/github/start"
-              className="auth-github-button"
-            >
-              <GithubIcon />
-              Continue with GitHub
-            </a>
 
             <div className="auth-switch">
               New to SCANTY HOST?{" "}

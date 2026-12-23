@@ -1739,36 +1739,6 @@ footer span {
   height: 18px;
 }
 
-.auth-github-button {
-  width: 100%;
-  min-height: 49px;
-  padding: 0 17px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  border: 1px solid #34415b;
-  border-radius: 10px;
-  background: #151d2d;
-  color: #f2f5ff;
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
-  transition: .18s;
-}
-
-.auth-github-button:hover {
-  border-color: #687aa3;
-  background: #1b263b;
-  transform: translateY(-1px);
-}
-
-.auth-github-button svg {
-  width: 18px;
-  height: 18px;
-  fill: currentColor;
-}
-
 .auth-error {
   padding: 11px 13px;
   border: 1px solid #713e51;
