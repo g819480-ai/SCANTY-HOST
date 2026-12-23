@@ -14,7 +14,10 @@ export const runtime = "nodejs";
 function redirectToLogin(error: string) {
   const url = new URL("/login", "https://scanty-host.vercel.app");
   url.searchParams.set("error", error);
-  return NextResponse.redirect(url);
+  const response = NextResponse.redirect(url);
+
+  response.cookies.delete(GITHUB_STATE_COOKIE);
+  return response;
 }
 
 function statesMatch(expected: string, received: string) {

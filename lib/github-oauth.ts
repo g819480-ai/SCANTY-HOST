@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 export const GITHUB_STATE_COOKIE = "scanty_github_oauth_state";
 export const GITHUB_CALLBACK_URL =
-  "https://scanty-host.vercel.app/api/auth/callback/github";
+  "https://scanty-host.vercel.app/api/auth/github/callback";
 
 const GITHUB_CLIENT_ID =
   process.env.AUTH_GITHUB_ID || "Ov23liWKhZwLoCDugOHT";
