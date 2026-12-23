@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import CommunityLinks from "@/components/community-links";
 
 type MobileSidebarProps = {
   email: string;
@@ -99,6 +100,8 @@ export default function MobileSidebar({ email }: MobileSidebarProps) {
           <Link href="/#account" onClick={closeMenu}>
             <span>◎</span> My Account
           </Link>
+
+          <CommunityLinks onNavigate={closeMenu} />
         </nav>
 
         <div className="mobile-sidebar-account">

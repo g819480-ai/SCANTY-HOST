@@ -8,6 +8,7 @@ import { getDashboardData } from "@/lib/dashboard";
 import { BOTS } from "@/lib/bots";
 import DashboardLatency from "@/components/dashboard-latency";
 import MobileSidebar from "@/components/mobile-sidebar";
+import CommunityLinks from "@/components/community-links";
 import AddDaysButton from "@/components/add-days-button";
 import NotificationCenter from "@/components/notification-center";
 
@@ -165,6 +166,8 @@ export default async function DashboardPage() {
 
           <a href="#wallet">◈ Wallet</a>
           <a href="#account">◎ My Account</a>
+
+          <CommunityLinks />
         </nav>
 
         <div className="side-bottom">

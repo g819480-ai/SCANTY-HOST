@@ -5,6 +5,7 @@ import { verifySession } from "@/lib/auth";
 import { getUserById } from "@/lib/users";
 import { getDashboardData } from "@/lib/dashboard";
 import MobileSidebar from "@/components/mobile-sidebar";
+import CommunityLinks from "@/components/community-links";
 import MyBotsManager from "@/components/my-bots-manager";
 
 export const dynamic = "force-dynamic";
@@ -62,6 +63,8 @@ export default async function MyBotsPage() {
           <a href="/bots" className="active">▣ My Bots</a>
           <a href="/#wallet">◈ Wallet</a>
           <a href="/#account">◎ My Account</a>
+
+          <CommunityLinks />
         </nav>
 
         <div className="side-bottom">

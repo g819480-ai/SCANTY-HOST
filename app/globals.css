@@ -112,6 +112,47 @@ header small,
   text-decoration: underline;
 }
 
+.community-nav-section {
+  display: grid;
+  gap: 4px;
+  margin-top: 16px;
+  padding-top: 15px;
+  border-top: 1px solid rgba(130, 149, 178, 0.16);
+}
+
+.community-nav-label {
+  padding: 0 12px 5px;
+  color: #8490a5;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.35px;
+}
+
+.community-nav-section a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.community-nav-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: #a99aff;
+}
+
+.community-nav-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.community-nav-section a:hover .community-nav-icon {
+  color: #c5b7ff;
+}
+
 .side-bottom {
   margin-top: auto;
   border: 1px solid #26344a;
@@ -2295,6 +2336,34 @@ body {
   .mobile-sidebar-nav .support-email {
     padding: 0 15px 6px 56px;
     font-size: 12px;
+  }
+
+  .mobile-sidebar-nav .community-nav-section {
+    gap: 5px;
+    margin-top: 11px;
+    padding-top: 17px;
+  }
+
+  .mobile-sidebar-nav .community-nav-label {
+    padding: 0 15px 4px;
+    color: #71839d;
+    font-size: 10px;
+    letter-spacing: 1.45px;
+  }
+
+  .mobile-sidebar-nav .community-nav-section a {
+    gap: 17px;
+  }
+
+  .mobile-sidebar-nav .community-nav-section .community-nav-icon {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+  }
+
+  .mobile-sidebar-nav .community-nav-section .community-nav-icon svg {
+    width: 20px;
+    height: 20px;
   }
 
   .mobile-sidebar-account {
