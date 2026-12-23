@@ -5,7 +5,7 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import { getUserById } from "@/lib/users";
-import { getDatabase } from "@/lib/mongodb";
+import { getDatabase, getMongoClient } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
 import { encryptAicPayload } from "@/lib/aic-queue";
 
@@ -19,31 +19,77 @@ const NEW_DEPLOYMENT_NODE_ID = "NODE-02";
 async function reserveDeploymentFee(
   db: Awaited<ReturnType<typeof getDatabase>>,
   userId: string,
-  deploymentId: string
-): Promise<boolean> {
-  const result = await db.collection<{
-    _id: string;
-    balanceGhs?: number;
-    reservedDeploymentIds?: string[];
-    refundedDeploymentIds?: string[];
-  }>("users").updateOne(
-    {
-      _id: userId,
-      reservedDeploymentIds: { $ne: deploymentId },
-      $expr: {
-        $gte: [
-          { $ifNull: ["$balanceGhs", 0] },
-          BOT_PRICE_GHS,
-        ],
-      },
-    },
-    {
-      $inc: { balanceGhs: -BOT_PRICE_GHS },
-      $addToSet: { reservedDeploymentIds: deploymentId },
-    }
-  );
+  deploymentId: string,
+  deploymentRecord: Record<string, unknown>
+): Promise<"reserved" | "already_reserved" | "insufficient"> {
+  const client = await getMongoClient();
+  const session = client.startSession();
+  let outcome: "reserved" | "already_reserved" | "insufficient" =
+    "insufficient";
 
-  return result.modifiedCount === 1;
+  try {
+    await session.withTransaction(async () => {
+      const users = db.collection<{
+        _id: string;
+        balanceGhs?: number;
+        reservedDeploymentIds?: string[];
+      }>("users");
+      const result = await users.updateOne(
+        {
+          _id: userId,
+          reservedDeploymentIds: { $ne: deploymentId },
+          $expr: {
+            $gte: [
+              { $ifNull: ["$balanceGhs", 0] },
+              BOT_PRICE_GHS,
+            ],
+          },
+        },
+        {
+          $inc: { balanceGhs: -BOT_PRICE_GHS },
+          $addToSet: { reservedDeploymentIds: deploymentId },
+        },
+        { session }
+      );
+
+      if (result.modifiedCount !== 1) {
+        const existingReservation = await users.findOne(
+          { _id: userId, reservedDeploymentIds: deploymentId },
+          { session, projection: { _id: 1 } }
+        );
+        outcome = existingReservation ? "already_reserved" : "insufficient";
+        return;
+      }
+
+      const now = new Date();
+      await db.collection<{
+        _id: string;
+        userId: string;
+        deploymentId: string;
+        type: "debit" | "refund";
+        amountGhs: number;
+        description: string;
+        createdAt: Date;
+      }>("wallet_transactions").insertOne(
+        {
+          _id: `deployment:${deploymentId}:debit`,
+          userId,
+          deploymentId,
+          type: "debit",
+          amountGhs: BOT_PRICE_GHS,
+          description: "Bot hosting deployment (40 days)",
+          createdAt: now,
+        },
+        { session }
+      );
+      await db.collection("bots").insertOne(deploymentRecord, { session });
+      outcome = "reserved";
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return outcome;
 }
 
 async function refundDeploymentFee(
@@ -51,24 +97,60 @@ async function refundDeploymentFee(
   userId: string,
   deploymentId: string
 ): Promise<boolean> {
-  const result = await db.collection<{
-    _id: string;
-    balanceGhs?: number;
-    reservedDeploymentIds?: string[];
-    refundedDeploymentIds?: string[];
-  }>("users").updateOne(
-    {
-      _id: userId,
-      reservedDeploymentIds: deploymentId,
-      refundedDeploymentIds: { $ne: deploymentId },
-    },
-    {
-      $inc: { balanceGhs: BOT_PRICE_GHS },
-      $addToSet: { refundedDeploymentIds: deploymentId },
-    }
-  );
+  const client = await getMongoClient();
+  const session = client.startSession();
+  let refunded = false;
 
-  return result.modifiedCount === 1;
+  try {
+    await session.withTransaction(async () => {
+      const users = db.collection<{
+        _id: string;
+        balanceGhs?: number;
+        reservedDeploymentIds?: string[];
+        refundedDeploymentIds?: string[];
+      }>("users");
+      const result = await users.updateOne(
+        {
+          _id: userId,
+          reservedDeploymentIds: deploymentId,
+          refundedDeploymentIds: { $ne: deploymentId },
+        },
+        {
+          $inc: { balanceGhs: BOT_PRICE_GHS },
+          $addToSet: { refundedDeploymentIds: deploymentId },
+        },
+        { session }
+      );
+
+      if (result.modifiedCount !== 1) return;
+
+      await db.collection<{
+        _id: string;
+        userId: string;
+        deploymentId: string;
+        type: "debit" | "refund";
+        amountGhs: number;
+        description: string;
+        createdAt: Date;
+      }>("wallet_transactions").insertOne(
+        {
+          _id: `deployment:${deploymentId}:refund`,
+          userId,
+          deploymentId,
+          type: "refund",
+          amountGhs: BOT_PRICE_GHS,
+          description: "Refund for unsuccessful bot deployment",
+          createdAt: new Date(),
+        },
+        { session }
+      );
+      refunded = true;
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return refunded;
 }
 
 export async function POST(request: NextRequest) {
@@ -105,12 +187,18 @@ export async function POST(request: NextRequest) {
     const botId = String(body.bot_id ?? "");
     const projectName = String(body.project_name ?? "").trim();
     const sessionId = body.session_id;
+    const requestId = String(body.request_id ?? "");
 
-    if (!botId || !projectName || typeof sessionId !== "string") {
+    if (
+      !botId ||
+      !projectName ||
+      typeof sessionId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Bot, service name and Session ID are required.",
+          error: "Bot, service name, Session ID and a valid request ID are required.",
         },
         { status: 400 }
       );
@@ -161,23 +249,49 @@ export async function POST(request: NextRequest) {
     }
 
     db = await getDatabase();
-    deploymentId = randomUUID();
+    deploymentId = requestId;
 
-    reservationMade = await reserveDeploymentFee(
-      db,
-      user.id,
-      deploymentId
-    );
+    const existingDeployment = await db.collection("bots").findOne({
+      deploymentId,
+      userId: user.id,
+    });
 
-    if (!reservationMade) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Insufficient SCANTY HOST balance. You need GHS 10.00 available for each deployment.",
-          requiredGhs: BOT_PRICE_GHS,
-        },
-        { status: 402 }
-      );
+    if (existingDeployment) {
+      if (
+        existingDeployment.botId !== bot.id ||
+        existingDeployment.name !== projectName
+      ) {
+        return NextResponse.json(
+          { success: false, error: "This deployment request ID has already been used." },
+          { status: 409 }
+        );
+      }
+
+      if (existingDeployment.paymentStatus === "refunded") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "This deployment request was refunded. Reset the form to submit a new deployment.",
+          },
+          { status: 409 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        deploymentId,
+        provider: existingDeployment.provider || "scanty-manager",
+        appName: existingDeployment.appName,
+        status: existingDeployment.status || "queued",
+        paymentStatus: existingDeployment.paymentStatus || "paid",
+        chargedGhs: Number(existingDeployment.chargedGhs ?? BOT_PRICE_GHS),
+        chargePending: false,
+        days: Number(existingDeployment.days ?? DEPLOYMENT_DAYS),
+        expiresAt: existingDeployment.expiresAt instanceof Date
+          ? existingDeployment.expiresAt.toISOString()
+          : existingDeployment.expiresAt,
+        managerStatus: existingDeployment.status || "queued",
+      });
     }
 
     const createdAt = new Date();
@@ -192,32 +306,83 @@ export async function POST(request: NextRequest) {
       .replace(/^-|-$/g, "")
       .slice(0, 40) || "scanty-bot";
 
-    await db.collection("bots").insertOne({
+    const outcome = await reserveDeploymentFee(
+      db,
+      user.id,
       deploymentId,
-      userId: user.id,
-      botId: bot.id,
-      name: projectName,
-      type: bot.name,
-      status: "provisioning",
-      provider: "scanty-manager",
-      managerProvider: "aic",
-      nodeId: NEW_DEPLOYMENT_NODE_ID,
-      serviceId: null,
-      providerDeploymentId: null,
-      managerDeploymentId: deploymentId,
-      appName: serviceName,
-      templateId: bot.id,
-      repository,
-      branch: bot.branch || "main",
-      priceGhs: BOT_PRICE_GHS,
-      chargedGhs: BOT_PRICE_GHS,
-      paymentStatus: "paid",
-      days: DEPLOYMENT_DAYS,
-      createdAt,
-      expiresAt,
-      updatedAt: createdAt,
-    });
+      {
+        deploymentId,
+        userId: user.id,
+        botId: bot.id,
+        name: projectName,
+        type: bot.name,
+        status: "provisioning",
+        provider: "scanty-manager",
+        managerProvider: "aic",
+        nodeId: NEW_DEPLOYMENT_NODE_ID,
+        serviceId: null,
+        providerDeploymentId: null,
+        managerDeploymentId: deploymentId,
+        appName: serviceName,
+        templateId: bot.id,
+        repository,
+        branch: bot.branch || "main",
+        priceGhs: BOT_PRICE_GHS,
+        chargedGhs: BOT_PRICE_GHS,
+        paymentStatus: "paid",
+        days: DEPLOYMENT_DAYS,
+        createdAt,
+        expiresAt,
+        updatedAt: createdAt,
+      }
+    );
 
+    if (outcome === "already_reserved") {
+      const reservedDeployment = await db.collection("bots").findOne({
+        deploymentId,
+        userId: user.id,
+      });
+
+      if (reservedDeployment) {
+        return NextResponse.json({
+          success: true,
+          deploymentId,
+          provider: reservedDeployment.provider || "scanty-manager",
+          appName: reservedDeployment.appName,
+          status: reservedDeployment.status || "queued",
+          paymentStatus: reservedDeployment.paymentStatus || "paid",
+          chargedGhs: Number(reservedDeployment.chargedGhs ?? BOT_PRICE_GHS),
+          chargePending: false,
+          days: Number(reservedDeployment.days ?? DEPLOYMENT_DAYS),
+          expiresAt: reservedDeployment.expiresAt instanceof Date
+            ? reservedDeployment.expiresAt.toISOString()
+            : reservedDeployment.expiresAt,
+          managerStatus: reservedDeployment.status || "queued",
+        });
+      }
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: "This deployment request is already being processed. Check your deployments before trying again.",
+        },
+        { status: 409 }
+      );
+    }
+
+    if (outcome === "insufficient") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Insufficient wallet balance. GH₵10.00 is required for 40 days of hosting.",
+          requiredGhs: BOT_PRICE_GHS,
+          topUpUrl: "/#wallet",
+        },
+        { status: 402 }
+      );
+    }
+
+    reservationMade = true;
     deploymentRecordCreated = true;
 
     const extraEnv: Record<string, string> = {
@@ -362,7 +527,7 @@ export async function POST(request: NextRequest) {
             paymentStatus: "refunded",
             chargedGhs: 0,
             refundedGhs: BOT_PRICE_GHS,
-            error: "Deployment could not be submitted. Your GHS 10.00 has been refunded.",
+            error: "Deployment could not be submitted. Your GH₵10.00 has been refunded.",
           },
           { status: 502 }
         );
