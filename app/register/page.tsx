@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import GithubIcon from "@/components/github-icon";
+import GoogleIcon from "@/components/google-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,10 @@ export default function RegisterPage() {
     ).get("error");
 
     const messages: Record<string, string> = {
+      google_cancelled: "Google sign-in was cancelled.",
+      google_invalid_request: "The Google sign-in request was incomplete.",
+      google_invalid_state: "The Google sign-in session expired. Please try again.",
+      google_failed: "Google sign-in could not be completed. Please try again.",
       github_cancelled: "GitHub sign-in was cancelled.",
       github_invalid_request: "The GitHub sign-in request was incomplete.",
       github_invalid_state: "The GitHub sign-in session expired. Please try again.",
@@ -293,6 +298,18 @@ export default function RegisterPage() {
             <div className="auth-social-divider">
               <span>OR</span>
             </div>
+
+            <a
+              href={`/api/auth/google/start${
+                referralCode
+                  ? `?ref=${encodeURIComponent(referralCode)}`
+                  : ""
+              }`}
+              className="auth-google-button"
+            >
+              <GoogleIcon />
+              Continue with Google
+            </a>
 
             <a
               href={`/api/auth/github/start${

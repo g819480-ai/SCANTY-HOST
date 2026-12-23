@@ -1709,6 +1709,36 @@ footer span {
   background: #263149;
 }
 
+.auth-google-button {
+  width: 100%;
+  min-height: 49px;
+  margin-bottom: 10px;
+  padding: 0 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #d7dce8;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #202124;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: .18s;
+}
+
+.auth-google-button:hover {
+  border-color: #aeb8cd;
+  background: #f7f9fc;
+  transform: translateY(-1px);
+}
+
+.auth-google-button svg {
+  width: 18px;
+  height: 18px;
+}
+
 .auth-github-button {
   width: 100%;
   min-height: 49px;

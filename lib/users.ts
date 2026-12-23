@@ -27,6 +27,7 @@ type MongoUser = {
   name?: string;
   passwordHash: string;
   githubId?: string;
+  googleId?: string;
   role: UserRole;
   balanceGhs?: number;
   referredBy?: string;
@@ -60,6 +61,11 @@ export async function ensureUsersIndexes() {
 
   await db.collection("users").createIndex(
     { githubId: 1 },
+    { unique: true, sparse: true }
+  );
+
+  await db.collection("users").createIndex(
+    { googleId: 1 },
     { unique: true, sparse: true }
   );
 }
@@ -225,6 +231,101 @@ export async function linkOrCreateGithubUser(input: {
       });
 
       if (linkedUser) {
+        return toPublicUser(linkedUser);
+      }
+    }
+
+    throw error;
+  }
+}
+
+export async function linkOrCreateGoogleUser(input: {
+  googleId: string;
+  email: string;
+  name?: string;
+  referralCode?: string;
+}) {
+  const db = await getDatabase();
+  const users = db.collection<MongoUser>("users");
+
+  await ensureUsersIndexes();
+
+  const existingByGoogle = await users.findOne({
+    googleId: input.googleId,
+  });
+
+  if (existingByGoogle) {
+    if (existingByGoogle.role === "admin") {
+      throw new Error("Administrator accounts must use administrator authentication.");
+    }
+    return toPublicUser(existingByGoogle);
+  }
+
+  const normalizedEmail = normalizeEmail(input.email);
+  const existingByEmail = await users.findOne({
+    email: normalizedEmail,
+  });
+
+  if (existingByEmail) {
+    if (existingByEmail.role === "admin") {
+      throw new Error("Administrator accounts must use administrator authentication.");
+    }
+
+    if (existingByEmail.googleId && existingByEmail.googleId !== input.googleId) {
+      throw new Error("This email is already linked to another Google account.");
+    }
+
+    await users.updateOne(
+      {
+        _id: existingByEmail._id,
+        $or: [
+          { googleId: { $exists: false } },
+          { googleId: input.googleId },
+        ],
+      },
+      { $set: { googleId: input.googleId } }
+    );
+
+    return toPublicUser(existingByEmail);
+  }
+
+  let referredBy: string | undefined;
+  const referralCode = input.referralCode?.trim().toUpperCase();
+
+  if (referralCode) {
+    const referrer = await users.findOne({ referralCode });
+    if (referrer) {
+      referredBy = String(referrer._id);
+    }
+  }
+
+  const document: MongoUser = {
+    _id: crypto.randomUUID(),
+    email: normalizedEmail,
+    name: input.name?.trim() || undefined,
+    passwordHash: await bcrypt.hash(randomBytes(32).toString("hex"), 12),
+    googleId: input.googleId,
+    role: "customer",
+    balanceGhs: 0,
+    ...(referredBy ? { referredBy } : {}),
+    createdAt: new Date(),
+  };
+
+  try {
+    await users.insertOne(document);
+    return toPublicUser(document);
+  } catch (error) {
+    const duplicate = error as { code?: number };
+
+    if (duplicate.code === 11000) {
+      const linkedUser = await users.findOne({
+        $or: [{ googleId: input.googleId }, { email: normalizedEmail }],
+      });
+
+      if (linkedUser) {
+        if (linkedUser.googleId && linkedUser.googleId !== input.googleId) {
+          throw new Error("This email is already linked to another Google account.");
+        }
         return toPublicUser(linkedUser);
       }
     }
