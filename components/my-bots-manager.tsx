@@ -405,9 +405,9 @@ export default function MyBotsManager({
           min-height: 45px !important;
           margin: 0 !important;
           padding: 0 13px !important;
-          border: 1px solid #203c5d !important;
+          border: 1px solid rgba(178, 213, 255, .18) !important;
           border-radius: 12px !important;
-          background: linear-gradient(145deg, #142b47, #0d1c30) !important;
+          background: linear-gradient(145deg, rgba(31, 71, 115, .88), rgba(15, 37, 63, .94)) !important;
           color: #dceaff !important;
           font-family: inherit !important;
           font-size: 12px !important;
@@ -417,7 +417,8 @@ export default function MyBotsManager({
           text-align: center !important;
           text-decoration: none !important;
           white-space: nowrap !important;
-          box-shadow: 0 2px 8px #0003 !important;
+          box-shadow: inset 0 1px rgba(255, 255, 255, .07), 0 5px 14px rgba(0, 0, 0, .16) !important;
+          transition: background .18s ease, border-color .18s ease, transform .18s ease !important;
           cursor: pointer !important;
           appearance: none !important;
           -webkit-appearance: none !important;
@@ -425,8 +426,8 @@ export default function MyBotsManager({
 
         .scanty-bots .actions :global(a:hover),
         .scanty-bots .actions :global(button:hover) {
-          background: #1a3c63 !important;
-          border-color: #3979b9 !important;
+          background: linear-gradient(145deg, rgba(46, 101, 160, .94), rgba(20, 52, 88, .98)) !important;
+          border-color: rgba(150, 198, 255, .38) !important;
         }
 
         .scanty-bots .actions :global(a:link),

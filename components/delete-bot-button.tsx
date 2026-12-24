@@ -49,56 +49,23 @@ export default function DeleteBotButton({
       {!confirming ? (
         <button
           type="button"
+          className="delete-bot-trigger"
           onClick={() => setConfirming(true)}
-          style={{
-            width: "100%",
-            padding: "11px 14px",
-            border: "1px solid #e05262",
-            borderRadius: "9px",
-            background: "transparent",
-            color: "#ff7373",
-            fontWeight: 800,
-            cursor: "pointer",
-          }}
         >
           Delete Bot
         </button>
       ) : (
-        <div
-          style={{
-            padding: "12px",
-            border: "1px solid #e0526255",
-            borderRadius: "9px",
-            background: "#e0526210",
-          }}
-        >
-          <p
-            style={{
-              margin: "0 0 12px",
-              color: "#fff",
-              fontSize: "13px",
-              lineHeight: 1.5,
-            }}
-          >
+        <div className="delete-bot-confirm">
+          <p className="delete-bot-confirm-copy">
             Permanently delete <strong>{botName}</strong> and its
             hosted service and stored credentials? This cannot be undone.
           </p>
 
-          <div style={{ display: "flex", gap: "8px" }}>
+          <div className="delete-bot-confirm-actions">
             <button
               type="button"
               disabled={deleting}
               onClick={() => setConfirming(false)}
-              style={{
-                flex: 1,
-                padding: "10px",
-                border: "1px solid #49617f",
-                borderRadius: "8px",
-                background: "transparent",
-                color: "#dce8fa",
-                fontWeight: 700,
-                cursor: deleting ? "not-allowed" : "pointer",
-              }}
             >
               Cancel
             </button>
@@ -107,17 +74,6 @@ export default function DeleteBotButton({
               type="button"
               disabled={deleting}
               onClick={handleDelete}
-              style={{
-                flex: 1,
-                padding: "10px",
-                border: "none",
-                borderRadius: "8px",
-                background: "#d94355",
-                color: "#fff",
-                fontWeight: 800,
-                cursor: deleting ? "not-allowed" : "pointer",
-                opacity: deleting ? 0.7 : 1,
-              }}
             >
               {deleting ? "Deleting..." : "Confirm Delete"}
             </button>

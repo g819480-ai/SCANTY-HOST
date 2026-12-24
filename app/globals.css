@@ -3316,3 +3316,651 @@ body {
     gap: 9px;
   }
 }
+
+
+/* SCANTY HOST dashboard — restrained blue glass surfaces.
+   All dashboard rules are scoped to dashboard/deployment shells; auth and support pages
+   retain their existing styling. Solid colors remain the fallback when blur is unavailable. */
+.layout {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 72% 0%, rgba(31, 104, 189, .13), transparent 36%),
+    #080f1d;
+}
+
+.layout > .sidebar,
+.layout > .mobile-sidebar {
+  background: #0a2343 !important;
+  border-right: 1px solid rgba(179, 215, 255, .16) !important;
+  box-shadow: 16px 0 48px rgba(0, 0, 0, .25), inset -1px 0 rgba(255, 255, 255, .035);
+}
+
+.layout > .sidebar nav a {
+  border: 1px solid transparent;
+  transition: color .18s ease, background-color .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.layout > .sidebar nav a.active,
+.layout > .sidebar nav a:hover {
+  background: rgba(52, 120, 246, .18);
+  border-color: rgba(140, 190, 255, .14);
+  color: #eaf4ff;
+}
+
+.layout .community-nav-icon {
+  color: #8dbbff;
+}
+
+.layout .side-bottom,
+.layout .mobile-sidebar-account {
+  border-color: rgba(178, 211, 255, .16);
+  background: #0b2340;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .035);
+}
+
+.layout > .content > header {
+  position: relative;
+  border-bottom-color: rgba(178, 211, 255, .15);
+  background: #0b192b;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .12);
+}
+
+.layout .system-status {
+  border-color: rgba(137, 189, 255, .27);
+  background: rgba(30, 73, 123, .24);
+  color: #c3dcff;
+}
+
+.layout .hero {
+  border-color: rgba(132, 190, 255, .28);
+  background:
+    radial-gradient(ellipse at 82% 18%, rgba(65, 143, 238, .23), transparent 44%),
+    linear-gradient(125deg, #14365d, #102746 70%, #0d2038);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, .23), inset 0 1px rgba(255, 255, 255, .08);
+}
+
+.layout .hero a,
+.layout .deploy-link,
+.layout .bot-card button:not(:disabled),
+.layout .stats article > a {
+  border: 1px solid rgba(196, 222, 255, .18);
+  background: linear-gradient(135deg, #347df2, #2364d2);
+  box-shadow: 0 7px 18px rgba(20, 84, 174, .24), inset 0 1px rgba(255, 255, 255, .15);
+  transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
+}
+
+.layout .hero a:hover,
+.layout .deploy-link:hover,
+.layout .bot-card button:not(:disabled):hover,
+.layout .stats article > a:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 10px 24px rgba(20, 84, 174, .3), inset 0 1px rgba(255, 255, 255, .18);
+}
+
+.layout .stats > article,
+.layout .bot-card {
+  background: #10243b;
+  border: 1px solid rgba(177, 211, 250, .17);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .2), inset 0 1px rgba(255, 255, 255, .045);
+  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+
+.layout .stats > article:first-child {
+  background:
+    radial-gradient(ellipse at 90% 0%, rgba(57, 136, 232, .2), transparent 54%),
+    #102640;
+  border-color: rgba(132, 190, 255, .24);
+}
+
+.layout .stats > article:hover,
+.layout .bot-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(144, 198, 255, .3);
+  box-shadow: 0 19px 42px rgba(0, 0, 0, .25), inset 0 1px rgba(255, 255, 255, .07);
+}
+
+.layout .bot-image-wrap {
+  background: #0d213a;
+}
+
+.layout .bot-image-wrap > span {
+  border: 1px solid rgba(255,  255, 255, .14);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, .25);
+}
+
+.layout .bot-requirements {
+  background: #0c1e33;
+  border-color: rgba(174, 211, 255, .13);
+}
+
+.layout .available,
+.layout .coming {
+  border: 1px solid rgba(255, 255, 255, .08);
+}
+
+.layout .empty {
+  border-color: rgba(145, 190, 247, .3);
+  background: rgba(15, 35, 59, .76);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .04);
+}
+
+.layout button,
+.layout .deploy-link,
+.deploy-page button,
+.live-deployment-page button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.layout button:focus-visible,
+.layout a:focus-visible,
+.deploy-page button:focus-visible,
+.deploy-page a:focus-visible,
+.live-deployment-page button:focus-visible,
+.live-deployment-page a:focus-visible {
+  outline: 2px solid #9bcaff;
+  outline-offset: 3px;
+}
+
+.layout > .mobile-menu-bar {
+  background: #0b2a4f !important;
+  border-color: rgba(179, 215, 255, .19) !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .2), inset 0 1px rgba(255, 255, 255, .08);
+}
+
+.layout .mobile-menu-trigger,
+.layout .mobile-menu-close {
+  border: 1px solid rgba(184, 216, 255, .18);
+  background: rgba(60, 111, 174, .24);
+  transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.layout .mobile-menu-trigger:hover,
+.layout .mobile-menu-close:hover {
+  background: rgba(76, 143, 226, .34);
+  border-color: rgba(184, 216, 255, .34);
+}
+
+.layout > .mobile-menu-overlay {
+  background: rgba(3, 10, 19, .72);
+}
+
+.layout > .mobile-sidebar {
+  background: #0a2343 !important;
+  box-shadow: 24px 0 65px rgba(0, 0, 0, .38), inset -1px 0 rgba(255, 255, 255, .04);
+}
+
+.layout .mobile-sidebar-nav a {
+  border: 1px solid transparent;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+}
+
+.layout .mobile-sidebar-nav a:hover,
+.layout .mobile-sidebar-nav a.mobile-nav-active {
+  background: rgba(52, 120, 246, .2) !important;
+  border-color: rgba(149, 199, 255, .14);
+  color: #eaf4ff !important;
+}
+
+.layout .mobile-sidebar-nav a.mobile-nav-active span {
+  color: #b5d5ff !important;
+}
+
+/* Notification dropdown: keep its polling and read-state behavior unchanged. */
+.layout .notification-center {
+  position: relative;
+  display: inline-block;
+}
+
+.layout .notification-trigger,
+.layout .notification-popover button {
+  border: 1px solid rgba(160, 203, 255, .2);
+  border-radius: 10px;
+  background: #102744;
+  color: #dcecff;
+  font: 700 11px 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+
+.layout .notification-trigger {
+  min-height: 40px;
+  padding: 0 13px;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .06);
+}
+
+.layout .notification-trigger:hover,
+.layout .notification-popover button:hover {
+  background: #17375d;
+  border-color: rgba(163, 208, 255, .35);
+}
+
+.layout .notification-popover {
+  position: absolute;
+  z-index: 80;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(340px, calc(100vw - 28px));
+  max-height: min(420px, calc(100dvh - 110px));
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid rgba(176, 213, 255, .22);
+  border-radius: 16px;
+  background: #0d2038;
+  color: #edf5ff;
+  box-shadow: 0 22px 58px rgba(0, 0, 0, .42), inset 0 1px rgba(255, 255, 255, .06);
+}
+
+.layout .notification-popover-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 9px;
+}
+
+.layout .notification-popover-heading strong {
+  color: #f2f7ff;
+  font-size: 13px;
+}
+
+.layout .notification-popover button {
+  padding: 7px 9px;
+  font-size: 10px;
+}
+
+.layout .notification-item {
+  display: block;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid rgba(164, 203, 246, .1);
+  border-radius: 11px;
+  background: #10243d;
+  color: #eaf3ff;
+  text-decoration: none;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+
+.layout .notification-item.unread {
+  border-color: rgba(105, 165, 232, .25);
+  background: #153253;
+}
+
+.layout .notification-item:hover {
+  border-color: rgba(158, 204, 255, .3);
+  background: #193b61;
+}
+
+.layout .notification-item strong {
+  font-size: 12px;
+}
+
+.layout .notification-item p,
+.layout .notification-empty {
+  margin: 5px 0 0;
+  color: #adc1da;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+/* My Bots cards and controls. Live/stopped/failed/building status colors are retained. */
+.layout .scanty-bots {
+  min-height: 100vh;
+  color: #edf5ff;
+  background:
+    radial-gradient(ellipse at 80% 0%, rgba(38, 105, 186, .12), transparent 40%),
+    #080f1d;
+}
+
+.layout .scanty-bots .balance,
+.layout .scanty-bots .search,
+.layout .scanty-bots .refresh,
+.layout .scanty-bots .copy {
+  border-color: rgba(172, 210, 255, .17);
+  background: #10243b;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .045), 0 8px 20px rgba(0, 0, 0, .14);
+}
+
+.layout .scanty-bots .bot-card {
+  background: linear-gradient(145deg, #122b47, #0c1c30);
+  border-color: rgba(174, 211, 255, .19);
+  box-shadow: 0 15px 38px rgba(0, 0, 0, .22), inset 0 1px rgba(255, 255, 255, .055);
+}
+
+.layout .scanty-bots .search:focus-within,
+.layout .scanty-bots .refresh:hover,
+.layout .scanty-bots .copy:hover {
+  border-color: rgba(145, 197, 255, .38);
+  background: #153353;
+}
+
+.layout .scanty-bots .empty {
+  border-color: rgba(149, 197, 255, .28);
+  background: #0d2037;
+}
+
+.layout .delete-bot-confirm {
+  padding: 14px;
+  border: 1px solid rgba(230, 105, 120, .38);
+  border-radius: 13px;
+  background: #261d2a;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .045), 0 10px 28px rgba(0, 0, 0, .2);
+}
+
+.layout .delete-bot-confirm-copy {
+  margin: 0 0 12px;
+  color: #f3f6fc;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.layout .delete-bot-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.layout .delete-bot-confirm-actions button {
+  flex: 1;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid rgba(173, 208, 248, .2);
+  border-radius: 9px;
+  background: #132b47;
+  color: #e0edff;
+  font: 700 12px 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+
+.layout .delete-bot-confirm-actions button:last-child {
+  border-color: rgba(255, 130, 145, .32);
+  background: #a92f42;
+  color: #fff;
+}
+
+.layout .delete-bot-confirm-actions button:disabled {
+  cursor: not-allowed;
+  opacity: .65;
+}
+
+/* The deployment form and live progress are presentation-only restyles. */
+.deploy-page .deploy-header {
+  background: #0b1c31;
+  border-bottom-color: rgba(173, 210, 255, .15);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .17);
+}
+
+.deploy-page .deploy-panel,
+.deploy-page .deploy-summary-card,
+.deploy-page .deploy-help-card {
+  border-color: rgba(173, 211, 255, .17);
+  background: #10243b;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .2), inset 0 1px rgba(255, 255, 255, .045);
+}
+
+.deploy-page .deploy-bot-option,
+.deploy-page .deploy-connection-option,
+.deploy-page .deploy-pairing-card {
+  border-color: rgba(173, 211, 255, .17);
+  background: #0e2037;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .035);
+}
+
+.deploy-page .deploy-bot-option:hover:not(:disabled),
+.deploy-page .deploy-connection-option:hover {
+  border-color: rgba(138, 191, 255, .42);
+  background: #142d4b;
+}
+
+.deploy-page .deploy-bot-option.selected,
+.deploy-page .deploy-connection-option.selected {
+  border-color: #6098ef;
+  background: #15345a;
+  box-shadow: inset 0 0 0 1px rgba(96, 152, 239, .22), 0 8px 22px rgba(0, 0, 0, .16);
+}
+
+.deploy-page .deploy-input,
+.deploy-page .deploy-textarea {
+  background: #09182a;
+  border-color: rgba(173, 211, 255, .2);
+}
+
+.deploy-page .deploy-show-session,
+.deploy-page .deploy-reset-button {
+  border-color: rgba(173, 211, 255, .2);
+  background: #142b47;
+  color: #d2e6ff;
+}
+
+.deploy-page .deploy-validate-button {
+  border: 1px solid rgba(190, 220, 255, .18);
+  background: linear-gradient(135deg, #347df2, #2364d2);
+  box-shadow: 0 8px 20px rgba(20, 84, 174, .24), inset 0 1px rgba(255, 255, 255, .14);
+}
+
+.deploy-page .lux-deployment {
+  border-color: rgba(167, 208, 255, .24);
+  background:
+    radial-gradient(ellipse at 90% 0%, rgba(54, 132, 225, .2), transparent 42%),
+    linear-gradient(145deg, #122e4d, #0b1c31 65%, #102540);
+  box-shadow: 0 24px 65px rgba(0, 0, 0, .3), inset 0 1px rgba(255, 255, 255, .055);
+}
+
+.deploy-page .lux-progress-card,
+.deploy-page .lux-current-task,
+.deploy-page .lux-build-list {
+  border-color: rgba(170, 210, 255, .17);
+  background: #102743;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .04);
+}
+
+.deploy-page .lux-current-task {
+  background: #0d2038;
+}
+
+.live-deployment-page .live-deployment-container {
+  border-color: rgba(167, 208, 255, .23);
+  background: linear-gradient(145deg, #122e4d, #0b1c31);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .3), inset 0 1px rgba(255, 255, 255, .055);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .layout > .sidebar,
+  .layout > .mobile-sidebar,
+  .layout > .mobile-menu-bar,
+  .layout > .content > header,
+  .layout .stats > article,
+  .layout .bot-card,
+  .layout .notification-popover,
+  .layout .scanty-bots .balance,
+  .layout .scanty-bots .search,
+  .layout .scanty-bots .bot-card,
+  .layout .delete-bot-confirm,
+  .deploy-page .deploy-header,
+  .deploy-page .deploy-panel,
+  .deploy-page .deploy-summary-card,
+  .deploy-page .deploy-help-card,
+  .deploy-page .deploy-bot-option,
+  .deploy-page .deploy-connection-option,
+  .deploy-page .deploy-pairing-card,
+  .deploy-page .lux-deployment,
+  .deploy-page .lux-progress-card,
+  .deploy-page .lux-current-task,
+  .deploy-page .lux-build-list,
+  .live-deployment-page .live-deployment-container {
+    -webkit-backdrop-filter: blur(16px) saturate(138%);
+    backdrop-filter: blur(16px) saturate(138%);
+  }
+
+  .layout .stats > article,
+  .layout .bot-card,
+  .layout .notification-popover,
+  .layout .scanty-bots .balance,
+  .layout .scanty-bots .search,
+  .layout .scanty-bots .bot-card,
+  .layout .delete-bot-confirm,
+  .deploy-page .deploy-panel,
+  .deploy-page .deploy-summary-card,
+  .deploy-page .deploy-help-card,
+  .deploy-page .lux-progress-card,
+  .deploy-page .lux-current-task,
+  .deploy-page .lux-build-list {
+    background-color: rgba(14, 34, 57, .78);
+  }
+}
+
+@media (max-width: 650px) {
+  .layout > .content > header {
+    border: 1px solid rgba(173, 210, 255, .14);
+    border-radius: 0 0 14px 14px;
+    background: #0b192b;
+  }
+
+  .layout .notification-popover {
+    right: -4px;
+  }
+
+  .layout .stats > article:hover,
+  .layout .bot-card:hover {
+    transform: none;
+  }
+
+  .deploy-page .deploy-panel,
+  .deploy-page .deploy-summary-card {
+    border-radius: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layout .sidebar nav a,
+  .layout .mobile-menu-trigger,
+  .layout .mobile-menu-close,
+  .layout .mobile-sidebar-nav a,
+  .layout .hero a,
+  .layout .deploy-link,
+  .layout .stats > article,
+  .layout .bot-card,
+  .layout .notification-item,
+  .layout .notification-trigger,
+  .layout .notification-popover button,
+  .deploy-page .deploy-validate-button {
+    transition: none;
+  }
+}
+
+
+.layout .delete-bot-trigger {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid rgba(255, 133, 148, .34);
+  border-radius: 10px;
+  background: #321d2b;
+  color: #ff9eaa;
+  font: 800 12px 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+.layout .delete-bot-trigger:hover {
+  border-color: rgba(255, 143, 158, .5);
+  background: #43212e;
+  box-shadow: 0 6px 18px rgba(110, 24, 39, .22);
+}
+
+.layout .delete-bot-confirm-actions button:first-child:hover {
+  background: #1b3a5d;
+  border-color: rgba(173, 208, 248, .34);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .layout > .sidebar,
+  .layout > .mobile-sidebar {
+    background: rgba(8, 32, 62, .84) !important;
+  }
+
+  .layout > .mobile-menu-bar {
+    background: rgba(9, 42, 79, .86) !important;
+  }
+
+  .layout > .mobile-menu-overlay {
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  .layout > .content > header {
+    background: rgba(11, 25, 43, .76);
+  }
+
+  .layout .stats > article:not(:first-child),
+  .layout .bot-card {
+    background-color: rgba(16, 36, 59, .82);
+  }
+
+  .layout .stats > article:first-child {
+    background:
+      radial-gradient(ellipse at 90% 0%, rgba(57, 136, 232, .2), transparent 54%),
+      rgba(16, 38, 64, .82);
+  }
+
+  .layout .notification-popover {
+    background: rgba(10, 29, 51, .91);
+  }
+
+  .layout .scanty-bots .balance,
+  .layout .scanty-bots .search {
+    background: rgba(16, 36, 59, .78);
+  }
+
+  .layout .scanty-bots .bot-card {
+    background: linear-gradient(145deg, rgba(18, 43, 71, .84), rgba(12, 28, 48, .88));
+  }
+
+  .layout .delete-bot-trigger {
+    background: rgba(92, 31, 45, .38);
+  }
+
+  .layout .delete-bot-confirm {
+    background: rgba(38, 29, 42, .86);
+  }
+
+  .deploy-page .deploy-header {
+    background: rgba(11, 28, 49, .82);
+  }
+
+  .deploy-page .deploy-panel,
+  .deploy-page .deploy-summary-card,
+  .deploy-page .deploy-help-card {
+    background-color: rgba(16, 36, 59, .8);
+  }
+
+  .deploy-page .deploy-bot-option,
+  .deploy-page .deploy-connection-option,
+  .deploy-page .deploy-pairing-card {
+    background-color: rgba(14, 32, 55, .8);
+  }
+
+  .deploy-page .lux-deployment {
+    background:
+      radial-gradient(ellipse at 90% 0%, rgba(54, 132, 225, .2), transparent 42%),
+      linear-gradient(145deg, rgba(18, 46, 77, .9), rgba(11, 28, 49, .92) 65%, rgba(16, 37, 64, .9));
+  }
+
+  .deploy-page .lux-progress-card,
+  .deploy-page .lux-current-task,
+  .deploy-page .lux-build-list {
+    background-color: rgba(16, 39, 67, .8);
+  }
+
+  .deploy-page .lux-current-task {
+    background-color: rgba(13, 32, 56, .82);
+  }
+
+  .live-deployment-page .live-deployment-container {
+    background: linear-gradient(145deg, rgba(18, 46, 77, .9), rgba(11, 28, 49, .92));
+  }
+}
+
+@supports (height: 100dvh) {
+  .layout .notification-popover {
+    max-height: min(420px, calc(100dvh - 110px));
+  }
+}

@@ -40,37 +40,30 @@ export default function NotificationCenter() {
   const unread = items.filter((item) => !item.read).length;
 
   return (
-    <div style={{ position: "relative", display: "inline-block" }}>
-      <button type="button" onClick={() => setOpen(!open)}>
+    <div className="notification-center">
+      <button
+        className="notification-trigger"
+        type="button"
+        onClick={() => setOpen(!open)}
+      >
         Notifications {unread > 0 ? `(${unread})` : ""}
       </button>
 
       {open && (
-        <div style={{
-          position: "absolute",
-          zIndex: 50,
-          right: 0,
-          top: "calc(100% + 8px)",
-          width: 320,
-          maxWidth: "90vw",
-          maxHeight: 400,
-          overflowY: "auto",
-          background: "#101d1a",
-          color: "white",
-          border: "1px solid #29443a",
-          borderRadius: 12,
-          padding: 14,
-        }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+        <div className="notification-popover">
+          <div className="notification-popover-heading">
             <strong>Notifications</strong>
             <button type="button" onClick={markAllRead}>Mark all read</button>
           </div>
 
-          {items.length === 0 && <p>No notifications yet.</p>}
+          {items.length === 0 && (
+            <p className="notification-empty">No notifications yet.</p>
+          )}
 
           {items.map((item) => (
             <a
               key={item.id}
+              className={`notification-item ${item.read ? "read" : "unread"}`}
               href={item.href || "#"}
               onClick={async () => {
                 await fetch("/api/notifications", {
@@ -81,18 +74,9 @@ export default function NotificationCenter() {
                 setOpen(false);
                 load();
               }}
-              style={{
-                display: "block",
-                padding: 12,
-                marginTop: 8,
-                borderRadius: 8,
-                background: item.read ? "#0b1511" : "#18352a",
-                color: "white",
-                textDecoration: "none",
-              }}
             >
               <strong>{item.title}</strong>
-              <p style={{ margin: "5px 0 0" }}>{item.message}</p>
+              <p>{item.message}</p>
             </a>
           ))}
         </div>
