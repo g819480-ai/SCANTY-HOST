@@ -65,7 +65,10 @@ export default function BotLogsPage() {
     if (!autoRefresh) return;
 
     const interval = window.setInterval(() => {
-      loadLogs(true);
+      // Do not poll for logs from a hidden/background tab.
+      if (document.visibilityState === "visible") {
+        loadLogs(true);
+      }
     }, 10000);
 
     return () => window.clearInterval(interval);

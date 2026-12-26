@@ -17,10 +17,6 @@ export default function DepositPage() {
   const [balance, setBalance] = useState(0);
   const [deposits, setDeposits] = useState<Deposit[]>([]);
   const [amount, setAmount] = useState("");
-  const [manualAmount, setManualAmount] = useState("");
-  const [reference, setReference] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [loading, setLoading] = useState(false);
   const [berrapayLoading, setBerrapayLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -94,101 +90,6 @@ export default function DepositPage() {
           : "Unable to start Berrapay payment."
       );
       setBerrapayLoading(false);
-    }
-  }
-
-  async function handleManualSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setMessage("");
-    setError("");
-
-    const depositAmount = Number(manualAmount);
-
-    if (!Number.isFinite(depositAmount) || depositAmount <= 0) {
-      setError("Enter an amount greater than GHS 0.");
-      return;
-    }
-
-    if (!file) {
-      setError("Please upload your payment screenshot.");
-      return;
-    }
-
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      setError("Only JPG, PNG, and WEBP screenshots are accepted.");
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Your screenshot must be smaller than 5 MB.");
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const uploadForm = new FormData();
-      uploadForm.append("file", file);
-
-      const uploadResponse = await fetch(
-        "/api/uploads/payment-proof",
-        {
-          method: "POST",
-          body: uploadForm,
-        }
-      );
-
-      const uploadData = await uploadResponse.json();
-
-      if (!uploadResponse.ok || !uploadData.success || !uploadData.url) {
-        throw new Error(
-          uploadData.error || "Screenshot upload failed."
-        );
-      }
-
-      const depositResponse = await fetch("/api/deposits", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          amountGhs: depositAmount,
-          screenshotUrl: uploadData.url,
-          paymentReference: reference.trim(),
-        }),
-      });
-
-      const depositData = await depositResponse.json();
-
-      if (!depositResponse.ok || !depositData.success) {
-        throw new Error(
-          depositData.error || "Unable to submit deposit."
-        );
-      }
-
-      setMessage(
-        "Manual deposit submitted successfully. Your payment is waiting for admin review."
-      );
-
-      setManualAmount("");
-      setReference("");
-      setFile(null);
-
-      const fileInput = document.getElementById(
-        "payment-screenshot"
-      ) as HTMLInputElement | null;
-
-      if (fileInput) fileInput.value = "";
-
-      await loadDeposits();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong. Please try again."
-      );
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -290,93 +191,11 @@ export default function DepositPage() {
           </p>
         </section>
 
-        <section className="panel">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">ALTERNATIVE PAYMENT</span>
-              <h2>Manual Mobile Money</h2>
-              <p>
-                You can still send money manually and submit your payment
-                screenshot for administrator approval.
-              </p>
-            </div>
-            <span className="manual-label">Manual</span>
-          </div>
-
-          <div className="manual-account">
-            <div>
-              <small>MOBILE MONEY NUMBER</small>
-              <h3>0538573022</h3>
-            </div>
-            <div>
-              <small>ACCOUNT NAME</small>
-              <h3>Queenstar Ofori</h3>
-            </div>
-          </div>
-
-          <div className="notice">
-            <strong>Important</strong>
-            <p>
-              Send the exact amount you enter below to the number above.
-              Upload a clear payment screenshot. Your wallet will be credited
-              after an administrator approves your deposit.
-            </p>
-          </div>
-
-          <form onSubmit={handleManualSubmit}>
-            <label htmlFor="manual-amount">Amount sent (GHS)</label>
-            <input
-              id="manual-amount"
-              type="number"
-              min="0.01"
-              step="0.01"
-              placeholder="Enter amount sent"
-              value={manualAmount}
-              onChange={(event) => setManualAmount(event.target.value)}
-              required
-            />
-
-            <label htmlFor="reference">
-              Transaction reference (optional)
-            </label>
-            <input
-              id="reference"
-              type="text"
-              placeholder="Enter transaction ID or reference"
-              value={reference}
-              onChange={(event) => setReference(event.target.value)}
-            />
-
-            <label htmlFor="payment-screenshot">Payment screenshot</label>
-            <input
-              id="payment-screenshot"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(event) =>
-                setFile(event.target.files?.[0] || null)
-              }
-              required
-            />
-
-            <small className="file-help">
-              JPG, PNG or WEBP. Maximum file size: 5 MB.
-            </small>
-
-            {file && (
-              <p className="selected-file">Selected: {file.name}</p>
-            )}
-
-            <button type="submit" disabled={loading}>
-              {loading ? "Submitting deposit..." : "Submit Manual Deposit"}
-            </button>
-          </form>
-        </section>
-
         <section className="panel history-panel">
           <div className="section-heading">
             <div>
               <span className="eyebrow">TRANSACTION RECORDS</span>
-              <h2>Manual Deposit History</h2>
+              <h2>Deposit History</h2>
             </div>
 
             <button
@@ -390,7 +209,7 @@ export default function DepositPage() {
 
           {deposits.length === 0 ? (
             <div className="empty-state">
-              No manual deposits yet. Your submitted deposits will appear here.
+              No deposits yet. Your Berrapay deposits will appear here.
             </div>
           ) : (
             <div className="history-list">
@@ -535,8 +354,7 @@ const styles = `
     margin: 0;
   }
 
-  .available-label,
-  .manual-label {
+  .available-label {
     flex-shrink: 0;
     color: #36d6a1;
     background: #12372f;
@@ -544,34 +362,6 @@ const styles = `
     padding: 7px 10px;
     font-size: 10px;
     font-weight: 800;
-  }
-
-  .manual-label {
-    color: #f4c56a;
-    background: #3b3020;
-  }
-
-  .manual-account {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    background: #0b1422;
-    border: 1px solid #2b3c50;
-    border-radius: 13px;
-    padding: 17px;
-    margin-bottom: 18px;
-  }
-
-  .manual-account small {
-    color: #8998aa;
-    font-size: 10px;
-    letter-spacing: 1px;
-  }
-
-  .manual-account h3 {
-    font-size: 16px;
-    margin: 8px 0 0;
-    overflow-wrap: anywhere;
   }
 
   .notice {
@@ -786,8 +576,5 @@ const styles = `
       font-size: 19px;
     }
 
-    .manual-account {
-      grid-template-columns: 1fr;
-    }
   }
 `;

@@ -4,10 +4,7 @@ import {
   SESSION_COOKIE,
   verifySessionToken,
 } from "@/lib/auth";
-import {
-  createDeposit,
-  getUserDeposits,
-} from "@/lib/deposits";
+import { getUserDeposits } from "@/lib/deposits";
 import { getUserById } from "@/lib/users";
 
 export const dynamic = "force-dynamic";
@@ -65,123 +62,19 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
-  try {
-    const token =
-      request.cookies.get(SESSION_COOKIE)?.value;
-
-    if (!token) {
-      return NextResponse.json(
-        { success: false, error: "Please sign in first." },
-        { status: 401 }
-      );
+// Manual deposit submission is retired (Berrapay only). Existing
+// deposit records and balances are preserved; GET above still returns
+// the customer's history and balance. New manual submissions return 410.
+export async function POST() {
+  return NextResponse.json(
+    {
+      success: false,
+      error:
+        "Manual deposits are no longer accepted. Please deposit with Berrapay.",
+    },
+    {
+      status: 410,
+      headers: { "Cache-Control": "no-store" },
     }
-
-    const session = await verifySessionToken(token);
-    const user = await getUserById(session.sub);
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: "Account not found." },
-        { status: 401 }
-      );
-    }
-
-    const body = await request.json();
-
-    const amountGhs = Number(body.amountGhs);
-    const screenshotUrl = String(
-      body.screenshotUrl ?? ""
-    ).trim();
-
-    const paymentReference =
-      typeof body.paymentReference === "string"
-        ? body.paymentReference.trim()
-        : undefined;
-
-    if (
-      !Number.isFinite(amountGhs) ||
-      amountGhs <= 0
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Enter a valid deposit amount greater than zero.",
-        },
-        { status: 400 }
-      );
-    }
-
-    if (!screenshotUrl) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Payment screenshot is required.",
-        },
-        { status: 400 }
-      );
-    }
-
-    // Only accept an HTTPS image URL from an upload provider.
-    let parsedUrl: URL;
-
-    try {
-      parsedUrl = new URL(screenshotUrl);
-    } catch {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Invalid screenshot URL.",
-        },
-        { status: 400 }
-      );
-    }
-
-    if (
-      parsedUrl.protocol !== "https:" ||
-      !/\.(jpg|jpeg|png|webp)(\?.*)?$/i.test(
-        parsedUrl.pathname + parsedUrl.search
-      )
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Please upload a valid image screenshot.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const deposit = await createDeposit({
-      userId: user.id,
-      amountGhs,
-      screenshotUrl,
-      paymentReference,
-    });
-
-    return NextResponse.json(
-      {
-        success: true,
-        message: "Deposit submitted for manual review.",
-        deposit,
-      },
-      { status: 201 }
-    );
-  } catch (error) {
-    console.error(
-      "Create deposit error:",
-      error instanceof Error ? error.message : "Unknown error"
-    );
-
-    return NextResponse.json(
-      {
-        success: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unable to submit your deposit.",
-      },
-      { status: 500 }
-    );
-  }
+  );
 }

@@ -23,9 +23,24 @@ export default function NotificationCenter() {
   }
 
   useEffect(() => {
-    load();
-    const timer = window.setInterval(load, 60000);
-    return () => window.clearInterval(timer);
+    const tick = () => {
+      if (document.visibilityState === "visible") {
+        void load();
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void load();
+      }
+    };
+
+    tick();
+    const timer = window.setInterval(tick, 60000);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
 
   async function markAllRead() {

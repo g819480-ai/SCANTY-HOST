@@ -47,13 +47,34 @@ export default function DashboardLatency() {
       }
     }
 
-    measureLatency();
+    // Only measure while the tab is visible. A hidden dashboard tab
+    // previously hit /api/health/latency every 10s indefinitely,
+    // which alone can burn ~259k function invocations/month/tab.
+    const tick = () => {
+      if (document.visibilityState === "visible") {
+        void measureLatency();
+      }
+    };
 
-    timer = setInterval(measureLatency, 10000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void measureLatency();
+      }
+    };
+
+    if (document.visibilityState === "visible") {
+      void measureLatency();
+    } else {
+      if (mounted) setChecking(false);
+    }
+
+    timer = setInterval(tick, 60000);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       mounted = false;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 

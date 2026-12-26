@@ -1,7 +1,10 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { authorizeAicWorker } from "@/lib/aic-queue";
+import {
+  authorizeAicWorker,
+  AIC_WORKER_HEARTBEAT_STALE_MS,
+} from "@/lib/aic-queue";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,7 +43,7 @@ export async function POST(request: NextRequest) {
       workerId,
       nodeId,
       status: "online",
-      lastSeen: { $gt: new Date(now.getTime() - 60_000) },
+      lastSeen: { $gt: new Date(now.getTime() - AIC_WORKER_HEARTBEAT_STALE_MS) },
     });
 
     if (!worker) {
