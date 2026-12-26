@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getDatabase } from "@/lib/mongodb";
-import { approveDeposit, rejectDeposit } from "@/lib/deposits";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -92,7 +91,7 @@ export async function GET(request: NextRequest) {
       reviewedBy: deposit.reviewedBy || null,
       rejectionReason: deposit.rejectionReason || "",
       paymentMethod:
-        deposit.source === "berrapay" ? "Berrapay" : "Manual MoMo",
+        deposit.source === "berrapay" ? "Berrapay" : "Manual MoMo (legacy)",
       customer: customerMap.get(String(deposit.userId)) || {
         name: "",
         email: "Customer account not found",
@@ -141,84 +140,20 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
-  try {
-    const admin = await requireAdmin(request);
-    const body = await request.json();
-
-    const depositId = String(body.depositId || "").trim();
-    const action = String(body.action || "").trim();
-
-    if (!depositId) {
-      return NextResponse.json(
-        { success: false, error: "Deposit ID is required." },
-        { status: 400 }
-      );
+// Manual approval is retired (Berrapay only). This endpoint no longer
+// approves/rejects deposits or credits wallets. Berrapay deposits are
+// credited by the Berrapay webhook, not here. Existing deposit records
+// remain visible via GET above; nothing is deleted or altered.
+export async function POST() {
+  return NextResponse.json(
+    {
+      success: false,
+      error:
+        "Manual deposit approval is no longer available. Berrapay deposits are credited automatically after verification.",
+    },
+    {
+      status: 410,
+      headers: { "Cache-Control": "no-store" },
     }
-
-    if (action !== "approve" && action !== "reject") {
-      return NextResponse.json(
-        { success: false, error: "Invalid review action." },
-        { status: 400 }
-      );
-    }
-
-    if (action === "approve") {
-      const result = await approveDeposit(depositId, admin.id);
-
-      return NextResponse.json({
-        success: true,
-        message: "Deposit approved and customer balance credited.",
-        newBalanceGhs: result.newBalance,
-      });
-    }
-
-    const reason =
-      typeof body.reason === "string"
-        ? body.reason.trim().slice(0, 500)
-        : undefined;
-
-    await rejectDeposit(depositId, admin.id, reason);
-
-    return NextResponse.json({
-      success: true,
-      message: "Deposit rejected. No balance was credited.",
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-
-    if (message === "UNAUTHORIZED") {
-      return NextResponse.json(
-        { success: false, error: "Please sign in first." },
-        { status: 401 }
-      );
-    }
-
-    if (message === "FORBIDDEN") {
-      return NextResponse.json(
-        { success: false, error: "Admin access required." },
-        { status: 403 }
-      );
-    }
-
-    if (
-      message.includes("not found") ||
-      message.includes("already reviewed")
-    ) {
-      return NextResponse.json(
-        { success: false, error: message },
-        { status: 409 }
-      );
-    }
-
-    console.error("Admin deposit review error:", error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: message || "Unable to review deposit.",
-      },
-      { status: 500 }
-    );
-  }
+  );
 }

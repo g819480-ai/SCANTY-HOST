@@ -75,6 +75,14 @@ export function authorizeAicWorker(request: NextRequest): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+// Worker heartbeat freshness window for claim endpoints.
+// The NODE-02 worker should heartbeat about every 60s while idle
+// (faster while jobs are active). 180s allows two missed heartbeats
+// plus clock/network jitter before a worker is treated as stale.
+// The 90s job/command lease is unchanged: heartbeat renews leases
+// for active jobs (see /api/aic/worker/heartbeat).
+export const AIC_WORKER_HEARTBEAT_STALE_MS = 180_000;
+
 export async function enqueueAicCommand(
   db: any,
   deploymentId: string,

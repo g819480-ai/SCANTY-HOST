@@ -43,12 +43,9 @@ export default function AdminDepositsPage() {
   const [deposits, setDeposits] = useState<Deposit[]>([]);
   const [overview, setOverview] = useState(emptyOverview);
   const [loading, setLoading] = useState(true);
-  const [processing, setProcessing] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [filter, setFilter] = useState("all");
-  const [rejectingId, setRejectingId] = useState("");
-  const [reason, setReason] = useState("");
 
   const loadDeposits = useCallback(async () => {
     setError("");
@@ -96,55 +93,6 @@ export default function AdminDepositsPage() {
   useEffect(() => {
     loadDeposits();
   }, [loadDeposits]);
-
-  async function reviewDeposit(
-    depositId: string,
-    action: "approve" | "reject",
-    rejectionReason?: string
-  ) {
-    const confirmation =
-      action === "approve"
-        ? "Approve this deposit and credit the customer's wallet?"
-        : "Reject this deposit? No money will be credited.";
-
-    if (!window.confirm(confirmation)) return;
-
-    setProcessing(depositId);
-    setError("");
-    setMessage("");
-
-    try {
-      const response = await fetch("/api/admin/deposits", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          depositId,
-          action,
-          reason: rejectionReason,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || "Review failed.");
-      }
-
-      setMessage(data.message || "Deposit reviewed successfully.");
-      setRejectingId("");
-      setReason("");
-
-      await loadDeposits();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Review failed."
-      );
-    } finally {
-      setProcessing("");
-    }
-  }
 
   function formatDate(value?: string | null) {
     if (!value) return "Unknown date";
@@ -334,7 +282,7 @@ export default function AdminDepositsPage() {
                   <div className="details">
                     <p>
                       <strong>Payment method:</strong>{" "}
-                      {deposit.paymentMethod || "Manual MoMo"}
+                      {deposit.paymentMethod || "Berrapay"}
                     </p>
 
                     <p>
@@ -387,71 +335,6 @@ export default function AdminDepositsPage() {
                     </a>
                   )}
 
-                  {deposit.status.toLowerCase() === "pending" && (
-                    <div className="actions">
-                      <button
-                        type="button"
-                        className="approve-button"
-                        disabled={processing === deposit.id}
-                        onClick={() =>
-                          reviewDeposit(deposit.id, "approve")
-                        }
-                      >
-                        {processing === deposit.id
-                          ? "Processing..."
-                          : "✓ Approve & Credit"}
-                      </button>
-
-                      <button
-                        type="button"
-                        className="reject-button"
-                        disabled={processing === deposit.id}
-                        onClick={() => {
-                          setRejectingId(
-                            rejectingId === deposit.id
-                              ? ""
-                              : deposit.id
-                          );
-                          setReason("");
-                        }}
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  )}
-
-                  {rejectingId === deposit.id && (
-                    <div className="reject-box">
-                      <label htmlFor={`reason-${deposit.id}`}>
-                        Reason for rejection (optional)
-                      </label>
-
-                      <textarea
-                        id={`reason-${deposit.id}`}
-                        value={reason}
-                        onChange={(event) =>
-                          setReason(event.target.value)
-                        }
-                        placeholder="Enter rejection reason..."
-                        maxLength={500}
-                      />
-
-                      <button
-                        type="button"
-                        className="reject-confirm"
-                        disabled={processing === deposit.id}
-                        onClick={() =>
-                          reviewDeposit(
-                            deposit.id,
-                            "reject",
-                            reason
-                          )
-                        }
-                      >
-                        Confirm Rejection
-                      </button>
-                    </div>
-                  )}
                 </article>
               ))}
             </div>
