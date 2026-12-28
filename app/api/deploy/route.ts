@@ -325,6 +325,11 @@ export async function POST(request: NextRequest) {
         managerDeploymentId: deploymentId,
         appName: serviceName,
         templateId: bot.id,
+        sessionEnvVar: bot.sessionEnvVar || "SESSION_ID",
+        sessionExists: Boolean(sessionId.trim()),
+        sessionFormat: sessionId.includes("~")
+          ? "prefixed session string"
+          : "environment variable value",
         repository,
         branch: bot.branch || "main",
         priceGhs: BOT_PRICE_GHS,

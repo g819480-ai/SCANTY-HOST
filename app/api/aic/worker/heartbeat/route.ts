@@ -60,7 +60,11 @@ export async function POST(request: NextRequest) {
 
     const memoryTotalMb = Number(body.memoryTotalMb);
     const memoryUsedMb = Number(body.memoryUsedMb);
+    const diskTotalMb = Number(body.diskTotalMb);
+    const diskUsedMb = Number(body.diskUsedMb);
+    const diskAvailableMb = Number(body.diskAvailableMb);
     const cpuCount = Number(body.cpuCount);
+    const activeDeployments = Number(body.activeDeployments);
 
     const resourceMetrics = {
       memoryTotalMb:
@@ -70,6 +74,18 @@ export async function POST(request: NextRequest) {
       memoryUsedMb:
         Number.isFinite(memoryUsedMb) && memoryUsedMb >= 0
           ? Math.round(memoryUsedMb)
+          : null,
+      diskTotalMb:
+        Number.isFinite(diskTotalMb) && diskTotalMb > 0
+          ? Math.round(diskTotalMb)
+          : null,
+      diskUsedMb:
+        Number.isFinite(diskUsedMb) && diskUsedMb >= 0
+          ? Math.round(diskUsedMb)
+          : null,
+      diskAvailableMb:
+        Number.isFinite(diskAvailableMb) && diskAvailableMb >= 0
+          ? Math.round(diskAvailableMb)
           : null,
       cpuCount:
         Number.isFinite(cpuCount) && cpuCount > 0
@@ -87,6 +103,10 @@ export async function POST(request: NextRequest) {
           lastSeen: now,
           capacity: Math.max(1, Math.min(100, Number(body.capacity) || 1)),
           activeJobs: Math.max(0, Number(body.activeJobs) || 0),
+          activeDeployments:
+            Number.isFinite(activeDeployments) && activeDeployments >= 0
+              ? Math.round(activeDeployments)
+              : Math.max(0, Number(body.activeJobs) || 0),
           resourceMetrics,
           provider: "aic",
         },

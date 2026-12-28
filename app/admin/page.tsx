@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import AdminDeploymentMonitor from "@/components/admin-deployment-monitor";
 
 type Analytics = {
   generatedAt: string;
@@ -835,6 +836,8 @@ export default function AdminAnalyticsPage() {
                 </div>
               </div>
             </section>
+
+            <AdminDeploymentMonitor />
 
             <section className="section panel">
               <div className="section-head">

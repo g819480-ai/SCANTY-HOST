@@ -101,6 +101,27 @@ export async function POST(request: NextRequest) {
     }
 
     const result = decryptAicPayload<any>(encryptedResult);
+    const monitoringUpdate: Record<string, unknown> = {};
+    const connectionStatus = result?.connectionStatus || result?.whatsappStatus;
+    if (typeof connectionStatus === "string" && connectionStatus.length <= 40) {
+      monitoringUpdate.connectionStatus = connectionStatus.toLowerCase();
+    }
+    for (const [field, source] of [
+      ["lastSuccessfulConnection", result?.lastSuccessfulConnection || result?.lastConnectedAt],
+      ["lastDisconnection", result?.lastDisconnection || result?.disconnectedAt],
+    ] as const) {
+      if (source) {
+        const date = new Date(source);
+        if (!Number.isNaN(date.getTime())) monitoringUpdate[field] = date;
+      }
+    }
+    if (typeof result?.disconnectionReason === "string") {
+      monitoringUpdate.disconnectionReason = result.disconnectionReason.slice(0, 240);
+    }
+    if (typeof result?.runtimeHealth === "string") {
+      monitoringUpdate.runtimeHealth = result.runtimeHealth.slice(0, 120);
+    }
+    if (typeof result?.sessionExists === "boolean") monitoringUpdate.sessionExists = result.sessionExists;
     const deleteConfirmationFailure =
       commandRecord.command === "delete" &&
       outcome === "completed" &&
@@ -148,6 +169,7 @@ export async function POST(request: NextRequest) {
       if (result?.success !== false) {
         const botUpdate: Record<string, any> = {
           updatedAt: now,
+          ...monitoringUpdate,
         };
 
         switch (commandRecord.command) {
