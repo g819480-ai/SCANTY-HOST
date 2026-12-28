@@ -193,8 +193,12 @@ export async function POST(request: NextRequest) {
             break;
 
           case "status": {
+            const containerState = String(result?.containerState || "").toLowerCase();
+            const containerRunning =
+              containerState === "running" ||
+              result?.containerRunning === true;
             const raw = String(
-              result?.containerState === "running"
+              containerRunning
                 ? "running"
                 : result?.status ||
                   result?.providerStatus ||
@@ -202,10 +206,12 @@ export async function POST(request: NextRequest) {
                   ""
             ).toLowerCase();
 
-            if (["running", "ready", "online"].includes(raw)) {
+            if (containerRunning) {
               botUpdate.status = "ready";
-            } else if (["stopped", "deleted"].includes(raw)) {
-              botUpdate.status = raw;
+            } else if (["failed", "failure", "error", "crashed", "dead", "oomkilled"].includes(raw)) {
+              botUpdate.status = "failed";
+            } else if (["exited", "stopped", "deleted", "dead", "paused"].includes(raw)) {
+              botUpdate.status = raw === "deleted" ? "deleted" : "stopped";
             } else if (
               ["starting", "building", "queued", "created"].includes(raw)
             ) {

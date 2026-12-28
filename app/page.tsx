@@ -62,7 +62,7 @@ export default async function DashboardPage() {
     "User";
 
   const activeBots = dashboard.bots.filter((bot) =>
-    ["running", "online", "active"].includes(
+    ["ready", "live", "running", "online", "active"].includes(
       bot.status.toLowerCase()
     )
   ).length;
