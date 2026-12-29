@@ -93,6 +93,10 @@ export default function MobileSidebar({ email }: MobileSidebarProps) {
             <span>◇</span> Refer & Earn
           </Link>
 
+          <Link href="/developers" onClick={closeMenu}>
+            <span>◇</span> Developer API
+          </Link>
+
           <Link href="/#wallet" onClick={closeMenu}>
             <span>◈</span> Wallet
           </Link>

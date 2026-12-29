@@ -4,6 +4,7 @@ import {
   authorizeAicWorker,
   decryptAicPayload,
 } from "@/lib/aic-queue";
+import { dispatchDeploymentEvent } from "@/lib/developer-api";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -109,6 +110,23 @@ export async function POST(request: NextRequest) {
         },
       }
     );
+
+    const deployment = await db.collection("bots").findOne(
+      { deploymentId, provider: "scanty-manager", managerProvider: "aic" },
+      { projection: { userId: 1 } }
+    );
+    if (deployment?.userId) {
+      const event = status === "ready"
+        ? "deployment.active"
+        : status === "failed"
+          ? "deployment.crashed"
+          : "deployment.building";
+      void dispatchDeploymentEvent(String(deployment.userId), deploymentId, event, {
+        deploymentId,
+        status,
+        providerStatus: raw,
+      });
+    }
 
     return NextResponse.json({
       success: true,

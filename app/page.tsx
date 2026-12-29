@@ -164,6 +164,10 @@ export default async function DashboardPage() {
             ◇ Refer & Earn
           </Link>
 
+          <Link href="/developers">
+            ◇ Developer API
+          </Link>
+
           <a href="#wallet">◈ Wallet</a>
           <a href="#account">◎ My Account</a>
 
