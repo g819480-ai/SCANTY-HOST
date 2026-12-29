@@ -2,24 +2,30 @@
 require("dotenv").config();
 
 const crypto = require("node:crypto");
+
 const {
   getDatabase
 } = require("./manager-runtime/src/database");
+
 const {
   encryptSession,
   decryptSession
 } = require("./manager-runtime/src/security");
+
 const {
   getTemplate
 } = require("./manager-runtime/src/catalogue");
+
 const runtime = require("./manager-runtime/src/docker-runtime");
 
 const WEBSITE_URL = String(process.env.WEBSITE_URL || "").replace(/\/+$/, "");
 const WORKER_TOKEN = process.env.AIC_WORKER_TOKEN || "";
+
 const QUEUE_KEY = Buffer.from(
   process.env.AIC_QUEUE_ENCRYPTION_KEY || "",
   "base64"
 );
+
 const WORKER_ID = process.env.WORKER_ID || "";
 const PROVIDER = String(process.env.HOSTING_PROVIDER || "aic").toLowerCase();
 
@@ -51,7 +57,12 @@ function validateConfig() {
 
 function encryptPayload(value) {
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", QUEUE_KEY, iv);
+
+  const cipher = crypto.createCipheriv(
+    "aes-256-gcm",
+    QUEUE_KEY,
+    iv
+  );
 
   const encrypted = Buffer.concat([
     cipher.update(JSON.stringify(value), "utf8"),
@@ -66,20 +77,33 @@ function encryptPayload(value) {
 }
 
 function decryptPayload(payload) {
-  if (!payload?.iv || !payload?.data || !payload?.tag) {
+  if (
+    !payload ||
+    typeof payload.iv !== "string" ||
+    typeof payload.data !== "string" ||
+    typeof payload.tag !== "string"
+  ) {
     throw new Error("Invalid encrypted payload");
+  }
+
+  const iv = Buffer.from(payload.iv, "base64");
+  const data = Buffer.from(payload.data, "base64");
+  const tag = Buffer.from(payload.tag, "base64");
+
+  if (iv.length !== 12 || tag.length !== 16) {
+    throw new Error("Invalid encrypted payload format");
   }
 
   const decipher = crypto.createDecipheriv(
     "aes-256-gcm",
     QUEUE_KEY,
-    Buffer.from(payload.iv, "base64")
+    iv
   );
 
-  decipher.setAuthTag(Buffer.from(payload.tag, "base64"));
+  decipher.setAuthTag(tag);
 
   const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(payload.data, "base64")),
+    decipher.update(data),
     decipher.final()
   ]);
 
@@ -96,18 +120,23 @@ async function requestJson(url, options = {}) {
     }
   });
 
-  const text = await response.text();
+  const responseText = await response.text();
+
   let data = {};
 
   try {
-    data = text ? JSON.parse(text) : {};
+    data = responseText ? JSON.parse(responseText) : {};
   } catch {
-    throw new Error(`Invalid response from ${new URL(url).hostname}`);
+    throw new Error(
+      `Invalid response from ${new URL(url).hostname}`
+    );
   }
 
   if (!response.ok) {
     throw new Error(
-      data.error || data.message || `Request failed (${response.status})`
+      data.error ||
+      data.message ||
+      `Request failed (${response.status})`
     );
   }
 
@@ -125,15 +154,41 @@ async function websitePost(path, body) {
 }
 
 function validId(value) {
-  return typeof value === "string" &&
-    /^[a-zA-Z0-9_-]{8,100}$/.test(value);
+  return (
+    typeof value === "string" &&
+    /^[a-zA-Z0-9_-]{8,100}$/.test(value)
+  );
+}
+
+function normalizeCommand(value) {
+  if (Array.isArray(value)) {
+    if (
+      value.length === 0 ||
+      value.length > 20 ||
+      value.some(part =>
+        typeof part !== "string" ||
+        !part.length ||
+        part.length > 100
+      )
+    ) {
+      return "";
+    }
+
+    return value.join(" ");
+  }
+
+  return typeof value === "string"
+    ? value.trim()
+    : "";
 }
 
 function validCommand(value) {
-  return typeof value === "string" &&
+  return (
+    typeof value === "string" &&
     value.length > 0 &&
     value.length <= 200 &&
-    !/[;&|$<>`\\\n\r]/.test(value);
+    !/[;&|$<>`\\\n\r]/.test(value)
+  );
 }
 
 function normalizeBotConfig(botConfig, botId) {
@@ -146,8 +201,13 @@ function normalizeBotConfig(botConfig, botId) {
     throw new Error("Bot template is unavailable");
   }
 
+  if (source.enabled === false) {
+    throw new Error("This bot template is disabled");
+  }
+
   const compatibility =
-    source.compatibility && typeof source.compatibility === "object"
+    source.compatibility &&
+    typeof source.compatibility === "object"
       ? source.compatibility
       : {};
 
@@ -158,13 +218,13 @@ function normalizeBotConfig(botConfig, botId) {
 
     branch: String(source.branch || "main"),
 
-    buildCommand: String(
+    buildCommand: normalizeCommand(
       source.buildCommand ||
       compatibility.installCommand ||
       "npm install"
     ),
 
-    startCommand: String(
+    startCommand: normalizeCommand(
       source.startCommand ||
       compatibility.startCommand ||
       ""
@@ -199,11 +259,17 @@ function normalizeBotConfig(botConfig, botId) {
     extraEnv: source.extraEnv || {}
   };
 
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(config.repository)) {
+  if (
+    !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(
+      config.repository
+    )
+  ) {
     throw new Error("Invalid repository");
   }
 
-  if (!/^[A-Za-z0-9_./-]{1,100}$/.test(config.branch)) {
+  if (
+    !/^[A-Za-z0-9_./-]{1,100}$/.test(config.branch)
+  ) {
     throw new Error("Invalid repository branch");
   }
 
@@ -214,7 +280,11 @@ function normalizeBotConfig(botConfig, botId) {
     throw new Error("Invalid build or start command");
   }
 
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(config.sessionVariable)) {
+  if (
+    !/^[A-Za-z_][A-Za-z0-9_]*$/.test(
+      config.sessionVariable
+    )
+  ) {
     throw new Error("Invalid session environment variable");
   }
 
@@ -262,6 +332,7 @@ async function createDeployment(payload) {
     typeof userId !== "string" ||
     !userId.trim() ||
     typeof botId !== "string" ||
+    !botId.trim() ||
     typeof sessionId !== "string" ||
     !sessionId.trim() ||
     sessionId.length > 20000
@@ -269,13 +340,12 @@ async function createDeployment(payload) {
     throw new Error("Invalid deployment details");
   }
 
-  const template = normalizeBotConfig(botConfig, botId);
+  const template = normalizeBotConfig(
+    botConfig,
+    botId
+  );
 
-  if (
-    !template ||
-    template.enabled === false ||
-    !template.repository
-  ) {
+  if (!template.repository) {
     throw new Error("Bot template is unavailable");
   }
 
@@ -287,15 +357,33 @@ async function createDeployment(payload) {
   });
 
   if (existing) {
-    if (existing.userId !== userId || existing.botId !== botId) {
+    if (
+      existing.userId !== userId ||
+      existing.botId !== botId
+    ) {
       throw new Error("Deployment ID already exists");
+    }
+
+    if (existing.status === "deleted") {
+      throw new Error("This deployment has already been deleted");
+    }
+
+    if (existing.desiredState === "running") {
+      const resumed = await runtime.startBot(deploymentId);
+
+      return {
+        success: true,
+        deploymentId,
+        status: resumed.status || "starting",
+        message: "Existing deployment resumed"
+      };
     }
 
     return {
       success: true,
       deploymentId,
-      status: existing.status,
-      message: "Deployment already exists"
+      status: existing.status || "stopped",
+      message: "Existing deployment is not configured to run"
     };
   }
 
@@ -334,17 +422,12 @@ async function createDeployment(payload) {
     updatedAt: now
   });
 
-  runtime.startBot(deploymentId).catch(error => {
-    console.error(
-      `Deployment start failed (${deploymentId}):`,
-      error.message
-    );
-  });
+  const started = await runtime.startBot(deploymentId);
 
   return {
     success: true,
     deploymentId,
-    status: "starting"
+    status: started.status || "starting"
   };
 }
 
@@ -361,14 +444,21 @@ async function manageGet(deploymentId) {
   }
 
   const config = record.templateConfig || {};
-  const sessionVariable = config.sessionVariable || "SESSION_ID";
-  const session = decryptSession(record.encryptedSession);
+
+  const sessionVariable =
+    config.sessionVariable || "SESSION_ID";
+
+  const session = decryptSession(
+    record.encryptedSession
+  );
 
   const envVars = [
-    ...Object.entries(config.extraEnv || {}).map(([key, value]) => ({
-      key,
-      value
-    })),
+    ...Object.entries(config.extraEnv || {}).map(
+      ([key, value]) => ({
+        key,
+        value
+      })
+    ),
     {
       key: sessionVariable,
       value: session
@@ -420,13 +510,24 @@ async function manageUpdate(deploymentId, payload) {
     throw new Error("Deployment not found");
   }
 
-  if (["queued", "provisioning", "stopping"].includes(record.status)) {
-    throw new Error("Wait until the current deployment operation finishes");
+  if (
+    ["queued", "provisioning", "stopping"].includes(
+      record.status
+    )
+  ) {
+    throw new Error(
+      "Wait until the current deployment operation finishes"
+    );
   }
 
   const config = record.templateConfig || {};
-  const sessionVariable = config.sessionVariable || "SESSION_ID";
-  const sessionEntry = envVars.find(item => item.key === sessionVariable);
+
+  const sessionVariable =
+    config.sessionVariable || "SESSION_ID";
+
+  const sessionEntry = envVars.find(
+    item => item.key === sessionVariable
+  );
 
   if (!sessionEntry || !sessionEntry.value.trim()) {
     throw new Error(`${sessionVariable} is required`);
@@ -443,10 +544,15 @@ async function manageUpdate(deploymentId, payload) {
   await runtime.stopBot(deploymentId);
 
   await collection.updateOne(
-    { deploymentId, hostingProvider: PROVIDER },
+    {
+      deploymentId,
+      hostingProvider: PROVIDER
+    },
     {
       $set: {
-        encryptedSession: encryptSession(sessionEntry.value.trim()),
+        encryptedSession: encryptSession(
+          sessionEntry.value.trim()
+        ),
         "templateConfig.extraEnv": extraEnv,
         desiredState: "running",
         status: "queued",
@@ -455,17 +561,12 @@ async function manageUpdate(deploymentId, payload) {
     }
   );
 
-  runtime.startBot(deploymentId).catch(error => {
-    console.error(
-      `Manage restart failed (${deploymentId}):`,
-      error.message
-    );
-  });
+  const started = await runtime.startBot(deploymentId);
 
   return {
     success: true,
     deploymentId,
-    status: "restarting"
+    status: started.status || "restarting"
   };
 }
 
@@ -485,8 +586,15 @@ async function runCommand(command) {
   switch (command.command) {
     case "logs": {
       const record = await collection.findOne(
-        { deploymentId, hostingProvider: PROVIDER },
-        { projection: { deploymentId: 1 } }
+        {
+          deploymentId,
+          hostingProvider: PROVIDER
+        },
+        {
+          projection: {
+            deploymentId: 1
+          }
+        }
       );
 
       if (!record) {
@@ -496,7 +604,9 @@ async function runCommand(command) {
       return {
         success: true,
         deploymentId,
-        logs: (await runtime.getBotLogs(deploymentId)).map(message => ({
+        logs: (
+          await runtime.getBotLogs(deploymentId)
+        ).map(message => ({
           message
         }))
       };
@@ -515,32 +625,15 @@ async function runCommand(command) {
         ...(await runtime.stopBot(deploymentId))
       };
 
-    case "restart":
-      await runtime.stopBot(deploymentId);
-
-      await collection.updateOne(
-        { deploymentId, hostingProvider: PROVIDER },
-        {
-          $set: {
-            desiredState: "running",
-            status: "queued",
-            updatedAt: new Date()
-          }
-        }
-      );
-
-      runtime.startBot(deploymentId).catch(error => {
-        console.error(
-          `Restart failed (${deploymentId}):`,
-          error.message
-        );
-      });
+    case "restart": {
+      const restarted = await runtime.restartBot(deploymentId);
 
       return {
         success: true,
         deploymentId,
-        status: "restarting"
+        status: restarted.status || "restarting"
       };
+    }
 
     case "delete":
       return {
@@ -551,7 +644,10 @@ async function runCommand(command) {
 
     case "status": {
       const record = await collection.findOne(
-        { deploymentId, hostingProvider: PROVIDER },
+        {
+          deploymentId,
+          hostingProvider: PROVIDER
+        },
         {
           projection: {
             encryptedSession: 0,
@@ -564,7 +660,9 @@ async function runCommand(command) {
         throw new Error("Deployment not found");
       }
 
-      const current = await runtime.getBotStatus(deploymentId);
+      const current = await runtime.getBotStatus(
+        deploymentId
+      );
 
       return {
         success: true,
@@ -590,36 +688,48 @@ async function runCommand(command) {
 
 async function sendHeartbeat() {
   try {
-    await websitePost("/api/aic/worker/heartbeat", {
-      workerId: WORKER_ID,
-      nodeId: WORKER_ID,
-      capacity: 1,
-      activeJobs,
-      activeJobIds: [...activeJobIds]
-    });
+    await websitePost(
+      "/api/aic/worker/heartbeat",
+      {
+        workerId: WORKER_ID,
+        nodeId: WORKER_ID,
+        capacity: 1,
+        activeJobs,
+        activeJobIds: [...activeJobIds]
+      }
+    );
   } catch (error) {
-    console.error("Worker heartbeat failed:", error.message);
+    console.error(
+      "Worker heartbeat failed:",
+      error.message
+    );
   }
 }
 
 async function reportJob(job, outcome, result) {
-  return websitePost("/api/aic/worker/jobs/report", {
-    workerId: WORKER_ID,
-    jobId: job.jobId,
-    deploymentId: job.deploymentId,
-    outcome,
-    encryptedResult: encryptPayload(result)
-  });
+  return websitePost(
+    "/api/aic/worker/jobs/report",
+    {
+      workerId: WORKER_ID,
+      jobId: job.jobId,
+      deploymentId: job.deploymentId,
+      outcome,
+      encryptedResult: encryptPayload(result)
+    }
+  );
 }
 
 async function reportCommand(command, outcome, result) {
-  return websitePost("/api/aic/worker/commands/report", {
-    workerId: WORKER_ID,
-    commandId: command.commandId,
-    deploymentId: command.deploymentId,
-    outcome,
-    encryptedResult: encryptPayload(result)
-  });
+  return websitePost(
+    "/api/aic/worker/commands/report",
+    {
+      workerId: WORKER_ID,
+      commandId: command.commandId,
+      deploymentId: command.deploymentId,
+      outcome,
+      encryptedResult: encryptPayload(result)
+    }
+  );
 }
 
 async function processJob(job) {
@@ -635,28 +745,99 @@ async function processJob(job) {
       throw new Error("Deployment job identity mismatch");
     }
   } catch (error) {
-    console.error("Invalid deployment job:", error.message);
+    console.error(
+      "Invalid deployment job:",
+      error.message
+    );
+
+    try {
+      await reportJob(job, "failed", {
+        success: false,
+        status: "failed",
+        lastError: error.message
+      });
+    } catch (reportError) {
+      console.error(
+        "Invalid deployment job report failed:",
+        reportError.message
+      );
+    }
+
+    return;
+  }
+
+  let result;
+
+  try {
+    result = await createDeployment(payload);
+  } catch (error) {
+    console.error(
+      `Deployment failed (${job.deploymentId}):`,
+      error.message
+    );
+
+    try {
+      await reportJob(job, "failed", {
+        success: false,
+        status: "failed",
+        lastError: String(
+          error.message || "Deployment failed"
+        ).slice(0, 500)
+      });
+    } catch (reportError) {
+      console.error(
+        "Deployment failure report failed:",
+        reportError.message
+      );
+    }
+
     return;
   }
 
   try {
-    const result = await createDeployment(payload);
     await reportJob(job, "completed", result);
 
     console.log(
-      `Deployment accepted and reported: ${job.deploymentId}`
+      `Deployment completed and reported: ${job.deploymentId}`
     );
   } catch (error) {
     console.error(
-      `Deployment will retry: ${job.deploymentId}`,
+      `Deployment result report failed (${job.deploymentId}):`,
       error.message
     );
   }
 }
 
 async function processCommand(command) {
+  let result;
+
   try {
-    const result = await runCommand(command);
+    result = await runCommand(command);
+  } catch (error) {
+    console.error(
+      `Command failed (${command.command} ${command.deploymentId}):`,
+      error.message
+    );
+
+    try {
+      await reportCommand(command, "failed", {
+        success: false,
+        status: "failed",
+        lastError: String(
+          error.message || "Command failed"
+        ).slice(0, 500)
+      });
+    } catch (reportError) {
+      console.error(
+        "Command failure report failed:",
+        reportError.message
+      );
+    }
+
+    return;
+  }
+
+  try {
     await reportCommand(command, "completed", result);
 
     console.log(
@@ -664,17 +845,20 @@ async function processCommand(command) {
     );
   } catch (error) {
     console.error(
-      `Command will retry: ${command.command} ${command.deploymentId}`,
+      `Command result report failed (${command.command} ${command.deploymentId}):`,
       error.message
     );
   }
 }
 
 async function claimAndProcess(path, field, processor) {
-  const response = await websitePost(path, {
-    workerId: WORKER_ID,
-    nodeId: WORKER_ID
-  });
+  const response = await websitePost(
+    path,
+    {
+      workerId: WORKER_ID,
+      nodeId: WORKER_ID
+    }
+  );
 
   const item = response[field];
 
@@ -684,7 +868,8 @@ async function claimAndProcess(path, field, processor) {
 
   activeJobs++;
 
-  const isJob = path === "/api/aic/worker/jobs/claim";
+  const isJob =
+    path === "/api/aic/worker/jobs/claim";
 
   if (isJob) {
     activeJobIds.add(String(item.jobId));
@@ -697,7 +882,10 @@ async function claimAndProcess(path, field, processor) {
   task = Promise.resolve()
     .then(() => processor(item))
     .catch(error => {
-      console.error("Background processing error:", error.message);
+      console.error(
+        "Background processing error:",
+        error.message
+      );
     })
     .finally(() => {
       activeJobs--;
@@ -707,7 +895,8 @@ async function claimAndProcess(path, field, processor) {
       }
 
       activeTasks.delete(task);
-      sendHeartbeat();
+
+      void sendHeartbeat();
     });
 
   activeTasks.add(task);
@@ -718,24 +907,33 @@ async function claimAndProcess(path, field, processor) {
 async function poll() {
   while (!stopped) {
     try {
-      const gotJob = await claimAndProcess(
-        "/api/aic/worker/jobs/claim",
-        "job",
-        processJob
-      );
-
-      if (!gotJob) {
-        await claimAndProcess(
-          "/api/aic/worker/commands/claim",
-          "command",
-          processCommand
+      // NODE-02 has one deployment slot.
+      // Never claim another job while one operation is active.
+      if (activeJobs === 0) {
+        const gotJob = await claimAndProcess(
+          "/api/aic/worker/jobs/claim",
+          "job",
+          processJob
         );
+
+        if (!gotJob && activeJobs === 0) {
+          await claimAndProcess(
+            "/api/aic/worker/commands/claim",
+            "command",
+            processCommand
+          );
+        }
       }
     } catch (error) {
-      console.error("Queue polling error:", error.message);
+      console.error(
+        "Queue polling error:",
+        error.message
+      );
     }
 
-    await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL));
+    await new Promise(resolve =>
+      setTimeout(resolve, POLL_INTERVAL)
+    );
   }
 
   await Promise.allSettled([...activeTasks]);
@@ -747,6 +945,7 @@ async function startQueueProcessor() {
   }
 
   stopped = false;
+
   validateConfig();
 
   console.log(
@@ -756,7 +955,9 @@ async function startQueueProcessor() {
   await sendHeartbeat();
 
   heartbeatTimer = setInterval(
-    sendHeartbeat,
+    () => {
+      void sendHeartbeat();
+    },
     HEARTBEAT_INTERVAL
   );
 
