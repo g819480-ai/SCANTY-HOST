@@ -583,6 +583,16 @@ export async function createWhatsAppSession(
   };
 }
 
+export async function clearWhatsAppRuntimeStates(sessionIds: string[]) {
+  const runtimePromise = global.scantyWhatsAppRuntime;
+  if (!runtimePromise || sessionIds.length === 0) return;
+
+  const runtime = await runtimePromise;
+  for (const sessionId of sessionIds) {
+    runtime.states.delete(sessionId);
+  }
+}
+
 /*
  * ===========================================================
  * GET SESSION

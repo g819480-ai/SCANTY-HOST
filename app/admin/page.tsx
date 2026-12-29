@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import AdminDeploymentMonitor from "@/components/admin-deployment-monitor";
+import AdminCustomerManagement from "@/components/admin-customer-management";
 
 type Analytics = {
   generatedAt: string;
@@ -836,6 +837,8 @@ export default function AdminAnalyticsPage() {
                 </div>
               </div>
             </section>
+
+            <AdminCustomerManagement onCustomerDeleted={load} />
 
             <AdminDeploymentMonitor />
 

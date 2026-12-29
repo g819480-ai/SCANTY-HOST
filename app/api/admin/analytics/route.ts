@@ -34,7 +34,10 @@ export async function GET(request: NextRequest) {
       recentBots,
       recentDeposits,
     ] = await Promise.all([
-      users.countDocuments({ role: "customer" }),
+      users.countDocuments({
+        role: "customer",
+        accountStatus: { $ne: "deleted" },
+      }),
 
       bots.countDocuments({}),
 

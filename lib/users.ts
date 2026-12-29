@@ -30,6 +30,8 @@ type MongoUser = {
   role: UserRole;
   balanceGhs?: number;
   referredBy?: string;
+  accountStatus?: "active" | "deleted";
+  deletedAt?: Date;
   createdAt?: Date;
 };
 
@@ -111,6 +113,7 @@ export async function findUserByEmail(email: string) {
     .collection<MongoUser>("users")
     .findOne({
       email: normalizeEmail(email),
+      accountStatus: { $ne: "deleted" },
     });
 
   if (!user) {
@@ -143,6 +146,7 @@ export async function linkOrCreateGoogleUser(input: {
 
   const existingByGoogle = await users.findOne({
     googleId: input.googleId,
+    accountStatus: { $ne: "deleted" },
   });
 
   if (existingByGoogle) {
@@ -155,6 +159,7 @@ export async function linkOrCreateGoogleUser(input: {
   const normalizedEmail = normalizeEmail(input.email);
   const existingByEmail = await users.findOne({
     email: normalizedEmail,
+    accountStatus: { $ne: "deleted" },
   });
 
   if (existingByEmail) {
@@ -214,6 +219,9 @@ export async function linkOrCreateGoogleUser(input: {
       });
 
       if (linkedUser) {
+        if (linkedUser.accountStatus === "deleted") {
+          throw new Error("This customer account has been deleted.");
+        }
         if (linkedUser.googleId && linkedUser.googleId !== input.googleId) {
           throw new Error("This email is already linked to another Google account.");
         }
@@ -269,6 +277,7 @@ export async function getUserById(
     .collection<MongoUser>("users")
     .findOne({
       _id: userId,
+      accountStatus: { $ne: "deleted" },
     });
 
   if (!user) {
@@ -295,7 +304,10 @@ export async function getUserBalance(
   const user = await db
     .collection<MongoUser>("users")
     .findOne(
-      { _id: userId },
+      {
+        _id: userId,
+        accountStatus: { $ne: "deleted" },
+      },
       { projection: { balanceGhs: 1 } }
     );
 
@@ -329,6 +341,7 @@ export async function creditUserBalance(
     .findOneAndUpdate(
       {
         _id: userId,
+        accountStatus: { $ne: "deleted" },
       },
       {
         $inc: {
@@ -370,6 +383,7 @@ export async function debitUserBalance(
     .findOneAndUpdate(
       {
         _id: userId,
+        accountStatus: { $ne: "deleted" },
         $expr: {
           $gte: [
             {
