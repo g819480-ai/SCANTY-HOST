@@ -7,6 +7,7 @@ import {
 import { getUserById } from "@/lib/users";
 import { getDatabase, getMongoClient } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
+import { inspectBotCompatibility } from "@/lib/bot-compatibility";
 import { encryptAicPayload } from "@/lib/aic-queue";
 
 export const dynamic = "force-dynamic";
@@ -294,6 +295,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Inspect the selected source before reserving wallet funds. The repository,
+    // not its display name, determines the session and runtime contract.
+    const compatibility = await inspectBotCompatibility(bot, repository);
+
     const createdAt = new Date();
     const expiresAt = new Date(
       createdAt.getTime() + DEPLOYMENT_DAYS * 24 * 60 * 60 * 1000
@@ -325,7 +330,10 @@ export async function POST(request: NextRequest) {
         managerDeploymentId: deploymentId,
         appName: serviceName,
         templateId: bot.id,
-        sessionEnvVar: bot.sessionEnvVar || "SESSION_ID",
+        sessionEnvVar: compatibility.sessionEnvVar,
+        supportedSessionEnvVars: compatibility.supportedSessionEnvVars,
+        runtimeNodeVersion: compatibility.nodeVersion,
+        runtimePackageManager: compatibility.packageManager,
         sessionExists: Boolean(sessionId.trim()),
         sessionFormat: sessionId.includes("~")
           ? "prefixed session string"
@@ -436,9 +444,10 @@ export async function POST(request: NextRequest) {
       name: bot.name,
       repository,
       branch: bot.branch || "main",
-      buildCommand: bot.buildCommand || "npm install",
-      startCommand: bot.startCommand || "npm start",
-      sessionEnvVar: bot.sessionEnvVar || "SESSION_ID",
+      buildCommand: compatibility.installCommand,
+      startCommand: compatibility.startCommand,
+      sessionEnvVar: compatibility.sessionEnvVar,
+      compatibility,
       extraEnv,
     };
 
@@ -448,6 +457,7 @@ export async function POST(request: NextRequest) {
       userId: user.id,
       botId: bot.id,
       sessionId,
+      sessionEnvVar: compatibility.sessionEnvVar,
       nodeId: NEW_DEPLOYMENT_NODE_ID,
       botConfig,
     });

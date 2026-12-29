@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
     const code = error instanceof Error ? error.message : "";
     if (code === "INSUFFICIENT_BALANCE") return apiError("Insufficient wallet balance. GHS 10 is required.", 402, "insufficient_balance");
     if (code === "BOT_UNAVAILABLE") return apiError("The requested bot is unavailable.", 400, "bot_unavailable");
+    if (/^(Unsupported repository structure|Missing start command|Unable to determine the bot's required session variable|Unable to inspect bot)/.test(code)) return apiError(code, 422, "bot_compatibility_error");
     if (code.includes("duplicate")) return apiError("This Idempotency-Key was already used.", 409, "idempotency_conflict");
     console.error("Developer API deployment error:", code || "unknown");
     return apiError("Unable to create deployment.", 500, "internal_error");

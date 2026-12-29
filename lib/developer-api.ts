@@ -9,6 +9,7 @@ import type { NextRequest } from "next/server";
 import { getDatabase, getMongoClient } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
 import { encryptAicPayload } from "@/lib/aic-queue";
+import { inspectBotCompatibility } from "@/lib/bot-compatibility";
 
 export const API_VERSION = "2026-01-01";
 export const API_RATE_LIMIT = 120;
@@ -121,6 +122,8 @@ export async function createDeveloperDeployment(
     return db.collection("bots").findOne({ deploymentId: existing.deploymentId, userId });
   }
 
+  const compatibility = await inspectBotCompatibility(bot, repository);
+
   const deploymentId = randomUUID();
   const createdAt = new Date();
   const expiresAt = new Date(createdAt.getTime() + DEPLOYMENT_DAYS * 86400000);
@@ -140,7 +143,10 @@ export async function createDeveloperDeployment(
     managerDeploymentId: deploymentId,
     appName,
     templateId: bot.id,
-    sessionEnvVar: bot.sessionEnvVar || "SESSION_ID",
+    sessionEnvVar: compatibility.sessionEnvVar,
+    supportedSessionEnvVars: compatibility.supportedSessionEnvVars,
+    runtimeNodeVersion: compatibility.nodeVersion,
+    runtimePackageManager: compatibility.packageManager,
     repository,
     branch: bot.branch || "main",
     priceGhs: DEPLOYMENT_PRICE_GHS,
@@ -175,11 +181,13 @@ export async function createDeveloperDeployment(
       await db.collection("aic_jobs").insertOne({
         jobId: randomUUID(), deploymentId, userId, nodeId: "NODE-02", workerId: null,
         status: "queued", encryptedPayload: encryptAicPayload({
-          deploymentId, userId, botId: bot.id, sessionId: input.sessionId, nodeId: "NODE-02",
+          deploymentId, userId, botId: bot.id, sessionId: input.sessionId,
+          sessionEnvVar: compatibility.sessionEnvVar, nodeId: "NODE-02",
           botConfig: {
             name: bot.name, repository, branch: bot.branch || "main",
-            buildCommand: bot.buildCommand || "npm install", startCommand: bot.startCommand || "npm start",
-            sessionEnvVar: bot.sessionEnvVar || "SESSION_ID", extraEnv: bot.extraEnvVars || {},
+            buildCommand: compatibility.installCommand, startCommand: compatibility.startCommand,
+            sessionEnvVar: compatibility.sessionEnvVar, compatibility,
+            extraEnv: bot.extraEnvVars || {},
           },
         }), attempts: 0, createdAt, updatedAt: createdAt,
       }, { session });

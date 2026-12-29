@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build && mkdir -p .next/standalone/.next && cp -R .next/static .next/standalone/.next/static && if [ -d public ]; then cp -R public .next/standalone/public; fi",
-    "start": "node .next/standalone/server.js"
+    "start": "node .next/standalone/server.js",
+    "test:keith-template": "node --test worker/shared-keith-template.test.mjs"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^7.3.0",
