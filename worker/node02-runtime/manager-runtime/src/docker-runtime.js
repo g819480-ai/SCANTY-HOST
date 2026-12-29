@@ -1,3 +1,4 @@
+
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -22,9 +23,11 @@ let shuttingDown = false;
 
 function safeId(id) {
   const value = String(id || "");
+
   if (!/^[a-zA-Z0-9_-]{8,100}$/.test(value)) {
     throw new Error("Invalid deployment ID");
   }
+
   return value;
 }
 
@@ -137,7 +140,6 @@ function getTemplateConfig(record) {
   return template;
 }
 
-
 async function inspectContainer(id) {
   try {
     const result = await docker([
@@ -167,13 +169,19 @@ async function removeContainer(id) {
   } catch (error) {
     if (!String(error.stderr || error.message).includes("No such")) {
       const state = await inspectContainer(id);
-      if (state !== null) throw error;
+
+      if (state !== null) {
+        throw error;
+      }
     }
   }
 }
 
 async function prepareSource(record, template, directory) {
-  fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(ROOT, {
+    recursive: true,
+    mode: 0o700
+  });
 
   fs.rmSync(directory, {
     recursive: true,
@@ -199,11 +207,13 @@ async function prepareSource(record, template, directory) {
   }
 
   await docker([
-    "run", "--rm",
+    "run",
+    "--rm",
     "--network", "bridge",
     "--volume", `${directory}:/source`,
     "alpine/git",
-    "clone", "--depth", "1",
+    "clone",
+    "--depth", "1",
     "--branch", branch,
     `https://github.com/${template.repository}.git`,
     "/source"
@@ -229,24 +239,165 @@ async function prepareSource(record, template, directory) {
     { mode: 0o600 }
   );
 
-  await log(record.deploymentId, "Repository downloaded for container build");
+  await log(
+    record.deploymentId,
+    "Repository downloaded for container build"
+  );
 }
 
-function detectBuildRuntime(directory, template, buildCommand, startCommand) {
-  const repository = String(template.repository || "").toLowerCase();
+function readPackageManifest(directory) {
+  const filename = path.join(directory, "package.json");
 
-  const versions = {
-    "g819480-ai/keith": 24,
-    "g819480-ai/bwm-xmd-go-v2": 22,
-    "g819480-ai/gaaju-md-ultra": 20
-  };
+  try {
+    return JSON.parse(fs.readFileSync(filename, "utf8"));
+  } catch {
+    throw new Error("Bot package.json could not be read");
+  }
+}
 
-  const major = versions[repository] || 24;
+function getPackageManager(template, manifest, buildCommand) {
+  const compatibility = template.compatibility || {};
+
+  const configured = String(
+    compatibility.packageManager ||
+    template.packageManager ||
+    manifest.packageManager?.split("@")[0] ||
+    buildCommand
+  ).toLowerCase();
+
+  if (!["npm", "yarn", "pnpm", "bun"].includes(configured)) {
+    throw new Error(`Unsupported package manager: ${configured}`);
+  }
+
+  if (configured !== buildCommand) {
+    throw new Error(
+      `Package manager mismatch: template requires ${configured}, but build command uses ${buildCommand}`
+    );
+  }
+
+  return configured;
+}
+
+function getNodeMajor(requirement) {
+  const value = String(requirement || "").trim();
+
+  if (!value) {
+    return 24;
+  }
+
+  const exact = value.match(
+    /^(?:v)?(20|22|24)(?:\.x|(?:\.\d+){0,2})?$/
+  );
+
+  if (exact) {
+    return Number(exact[1]);
+  }
+
+  const minimum = value.match(
+    /^(?:>=|>|~|\^)?\s*(\d{1,2})(?:\.\d+)?/
+  );
+
+  if (!minimum) {
+    throw new Error(
+      `Unsupported Node.js version requirement: ${value}`
+    );
+  }
+
+  const minimumMajor = Number(minimum[1]);
+
+  if (minimumMajor <= 20) {
+    return 24;
+  }
+
+  if (minimumMajor <= 22) {
+    return 22;
+  }
+
+  if (minimumMajor <= 24) {
+    return 24;
+  }
+
+  throw new Error(
+    `This worker does not support Node.js ${minimumMajor}`
+  );
+}
+
+function detectBuildRuntime(directory, template, buildCommand) {
+  const manifest = readPackageManifest(directory);
+  const compatibility = template.compatibility || {};
+
+  const manager = getPackageManager(
+    template,
+    manifest,
+    buildCommand
+  );
+
+  if (manager === "bun") {
+    const bunRequirement = String(
+      compatibility.bunVersion ||
+      template.bunVersion ||
+      manifest.engines?.bun ||
+      manifest.packageManager?.match(/^bun@(.+)$/)?.[1] ||
+      "1.4.0"
+    );
+
+    const bunVersion = bunRequirement.match(
+      /(\d+\.\d+\.\d+)/
+    )?.[1] || bunRequirement.match(
+      /(\d+\.\d+)/
+    )?.[1];
+
+    if (!bunVersion) {
+      throw new Error(
+        `Unsupported Bun version requirement: ${bunRequirement}`
+      );
+    }
+
+    return {
+      image: `oven/bun:${bunVersion}`,
+      manager,
+      version: bunVersion,
+      manifest
+    };
+  }
+
+  const nodeRequirement =
+    compatibility.nodeVersion ||
+    template.nodeVersion ||
+    manifest.engines?.node ||
+    "";
+
+  const major = getNodeMajor(nodeRequirement);
 
   return {
     image: `node:${major}-bookworm-slim`,
-    manager: buildCommand
+    manager,
+    version: String(major),
+    manifest
   };
+}
+
+function getCorepackSetup(manager, manifest) {
+  if (manager === "npm" || manager === "bun") {
+    return [];
+  }
+
+  const declared = String(manifest.packageManager || "");
+  const match = declared.match(
+    /^(yarn|pnpm)@([0-9][A-Za-z0-9.+-]*)/
+  );
+
+  if (match && match[1] === manager) {
+    return [
+      "RUN corepack enable",
+      `RUN corepack prepare ${manager}@${match[2]} --activate`
+    ];
+  }
+
+  return [
+    "RUN corepack enable",
+    `RUN corepack prepare ${manager}@latest --activate`
+  ];
 }
 
 async function buildImage(id, directory, template) {
@@ -255,22 +406,52 @@ async function buildImage(id, directory, template) {
   );
 
   if (
-    !["npm", "yarn", "bun"].includes(buildCommand) ||
+    !["npm", "yarn", "pnpm", "bun"].includes(buildCommand) ||
     !buildArgs.length ||
     !["install", "ci"].includes(buildArgs[0]) ||
     (buildCommand !== "npm" && buildArgs[0] !== "install")
   ) {
     throw new Error(
-      "Supported builds: npm install, npm ci, yarn install or bun install"
+      "Supported builds: npm install, npm ci, yarn install, pnpm install or bun install"
     );
   }
 
   const [command, args] = parseCommand(template.startCommand);
+
   const runtime = detectBuildRuntime(
     directory,
     template,
+    buildCommand
+  );
+
+  if (runtime.manager === "bun" && command !== "bun") {
+    throw new Error(
+      "Bun applications must use a bun start command"
+    );
+  }
+
+  if (runtime.manager !== "bun" && command === "bun") {
+    throw new Error(
+      "Bun start command requires a Bun runtime"
+    );
+  }
+
+  const installCommand = [
     buildCommand,
-    command
+    ...buildArgs
+  ];
+
+  if (buildCommand === "npm" && !buildArgs.includes("--no-audit")) {
+    installCommand.push("--no-audit");
+  }
+
+  if (buildCommand === "npm" && !buildArgs.includes("--no-fund")) {
+    installCommand.push("--no-fund");
+  }
+
+  const setup = getCorepackSetup(
+    runtime.manager,
+    runtime.manifest
   );
 
   const dockerfile = [
@@ -279,12 +460,8 @@ async function buildImage(id, directory, template) {
     "COPY . .",
     "ENV NODE_ENV=production",
     "ENV TZ=Africa/Accra",
-    ...(buildCommand === "yarn" ? ["RUN corepack enable"] : []),
-    `RUN ${JSON.stringify([
-      buildCommand,
-      ...buildArgs,
-      ...(buildCommand === "npm" ? ["--no-audit", "--no-fund"] : [])
-    ])}`,
+    ...setup,
+    `RUN ${JSON.stringify(installCommand)}`,
     `CMD ${JSON.stringify([command, ...args])}`,
     ""
   ].join("\n");
@@ -301,11 +478,17 @@ async function buildImage(id, directory, template) {
   );
 
   const result = await docker(
-    ["build", "--tag", imageName(id), directory],
+    [
+      "build",
+      "--tag",
+      imageName(id),
+      directory
+    ],
     { timeout: 1200000 }
   );
 
-  const output = `${result.stdout || ""}\n${result.stderr || ""}`;
+  const output =
+    `${result.stdout || ""}\n${result.stderr || ""}`;
 
   if (output.trim()) {
     await log(id, output.slice(-10000));
@@ -354,15 +537,16 @@ function createEnvironmentFile(id, record, template, session) {
   fs.writeFileSync(
     filename,
     lines.join("\n") + "\n",
-    { mode: 0o600,
-      flag: "wx" }
+    {
+      mode: 0o600,
+      flag: "wx"
+    }
   );
 
   return filename;
 }
 
 async function createAndStartContainer(id, record, template, session) {
-
   const envFile = createEnvironmentFile(
     id,
     record,
@@ -382,7 +566,7 @@ async function createAndStartContainer(id, record, template, session) {
       "--restart", "unless-stopped",
       "--init",
       "--network", "bridge",
-            "--security-opt", "no-new-privileges",
+      "--security-opt", "no-new-privileges",
       "--cap-drop", "ALL",
       "--env-file", envFile,
       imageName(id)
@@ -390,15 +574,20 @@ async function createAndStartContainer(id, record, template, session) {
 
     created = true;
 
-    await log(id, `Docker container created: ${result.stdout.trim()}`);
+    await log(
+      id,
+      `Docker container created: ${result.stdout.trim()}`
+    );
 
-    await docker(["start", containerName(id)], {
-      timeout: 60000
-    });
+    await docker(
+      ["start", containerName(id)],
+      { timeout: 60000 }
+    );
   } catch (error) {
     if (created) {
       await removeContainer(id).catch(() => {});
     }
+
     throw error;
   } finally {
     fs.rmSync(envFile, { force: true });
@@ -420,7 +609,10 @@ async function startBotTask(id) {
     const record = await getRecord(id);
     const template = getTemplateConfig(record);
 
-    if (record.status === "deleted" || record.desiredState !== "running") {
+    if (
+      record.status === "deleted" ||
+      record.desiredState !== "running"
+    ) {
       await setStatus(id, "stopped");
       return { status: "stopped" };
     }
@@ -431,7 +623,11 @@ async function startBotTask(id) {
       await setStatus(id, "running", {
         containerName: containerName(id)
       });
-      return { status: "running", alreadyRunning: true };
+
+      return {
+        status: "running",
+        alreadyRunning: true
+      };
     }
 
     if (existingState !== null) {
@@ -448,12 +644,15 @@ async function startBotTask(id) {
     const directory = path.join(ROOT, id);
 
     await prepareSource(record, template, directory);
+
     await setStatus(id, "building", {
       progress: 45,
       progressStage: "Building application",
       progressUpdatedAt: new Date()
     });
+
     await buildImage(id, directory, template);
+
     await setStatus(id, "building", {
       progress: 75,
       progressStage: "Application build complete",
@@ -483,7 +682,13 @@ async function startBotTask(id) {
       progressStage: "Starting your bot",
       progressUpdatedAt: new Date()
     });
-    await createAndStartContainer(id, latest, template, session);
+
+    await createAndStartContainer(
+      id,
+      latest,
+      template,
+      session
+    );
 
     const finalState = await inspectContainer(id);
 
@@ -504,7 +709,10 @@ async function startBotTask(id) {
       progressUpdatedAt: new Date()
     });
 
-    await log(id, "Bot started inside its isolated Docker container");
+    await log(
+      id,
+      "Bot started inside its isolated Docker container"
+    );
 
     return { status: "running" };
   } catch (error) {
@@ -512,8 +720,13 @@ async function startBotTask(id) {
       await setStatus(id, "failed", {
         lastError: error.message
       }).catch(() => {});
-      await log(id, `Container startup failed: ${error.message}`).catch(() => {});
+
+      await log(
+        id,
+        `Container startup failed: ${error.message}`
+      ).catch(() => {});
     }
+
     throw error;
   } finally {
     starting.delete(id);
@@ -532,7 +745,10 @@ async function startBot(id) {
   }
 
   const existing = startTasks.get(id);
-  if (existing) return existing;
+
+  if (existing) {
+    return existing;
+  }
 
   const task = startBotTask(id);
   startTasks.set(id, task);
@@ -553,6 +769,7 @@ async function stopBot(id) {
     while (stopping.has(id)) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
+
     return { status: "stopped" };
   }
 
@@ -571,6 +788,7 @@ async function stopBot(id) {
     );
 
     const activeStart = startTasks.get(id);
+
     if (activeStart) {
       await activeStart.catch(() => {});
     }
@@ -597,7 +815,7 @@ async function stopBot(id) {
 async function restartBot(id) {
   id = safeId(id);
 
-  const record = await getRecord(id);
+  await getRecord(id);
 
   await removeContainer(id);
 
@@ -639,6 +857,7 @@ async function deleteBot(id) {
     );
 
     const activeStart = startTasks.get(id);
+
     if (activeStart) {
       await activeStart.catch(() => {});
     }
@@ -646,9 +865,10 @@ async function deleteBot(id) {
     await removeContainer(id);
 
     try {
-      await docker(["image", "rm", imageName(id)], {
-        timeout: 60000
-      });
+      await docker(
+        ["image", "rm", imageName(id)],
+        { timeout: 60000 }
+      );
     } catch {
       // The image may already have been removed.
     }
@@ -674,7 +894,10 @@ async function deleteBot(id) {
       }
     );
 
-    await log(id, "Bot container, image and workspace deleted");
+    await log(
+      id,
+      "Bot container, image and workspace deleted"
+    );
 
     return { status: "deleted" };
   } finally {
@@ -700,8 +923,13 @@ async function getBotStatus(id) {
     if (record.status === "deleted") {
       status = "deleted";
     } else if (record.desiredState === "stopped") {
-      status = record.status === "stopping" ? "stopping" : "stopped";
-    } else if (!["queued", "building", "starting", "restarting"].includes(record.status)) {
+      status =
+        record.status === "stopping"
+          ? "stopping"
+          : "stopped";
+    } else if (
+      !["queued", "building", "starting", "restarting"].includes(record.status)
+    ) {
       status = "building";
     }
   }
@@ -710,9 +938,14 @@ async function getBotStatus(id) {
     status,
     desiredState: record.desiredState,
     containerState,
-    progress: Number.isFinite(Number(record.progress)) ? Number(record.progress) : 0,
+    progress: Number.isFinite(Number(record.progress))
+      ? Number(record.progress)
+      : 0,
     progressStage: record.progressStage || "Request received",
-    progressUpdatedAt: record.progressUpdatedAt || record.updatedAt || null
+    progressUpdatedAt:
+      record.progressUpdatedAt ||
+      record.updatedAt ||
+      null
   };
 }
 
@@ -722,7 +955,8 @@ async function getBotLogs(id, tail = 200) {
   const result = await docker([
     "logs",
     "--timestamps",
-    "--tail", String(Math.min(Math.max(Number(tail) || 200, 1), 500)),
+    "--tail",
+    String(Math.min(Math.max(Number(tail) || 200, 1), 500)),
     containerName(id)
   ], { timeout: 30000 }).catch(error => ({
     stdout: "",
@@ -739,7 +973,7 @@ async function recoverBots() {
   const collection = getDatabase().collection("managed_bots");
 
   const cursor = collection.find({
-    ...{ hostingProvider: PROVIDER },
+    hostingProvider: PROVIDER,
     desiredState: "running",
     status: { $ne: "deleted" }
   });
