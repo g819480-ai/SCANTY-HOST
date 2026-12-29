@@ -19,6 +19,7 @@ const starting = new Set();
 const stopping = new Set();
 const startTasks = new Map();
 const deleting = new Set();
+
 let shuttingDown = false;
 
 function safeId(id) {
@@ -163,16 +164,21 @@ async function inspectContainer(id) {
 
 async function removeContainer(id) {
   try {
-    await docker(["rm", "-f", containerName(id)], {
-      timeout: 30000
-    });
+    await docker(
+      ["rm", "-f", containerName(id)],
+      { timeout: 30000 }
+    );
   } catch (error) {
-    if (!String(error.stderr || error.message).includes("No such")) {
-      const state = await inspectContainer(id);
+    const message = String(error.stderr || error.message || "");
 
-      if (state !== null) {
-        throw error;
-      }
+    if (/No such (object|container)/i.test(message)) {
+      return;
+    }
+
+    const state = await inspectContainer(id);
+
+    if (state !== "missing") {
+      throw error;
     }
   }
 }
@@ -383,6 +389,7 @@ function getCorepackSetup(manager, manifest) {
   }
 
   const declared = String(manifest.packageManager || "");
+
   const match = declared.match(
     /^(yarn|pnpm)@([0-9][A-Za-z0-9.+-]*)/
   );
@@ -441,11 +448,17 @@ async function buildImage(id, directory, template) {
     ...buildArgs
   ];
 
-  if (buildCommand === "npm" && !buildArgs.includes("--no-audit")) {
+  if (
+    buildCommand === "npm" &&
+    !buildArgs.includes("--no-audit")
+  ) {
     installCommand.push("--no-audit");
   }
 
-  if (buildCommand === "npm" && !buildArgs.includes("--no-fund")) {
+  if (
+    buildCommand === "npm" &&
+    !buildArgs.includes("--no-fund")
+  ) {
     installCommand.push("--no-fund");
   }
 
@@ -630,7 +643,9 @@ async function startBotTask(id) {
       };
     }
 
-    if (existingState !== null) {
+    // "missing" is the expected state for a new deployment.
+    // Only remove a container when Docker confirms it exists.
+    if (existingState !== "missing") {
       await removeContainer(id);
     }
 
@@ -675,7 +690,9 @@ async function startBotTask(id) {
       throw new Error("Encrypted bot session is missing");
     }
 
-    const session = decryptSession(latest.encryptedSession);
+    const session = decryptSession(
+      latest.encryptedSession
+    );
 
     await setStatus(id, "starting", {
       progress: 90,
@@ -767,7 +784,9 @@ async function stopBot(id) {
 
   if (stopping.has(id)) {
     while (stopping.has(id)) {
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise(resolve =>
+        setTimeout(resolve, 100)
+      );
     }
 
     return { status: "stopped" };
