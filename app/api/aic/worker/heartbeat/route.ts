@@ -49,6 +49,7 @@ export async function POST(request: NextRequest) {
 
     const db = await getDatabase();
     const now = new Date();
+    const renewedLeaseUntil = new Date(now.getTime() + 90_000);
 
     const activeJobIds = Array.isArray(body.activeJobIds)
       ? [...new Set(
@@ -124,12 +125,29 @@ export async function POST(request: NextRequest) {
         },
         {
           $set: {
-            leaseUntil: new Date(now.getTime() + 90_000),
+            leaseUntil: renewedLeaseUntil,
             updatedAt: now,
           },
         }
       );
     }
+
+    // Renew active command leases owned by this worker.
+    // This prevents long-running commands from being reclaimed
+    // while a restart or environment update is still running.
+    await db.collection("aic_commands").updateMany(
+      {
+        workerId,
+        status: "processing",
+        leaseUntil: { $gt: now },
+      },
+      {
+        $set: {
+          leaseUntil: renewedLeaseUntil,
+          updatedAt: now,
+        },
+      }
+    );
 
     return NextResponse.json({
       success: true,
