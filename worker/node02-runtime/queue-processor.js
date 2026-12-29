@@ -1,3 +1,4 @@
+
 require("dotenv").config();
 
 const crypto = require("node:crypto");
@@ -31,13 +32,18 @@ let stopped = false;
 let heartbeatTimer = null;
 let pollPromise = null;
 
+const activeTasks = new Set();
+const activeJobIds = new Set();
+
 function validateConfig() {
   if (!WEBSITE_URL.startsWith("https://")) {
     throw new Error("WEBSITE_URL must use HTTPS");
   }
+
   if (!WORKER_TOKEN || !WORKER_ID) {
     throw new Error("Missing worker configuration");
   }
+
   if (QUEUE_KEY.length !== 32) {
     throw new Error("AIC_QUEUE_ENCRYPTION_KEY must decode to 32 bytes");
   }
@@ -46,6 +52,7 @@ function validateConfig() {
 function encryptPayload(value) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", QUEUE_KEY, iv);
+
   const encrypted = Buffer.concat([
     cipher.update(JSON.stringify(value), "utf8"),
     cipher.final()
@@ -130,18 +137,66 @@ function validCommand(value) {
 }
 
 function normalizeBotConfig(botConfig, botId) {
-  if (!botConfig || typeof botConfig !== "object") {
-    return getTemplate(botId);
+  const source =
+    botConfig && typeof botConfig === "object"
+      ? botConfig
+      : getTemplate(botId);
+
+  if (!source || typeof source !== "object") {
+    throw new Error("Bot template is unavailable");
   }
 
+  const compatibility =
+    source.compatibility && typeof source.compatibility === "object"
+      ? source.compatibility
+      : {};
+
   const config = {
-    name: String(botConfig.name || botId).slice(0, 80),
-    repository: String(botConfig.repository || ""),
-    branch: String(botConfig.branch || "main"),
-    buildCommand: String(botConfig.buildCommand || "npm install"),
-    startCommand: String(botConfig.startCommand || ""),
-    sessionVariable: String(botConfig.sessionEnvVar || "SESSION_ID"),
-    extraEnv: botConfig.extraEnv || {}
+    name: String(source.name || botId).slice(0, 80),
+
+    repository: String(source.repository || ""),
+
+    branch: String(source.branch || "main"),
+
+    buildCommand: String(
+      source.buildCommand ||
+      compatibility.installCommand ||
+      "npm install"
+    ),
+
+    startCommand: String(
+      source.startCommand ||
+      compatibility.startCommand ||
+      ""
+    ),
+
+    sessionVariable: String(
+      source.sessionEnvVar ||
+      source.sessionVariable ||
+      compatibility.sessionEnvVar ||
+      "SESSION_ID"
+    ),
+
+    nodeVersion:
+      compatibility.nodeVersion ||
+      source.nodeVersion ||
+      null,
+
+    bunVersion:
+      compatibility.bunVersion ||
+      source.bunVersion ||
+      null,
+
+    packageManager:
+      compatibility.packageManager ||
+      source.packageManager ||
+      null,
+
+    compatibility: {
+      ...compatibility
+    },
+
+    extraEnv: source.extraEnv || {}
   };
 
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(config.repository)) {
@@ -149,7 +204,7 @@ function normalizeBotConfig(botConfig, botId) {
   }
 
   if (!/^[A-Za-z0-9_./-]{1,100}$/.test(config.branch)) {
-    throw new Error("Invalid branch");
+    throw new Error("Invalid repository branch");
   }
 
   if (
@@ -161,6 +216,15 @@ function normalizeBotConfig(botConfig, botId) {
 
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(config.sessionVariable)) {
     throw new Error("Invalid session environment variable");
+  }
+
+  if (
+    config.packageManager !== null &&
+    !["npm", "yarn", "pnpm", "bun"].includes(
+      String(config.packageManager).toLowerCase()
+    )
+  ) {
+    throw new Error("Unsupported package manager");
   }
 
   if (
@@ -245,16 +309,23 @@ async function createDeployment(payload) {
     botName: template.name,
     repository: template.repository,
     branch: template.branch,
+
     templateConfig: {
       name: template.name,
       repository: template.repository,
       branch: template.branch,
-      buildCommand: template.buildCommand || "npm install",
+      buildCommand: template.buildCommand,
       startCommand: template.startCommand,
       sessionVariable: template.sessionVariable,
-      extraEnv: template.extraEnv || {}
+      nodeVersion: template.nodeVersion,
+      bunVersion: template.bunVersion,
+      packageManager: template.packageManager,
+      compatibility: template.compatibility,
+      extraEnv: template.extraEnv
     },
+
     encryptedSession: encryptSession(sessionId.trim()),
+
     desiredState: "running",
     status: "queued",
     restartAttempts: 0,
@@ -264,7 +335,10 @@ async function createDeployment(payload) {
   });
 
   runtime.startBot(deploymentId).catch(error => {
-    console.error(`Deployment start failed (${deploymentId}):`, error.message);
+    console.error(
+      `Deployment start failed (${deploymentId}):`,
+      error.message
+    );
   });
 
   return {
@@ -336,6 +410,7 @@ async function manageUpdate(deploymentId, payload) {
   }
 
   const collection = getDatabase().collection("managed_bots");
+
   const record = await collection.findOne({
     deploymentId,
     hostingProvider: PROVIDER
@@ -381,7 +456,10 @@ async function manageUpdate(deploymentId, payload) {
   );
 
   runtime.startBot(deploymentId).catch(error => {
-    console.error(`Manage restart failed (${deploymentId}):`, error.message);
+    console.error(
+      `Manage restart failed (${deploymentId}):`,
+      error.message
+    );
   });
 
   return {
@@ -411,7 +489,9 @@ async function runCommand(command) {
         { projection: { deploymentId: 1 } }
       );
 
-      if (!record) throw new Error("Deployment not found");
+      if (!record) {
+        throw new Error("Deployment not found");
+      }
 
       return {
         success: true,
@@ -450,7 +530,10 @@ async function runCommand(command) {
       );
 
       runtime.startBot(deploymentId).catch(error => {
-        console.error(`Restart failed (${deploymentId}):`, error.message);
+        console.error(
+          `Restart failed (${deploymentId}):`,
+          error.message
+        );
       });
 
       return {
@@ -477,7 +560,9 @@ async function runCommand(command) {
         }
       );
 
-      if (!record) throw new Error("Deployment not found");
+      if (!record) {
+        throw new Error("Deployment not found");
+      }
 
       const current = await runtime.getBotStatus(deploymentId);
 
@@ -509,7 +594,7 @@ async function sendHeartbeat() {
       workerId: WORKER_ID,
       nodeId: WORKER_ID,
       capacity: 1,
-      activeJobs: activeJobs,
+      activeJobs,
       activeJobIds: [...activeJobIds]
     });
   } catch (error) {
@@ -543,7 +628,10 @@ async function processJob(job) {
   try {
     payload = decryptPayload(job.encryptedPayload);
 
-    if (!payload.deploymentId || payload.deploymentId !== job.deploymentId) {
+    if (
+      !payload.deploymentId ||
+      payload.deploymentId !== job.deploymentId
+    ) {
       throw new Error("Deployment job identity mismatch");
     }
   } catch (error) {
@@ -554,7 +642,10 @@ async function processJob(job) {
   try {
     const result = await createDeployment(payload);
     await reportJob(job, "completed", result);
-    console.log(`Deployment accepted and reported: ${job.deploymentId}`);
+
+    console.log(
+      `Deployment accepted and reported: ${job.deploymentId}`
+    );
   } catch (error) {
     console.error(
       `Deployment will retry: ${job.deploymentId}`,
@@ -567,7 +658,10 @@ async function processCommand(command) {
   try {
     const result = await runCommand(command);
     await reportCommand(command, "completed", result);
-    console.log(`Command completed: ${command.command} ${command.deploymentId}`);
+
+    console.log(
+      `Command completed: ${command.command} ${command.deploymentId}`
+    );
   } catch (error) {
     console.error(
       `Command will retry: ${command.command} ${command.deploymentId}`,
@@ -576,24 +670,30 @@ async function processCommand(command) {
   }
 }
 
-const activeTasks = new Set();
-const activeJobIds = new Set();
-
 async function claimAndProcess(path, field, processor) {
   const response = await websitePost(path, {
     workerId: WORKER_ID,
     nodeId: WORKER_ID
   });
+
   const item = response[field];
 
-  if (!item) return false;
+  if (!item) {
+    return false;
+  }
 
   activeJobs++;
+
   const isJob = path === "/api/aic/worker/jobs/claim";
-  if (isJob) activeJobIds.add(String(item.jobId));
+
+  if (isJob) {
+    activeJobIds.add(String(item.jobId));
+  }
+
   await sendHeartbeat();
 
   let task;
+
   task = Promise.resolve()
     .then(() => processor(item))
     .catch(error => {
@@ -601,12 +701,17 @@ async function claimAndProcess(path, field, processor) {
     })
     .finally(() => {
       activeJobs--;
-      if (isJob) activeJobIds.delete(String(item.jobId));
+
+      if (isJob) {
+        activeJobIds.delete(String(item.jobId));
+      }
+
       activeTasks.delete(task);
       sendHeartbeat();
     });
 
   activeTasks.add(task);
+
   return true;
 }
 
@@ -637,17 +742,30 @@ async function poll() {
 }
 
 async function startQueueProcessor() {
+  if (pollPromise) {
+    return pollPromise;
+  }
+
+  stopped = false;
   validateConfig();
 
-  console.log(`SCANTY HOST direct AIC worker starting (${WORKER_ID})`);
+  console.log(
+    `SCANTY HOST direct AIC worker starting (${WORKER_ID})`
+  );
 
   await sendHeartbeat();
 
-  heartbeatTimer = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL);
+  heartbeatTimer = setInterval(
+    sendHeartbeat,
+    HEARTBEAT_INTERVAL
+  );
 
-  console.log("Direct Docker operations enabled; no manager HTTP calls.");
+  console.log(
+    "Direct Docker operations enabled; no manager HTTP calls."
+  );
 
   pollPromise = poll();
+
   return pollPromise;
 }
 
