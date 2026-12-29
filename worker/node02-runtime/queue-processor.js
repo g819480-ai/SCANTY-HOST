@@ -1,0 +1,671 @@
+require("dotenv").config();
+
+const crypto = require("node:crypto");
+const {
+  getDatabase
+} = require("./manager-runtime/src/database");
+const {
+  encryptSession,
+  decryptSession
+} = require("./manager-runtime/src/security");
+const {
+  getTemplate
+} = require("./manager-runtime/src/catalogue");
+const runtime = require("./manager-runtime/src/docker-runtime");
+
+const WEBSITE_URL = String(process.env.WEBSITE_URL || "").replace(/\/+$/, "");
+const WORKER_TOKEN = process.env.AIC_WORKER_TOKEN || "";
+const QUEUE_KEY = Buffer.from(
+  process.env.AIC_QUEUE_ENCRYPTION_KEY || "",
+  "base64"
+);
+const WORKER_ID = process.env.WORKER_ID || "";
+const PROVIDER = String(process.env.HOSTING_PROVIDER || "aic").toLowerCase();
+
+const POLL_INTERVAL = 4000;
+const HEARTBEAT_INTERVAL = 20000;
+const REQUEST_TIMEOUT = 65000;
+
+let activeJobs = 0;
+let stopped = false;
+let heartbeatTimer = null;
+let pollPromise = null;
+
+function validateConfig() {
+  if (!WEBSITE_URL.startsWith("https://")) {
+    throw new Error("WEBSITE_URL must use HTTPS");
+  }
+  if (!WORKER_TOKEN || !WORKER_ID) {
+    throw new Error("Missing worker configuration");
+  }
+  if (QUEUE_KEY.length !== 32) {
+    throw new Error("AIC_QUEUE_ENCRYPTION_KEY must decode to 32 bytes");
+  }
+}
+
+function encryptPayload(value) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", QUEUE_KEY, iv);
+  const encrypted = Buffer.concat([
+    cipher.update(JSON.stringify(value), "utf8"),
+    cipher.final()
+  ]);
+
+  return {
+    iv: iv.toString("base64"),
+    data: encrypted.toString("base64"),
+    tag: cipher.getAuthTag().toString("base64")
+  };
+}
+
+function decryptPayload(payload) {
+  if (!payload?.iv || !payload?.data || !payload?.tag) {
+    throw new Error("Invalid encrypted payload");
+  }
+
+  const decipher = crypto.createDecipheriv(
+    "aes-256-gcm",
+    QUEUE_KEY,
+    Buffer.from(payload.iv, "base64")
+  );
+
+  decipher.setAuthTag(Buffer.from(payload.tag, "base64"));
+
+  const decrypted = Buffer.concat([
+    decipher.update(Buffer.from(payload.data, "base64")),
+    decipher.final()
+  ]);
+
+  return JSON.parse(decrypted.toString("utf8"));
+}
+
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+    headers: {
+      "content-type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+
+  const text = await response.text();
+  let data = {};
+
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(`Invalid response from ${new URL(url).hostname}`);
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      data.error || data.message || `Request failed (${response.status})`
+    );
+  }
+
+  return data;
+}
+
+async function websitePost(path, body) {
+  return requestJson(`${WEBSITE_URL}${path}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${WORKER_TOKEN}`
+    },
+    body: JSON.stringify(body)
+  });
+}
+
+function validId(value) {
+  return typeof value === "string" &&
+    /^[a-zA-Z0-9_-]{8,100}$/.test(value);
+}
+
+function validCommand(value) {
+  return typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= 200 &&
+    !/[;&|$<>`\\\n\r]/.test(value);
+}
+
+function normalizeBotConfig(botConfig, botId) {
+  if (!botConfig || typeof botConfig !== "object") {
+    return getTemplate(botId);
+  }
+
+  const config = {
+    name: String(botConfig.name || botId).slice(0, 80),
+    repository: String(botConfig.repository || ""),
+    branch: String(botConfig.branch || "main"),
+    buildCommand: String(botConfig.buildCommand || "npm install"),
+    startCommand: String(botConfig.startCommand || ""),
+    sessionVariable: String(botConfig.sessionEnvVar || "SESSION_ID"),
+    extraEnv: botConfig.extraEnv || {}
+  };
+
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(config.repository)) {
+    throw new Error("Invalid repository");
+  }
+
+  if (!/^[A-Za-z0-9_./-]{1,100}$/.test(config.branch)) {
+    throw new Error("Invalid branch");
+  }
+
+  if (
+    !validCommand(config.buildCommand) ||
+    !validCommand(config.startCommand)
+  ) {
+    throw new Error("Invalid build or start command");
+  }
+
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(config.sessionVariable)) {
+    throw new Error("Invalid session environment variable");
+  }
+
+  if (
+    !config.extraEnv ||
+    typeof config.extraEnv !== "object" ||
+    Array.isArray(config.extraEnv)
+  ) {
+    throw new Error("Invalid environment variables");
+  }
+
+  for (const [key, value] of Object.entries(config.extraEnv)) {
+    if (
+      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
+      typeof value !== "string" ||
+      value.length > 20000
+    ) {
+      throw new Error("Invalid environment variable");
+    }
+  }
+
+  return config;
+}
+
+async function createDeployment(payload) {
+  const {
+    deploymentId,
+    userId,
+    botId,
+    sessionId,
+    botConfig
+  } = payload || {};
+
+  if (
+    !validId(deploymentId) ||
+    typeof userId !== "string" ||
+    !userId.trim() ||
+    typeof botId !== "string" ||
+    typeof sessionId !== "string" ||
+    !sessionId.trim() ||
+    sessionId.length > 20000
+  ) {
+    throw new Error("Invalid deployment details");
+  }
+
+  const template = normalizeBotConfig(botConfig, botId);
+
+  if (
+    !template ||
+    template.enabled === false ||
+    !template.repository
+  ) {
+    throw new Error("Bot template is unavailable");
+  }
+
+  const collection = getDatabase().collection("managed_bots");
+
+  const existing = await collection.findOne({
+    deploymentId,
+    hostingProvider: PROVIDER
+  });
+
+  if (existing) {
+    if (existing.userId !== userId || existing.botId !== botId) {
+      throw new Error("Deployment ID already exists");
+    }
+
+    return {
+      success: true,
+      deploymentId,
+      status: existing.status,
+      message: "Deployment already exists"
+    };
+  }
+
+  const now = new Date();
+
+  await collection.insertOne({
+    deploymentId,
+    userId,
+    botId,
+    hostingProvider: PROVIDER,
+    botName: template.name,
+    repository: template.repository,
+    branch: template.branch,
+    templateConfig: {
+      name: template.name,
+      repository: template.repository,
+      branch: template.branch,
+      buildCommand: template.buildCommand || "npm install",
+      startCommand: template.startCommand,
+      sessionVariable: template.sessionVariable,
+      extraEnv: template.extraEnv || {}
+    },
+    encryptedSession: encryptSession(sessionId.trim()),
+    desiredState: "running",
+    status: "queued",
+    restartAttempts: 0,
+    logs: [],
+    createdAt: now,
+    updatedAt: now
+  });
+
+  runtime.startBot(deploymentId).catch(error => {
+    console.error(`Deployment start failed (${deploymentId}):`, error.message);
+  });
+
+  return {
+    success: true,
+    deploymentId,
+    status: "starting"
+  };
+}
+
+async function manageGet(deploymentId) {
+  const record = await getDatabase()
+    .collection("managed_bots")
+    .findOne({
+      deploymentId,
+      hostingProvider: PROVIDER
+    });
+
+  if (!record || record.status === "deleted") {
+    throw new Error("Deployment not found");
+  }
+
+  const config = record.templateConfig || {};
+  const sessionVariable = config.sessionVariable || "SESSION_ID";
+  const session = decryptSession(record.encryptedSession);
+
+  const envVars = [
+    ...Object.entries(config.extraEnv || {}).map(([key, value]) => ({
+      key,
+      value
+    })),
+    {
+      key: sessionVariable,
+      value: session
+    }
+  ];
+
+  return {
+    success: true,
+    deploymentId,
+    name: record.botName,
+    sessionKey: sessionVariable,
+    envVars
+  };
+}
+
+async function manageUpdate(deploymentId, payload) {
+  const { envVars } = payload || {};
+
+  if (!Array.isArray(envVars) || envVars.length > 100) {
+    throw new Error("Invalid management request");
+  }
+
+  if (
+    envVars.some(item =>
+      !item ||
+      typeof item.key !== "string" ||
+      typeof item.value !== "string" ||
+      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(item.key) ||
+      item.value.length > 20000
+    )
+  ) {
+    throw new Error("Invalid environment variables");
+  }
+
+  const keys = envVars.map(item => item.key);
+
+  if (new Set(keys).size !== keys.length) {
+    throw new Error("Duplicate environment variable keys");
+  }
+
+  const collection = getDatabase().collection("managed_bots");
+  const record = await collection.findOne({
+    deploymentId,
+    hostingProvider: PROVIDER
+  });
+
+  if (!record || record.status === "deleted") {
+    throw new Error("Deployment not found");
+  }
+
+  if (["queued", "provisioning", "stopping"].includes(record.status)) {
+    throw new Error("Wait until the current deployment operation finishes");
+  }
+
+  const config = record.templateConfig || {};
+  const sessionVariable = config.sessionVariable || "SESSION_ID";
+  const sessionEntry = envVars.find(item => item.key === sessionVariable);
+
+  if (!sessionEntry || !sessionEntry.value.trim()) {
+    throw new Error(`${sessionVariable} is required`);
+  }
+
+  const extraEnv = {};
+
+  for (const item of envVars) {
+    if (item.key !== sessionVariable) {
+      extraEnv[item.key] = item.value;
+    }
+  }
+
+  await runtime.stopBot(deploymentId);
+
+  await collection.updateOne(
+    { deploymentId, hostingProvider: PROVIDER },
+    {
+      $set: {
+        encryptedSession: encryptSession(sessionEntry.value.trim()),
+        "templateConfig.extraEnv": extraEnv,
+        desiredState: "running",
+        status: "queued",
+        updatedAt: new Date()
+      }
+    }
+  );
+
+  runtime.startBot(deploymentId).catch(error => {
+    console.error(`Manage restart failed (${deploymentId}):`, error.message);
+  });
+
+  return {
+    success: true,
+    deploymentId,
+    status: "restarting"
+  };
+}
+
+async function runCommand(command) {
+  const deploymentId = command.deploymentId;
+
+  if (!validId(deploymentId)) {
+    throw new Error("Invalid deployment ID");
+  }
+
+  const payload = command.encryptedPayload
+    ? decryptPayload(command.encryptedPayload)
+    : {};
+
+  const collection = getDatabase().collection("managed_bots");
+
+  switch (command.command) {
+    case "logs": {
+      const record = await collection.findOne(
+        { deploymentId, hostingProvider: PROVIDER },
+        { projection: { deploymentId: 1 } }
+      );
+
+      if (!record) throw new Error("Deployment not found");
+
+      return {
+        success: true,
+        deploymentId,
+        logs: (await runtime.getBotLogs(deploymentId)).map(message => ({
+          message
+        }))
+      };
+    }
+
+    case "manage_get":
+      return manageGet(deploymentId);
+
+    case "manage_update":
+      return manageUpdate(deploymentId, payload);
+
+    case "stop":
+      return {
+        success: true,
+        deploymentId,
+        ...(await runtime.stopBot(deploymentId))
+      };
+
+    case "restart":
+      await runtime.stopBot(deploymentId);
+
+      await collection.updateOne(
+        { deploymentId, hostingProvider: PROVIDER },
+        {
+          $set: {
+            desiredState: "running",
+            status: "queued",
+            updatedAt: new Date()
+          }
+        }
+      );
+
+      runtime.startBot(deploymentId).catch(error => {
+        console.error(`Restart failed (${deploymentId}):`, error.message);
+      });
+
+      return {
+        success: true,
+        deploymentId,
+        status: "restarting"
+      };
+
+    case "delete":
+      return {
+        success: true,
+        deploymentId,
+        ...(await runtime.deleteBot(deploymentId))
+      };
+
+    case "status": {
+      const record = await collection.findOne(
+        { deploymentId, hostingProvider: PROVIDER },
+        {
+          projection: {
+            encryptedSession: 0,
+            logs: 0
+          }
+        }
+      );
+
+      if (!record) throw new Error("Deployment not found");
+
+      const current = await runtime.getBotStatus(deploymentId);
+
+      return {
+        success: true,
+        deploymentId,
+        botId: record.botId,
+        botName: record.botName,
+        status: current.status,
+        desiredState: current.desiredState,
+        containerState: current.containerState,
+        progress: current.progress,
+        progressStage: current.progressStage,
+        progressUpdatedAt: current.progressUpdatedAt,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+        lastError: record.lastError || null
+      };
+    }
+
+    default:
+      throw new Error("Unsupported worker command");
+  }
+}
+
+async function sendHeartbeat() {
+  try {
+    await websitePost("/api/aic/worker/heartbeat", {
+      workerId: WORKER_ID,
+      nodeId: WORKER_ID,
+      capacity: 1,
+      activeJobs: activeJobs,
+      activeJobIds: [...activeJobIds]
+    });
+  } catch (error) {
+    console.error("Worker heartbeat failed:", error.message);
+  }
+}
+
+async function reportJob(job, outcome, result) {
+  return websitePost("/api/aic/worker/jobs/report", {
+    workerId: WORKER_ID,
+    jobId: job.jobId,
+    deploymentId: job.deploymentId,
+    outcome,
+    encryptedResult: encryptPayload(result)
+  });
+}
+
+async function reportCommand(command, outcome, result) {
+  return websitePost("/api/aic/worker/commands/report", {
+    workerId: WORKER_ID,
+    commandId: command.commandId,
+    deploymentId: command.deploymentId,
+    outcome,
+    encryptedResult: encryptPayload(result)
+  });
+}
+
+async function processJob(job) {
+  let payload;
+
+  try {
+    payload = decryptPayload(job.encryptedPayload);
+
+    if (!payload.deploymentId || payload.deploymentId !== job.deploymentId) {
+      throw new Error("Deployment job identity mismatch");
+    }
+  } catch (error) {
+    console.error("Invalid deployment job:", error.message);
+    return;
+  }
+
+  try {
+    const result = await createDeployment(payload);
+    await reportJob(job, "completed", result);
+    console.log(`Deployment accepted and reported: ${job.deploymentId}`);
+  } catch (error) {
+    console.error(
+      `Deployment will retry: ${job.deploymentId}`,
+      error.message
+    );
+  }
+}
+
+async function processCommand(command) {
+  try {
+    const result = await runCommand(command);
+    await reportCommand(command, "completed", result);
+    console.log(`Command completed: ${command.command} ${command.deploymentId}`);
+  } catch (error) {
+    console.error(
+      `Command will retry: ${command.command} ${command.deploymentId}`,
+      error.message
+    );
+  }
+}
+
+const activeTasks = new Set();
+const activeJobIds = new Set();
+
+async function claimAndProcess(path, field, processor) {
+  const response = await websitePost(path, {
+    workerId: WORKER_ID,
+    nodeId: WORKER_ID
+  });
+  const item = response[field];
+
+  if (!item) return false;
+
+  activeJobs++;
+  const isJob = path === "/api/aic/worker/jobs/claim";
+  if (isJob) activeJobIds.add(String(item.jobId));
+  await sendHeartbeat();
+
+  let task;
+  task = Promise.resolve()
+    .then(() => processor(item))
+    .catch(error => {
+      console.error("Background processing error:", error.message);
+    })
+    .finally(() => {
+      activeJobs--;
+      if (isJob) activeJobIds.delete(String(item.jobId));
+      activeTasks.delete(task);
+      sendHeartbeat();
+    });
+
+  activeTasks.add(task);
+  return true;
+}
+
+async function poll() {
+  while (!stopped) {
+    try {
+      const gotJob = await claimAndProcess(
+        "/api/aic/worker/jobs/claim",
+        "job",
+        processJob
+      );
+
+      if (!gotJob) {
+        await claimAndProcess(
+          "/api/aic/worker/commands/claim",
+          "command",
+          processCommand
+        );
+      }
+    } catch (error) {
+      console.error("Queue polling error:", error.message);
+    }
+
+    await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL));
+  }
+
+  await Promise.allSettled([...activeTasks]);
+}
+
+async function startQueueProcessor() {
+  validateConfig();
+
+  console.log(`SCANTY HOST direct AIC worker starting (${WORKER_ID})`);
+
+  await sendHeartbeat();
+
+  heartbeatTimer = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL);
+
+  console.log("Direct Docker operations enabled; no manager HTTP calls.");
+
+  pollPromise = poll();
+  return pollPromise;
+}
+
+async function stopQueueProcessor() {
+  stopped = true;
+
+  if (pollPromise) {
+    await pollPromise;
+    pollPromise = null;
+  }
+
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+}
+
+module.exports = {
+  startQueueProcessor,
+  stopQueueProcessor
+};
