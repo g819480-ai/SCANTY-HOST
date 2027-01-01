@@ -250,6 +250,9 @@ async function prepareSource(record, template, directory) {
     { mode: 0o600 }
   );
 
+
+  );
+
   const ownerAdapterSource = path.resolve(
     __dirname,
     "../../../../lib/owner-number-adapter.cjs"
@@ -499,13 +502,67 @@ async function buildImage(id, directory, template) {
     runtime.manifest
   );
 
+  const scripts = runtime.manifest.scripts || {};
+
+  if (["npm", "yarn", "pnpm"].includes(command)) {
+    const packageScript = command;
+    const scriptName =
+      args[0] === "run" ? args[1] :
+      args[0] === "start" ? "start" :
+      args[0];
+
+    if (
+      !scriptName ||
+      !Object.prototype.hasOwnProperty.call(scripts, scriptName) ||
+      typeof scripts[scriptName] !== "string" ||
+      !scripts[scriptName].trim()
+    ) {
+      throw new Error(
+        `Start command "${template.startCommand}" is not defined in package.json scripts`
+      );
+    }
+
+    if (packageScript !== runtime.manager) {
+      throw new Error(
+        `Start command uses ${packageScript}, but this application is configured for ${runtime.manager}`
+      );
+    }
+  } else if (command === "node" || command === "bun") {
+    const entryFile = args[0];
+
+    if (
+      !entryFile ||
+      entryFile.startsWith("-") ||
+      path.isAbsolute(entryFile)
+    ) {
+      throw new Error("Invalid bot entry file in start command");
+    }
+
+    const resolvedEntry = path.resolve(directory, entryFile);
+    const relativeEntry = path.relative(directory, resolvedEntry);
+
+    if (
+      relativeEntry.startsWith("..") ||
+      path.isAbsolute(relativeEntry) ||
+      !fs.existsSync(resolvedEntry) ||
+      !fs.statSync(resolvedEntry).isFile()
+    ) {
+      throw new Error(
+        `Bot start file was not found: ${entryFile}`
+      );
+    }
+  } else {
+    throw new Error(
+      `Unsupported bot start command: ${command}`
+    );
+  }
+
   const dockerfile = [
     `FROM ${runtime.image}`,
     "WORKDIR /app",
     "COPY . .",
     "ENV NODE_ENV=production",
     "ENV TZ=Africa/Accra",
-    // Several bot dependencies are fetched from GitHub, which needs git.
     "RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*",
     ...setup,
     `RUN ${JSON.stringify(installCommand)}`,
@@ -525,21 +582,36 @@ async function buildImage(id, directory, template) {
     `Building with ${runtime.manager} on ${runtime.image}`
   );
 
-  const result = await docker(
-    [
-      "build",
-      "--tag",
-      imageName(id),
-      directory
-    ],
-    { timeout: 1200000 }
-  );
+  try {
+    const result = await docker(
+      [
+        "build",
+        "--tag",
+        imageName(id),
+        directory
+      ],
+      { timeout: 1200000 }
+    );
 
-  const output =
-    `${result.stdout || ""}\n${result.stderr || ""}`;
+    const output =
+      `${result.stdout || ""}\n${result.stderr || ""}`;
 
-  if (output.trim()) {
-    await log(id, output.slice(-10000));
+    if (output.trim()) {
+      await log(id, output.slice(-10000));
+    }
+  } catch (error) {
+    const output =
+      `${error.stdout || ""}\n${error.stderr || ""}`;
+
+    if (output.trim()) {
+      await log(id, `Docker build error:\n${output.slice(-10000)}`);
+    }
+
+    throw new Error(
+      `Docker image build failed: ${String(
+        error.message || "Unknown build error"
+      ).slice(0, 1500)}`
+    );
   }
 
   await log(id, "Docker image build completed");
@@ -619,6 +691,151 @@ function createEnvironmentFile(id, record, template, session) {
   const lines = Object.entries(env).map(
     ([key, value]) => `${key}=${value}`
   );
+  const filename = path.join(
+    ENV_ROOT,
+    `${crypto.randomBytes(24).toString("hex")}.env`
+  );
+
+  fs.writeFileSync(
+    filename,
+    lines.join("\n") + "\n",
+    {
+      mode: 0o600,
+      flag: "wx"
+    }
+  );
+
+  return filename;
+}
+
+  const dockerfile = [
+    `FROM ${runtime.image}`,
+    "WORKDIR /app",
+    "COPY . .",
+    "ENV NODE_ENV=production",
+    "ENV TZ=Africa/Accra",
+    "RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*",
+    ...setup,
+    `RUN ${JSON.stringify(installCommand)}`,
+    `RUN ${JSON.stringify([runtime.manager === "bun" ? "bun" : "node", SOCKET_HOOK_FILE])}`,
+    `CMD ${JSON.stringify([command, ...args])}`,
+    ""
+  ].join("\n");
+
+  fs.writeFileSync(
+    path.join(directory, "Dockerfile"),
+    dockerfile,
+    { mode: 0o600 }
+  );
+
+  await log(
+    id,
+    `Building with ${runtime.manager} on ${runtime.image}`
+  );
+
+  const result = await docker(
+    [
+      "build",
+      "--tag",
+      imageName(id),
+      directory
+    ],
+    { timeout: 1200000 }
+  );
+
+  const output =
+    `${result.stdout || ""}\n${result.stderr || ""}`;
+
+  if (output.trim()) {
+    await log(id, output.slice(-10000));
+  }
+
+  await log(id, "Docker image build completed");
+}
+
+function buildContainerEnvironment(id, record, template, session) {
+  const sessionVariable =
+    template.sessionVariable || template.sessionEnvVar;
+
+  const env = {
+    NODE_ENV: "production",
+    TZ: "Africa/Accra",
+    ...(template.extraEnv || {}),
+    [sessionVariable]: session,
+    SCANTY_HOST_DEPLOYMENT_ID: safeId(id)
+  };
+
+  if (record.encryptedOwnerCallbackToken) {
+    const websiteUrl = String(process.env.WEBSITE_URL || "")
+      .replace(/\/+$/, "");
+
+    if (!websiteUrl.startsWith("https://")) {
+      throw new Error("WEBSITE_URL must use HTTPS for owner callbacks");
+    }
+
+    env.SCANTY_HOST_OWNER_DEPLOYMENT_ID = safeId(id);
+    env.SCANTY_HOST_OWNER_CALLBACK_URL =
+      `${websiteUrl}/api/aic/owner-number`;
+    env.SCANTY_HOST_OWNER_CALLBACK_TOKEN =
+      decryptWorkerSecret(record.encryptedOwnerCallbackToken);
+  }
+
+  applyDetectedOwner(env, record);
+
+  for (const [key, value] of Object.entries(env)) {
+    if (
+      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
+      typeof value !== "string" ||
+      /[\0\r\n]/.test(value) ||
+      value.length > 20000
+    ) {
+      throw new Error(`Invalid environment variable: ${key}`);
+    }
+  }
+
+  return env;
+}
+
+function applyDetectedOwner(env, record) {
+  if (
+    !record.encryptedOwnerNumber ||
+    OWNER_ENV_KEYS.some(key => String(env[key] || "").trim())
+  ) {
+    return env;
+  }
+
+  const ownerNumber = decryptWorkerSecret(
+    record.encryptedOwnerNumber
+  );
+
+  if (!/^[0-9]{7,15}$/.test(ownerNumber)) {
+    return env;
+  }
+
+  for (const key of OWNER_ENV_KEYS) {
+    env[key] = ownerNumber;
+  }
+
+  return env;
+}
+
+function createEnvironmentFile(id, record, template, session) {
+  fs.mkdirSync(ENV_ROOT, {
+    recursive: true,
+    mode: 0o700
+  });
+
+  const env = buildContainerEnvironment(
+    id,
+    record,
+    template,
+    session
+  );
+
+  const lines = Object.entries(env).map(
+    ([key, value]) => `${key}=${value}`
+  );
+
   const filename = path.join(
     ENV_ROOT,
     `${crypto.randomBytes(24).toString("hex")}.env`
@@ -720,8 +937,6 @@ async function startBotTask(id) {
       };
     }
 
-    // "missing" is the expected state for a new deployment.
-    // Only remove a container when Docker confirms it exists.
     if (existingState !== "missing") {
       await removeContainer(id);
     }
@@ -912,7 +1127,6 @@ async function restartBot(id) {
   id = safeId(id);
 
   await getRecord(id);
-
   await removeContainer(id);
 
   await getDatabase().collection("managed_bots").updateOne(
@@ -966,7 +1180,7 @@ async function deleteBot(id) {
         { timeout: 60000 }
       );
     } catch {
-      // The image may already have been removed.
+      // Image may already have been removed.
     }
 
     fs.rmSync(path.join(ROOT, id), {
