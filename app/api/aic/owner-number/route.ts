@@ -22,24 +22,20 @@ function normalizeWhatsAppNumber(jid: unknown): string | null {
 }
 
 function getEncryptionKey(): Buffer {
-  const encoded = process.env.AIC_QUEUE_ENCRYPTION_KEY;
-
-  if (!encoded) {
-    throw new Error("AIC encryption key is missing");
-  }
-
+  const encoded = process.env.AIC_QUEUE_ENCRYPTION_KEY || "";
   const key = Buffer.from(encoded, "base64");
 
   if (key.length !== 32) {
-    throw new Error("Invalid AIC encryption key");
+    throw new Error("Invalid AIC queue encryption key");
   }
 
   return key;
 }
 
-// Compatible with worker decryptWorkerSecret().
+// Produces the exact format expected by worker decryptWorkerSecret().
 function encryptWorkerSecret(value: string) {
   const iv = randomBytes(12);
+
   const cipher = createCipheriv(
     "aes-256-gcm",
     getEncryptionKey(),
@@ -107,6 +103,7 @@ export async function POST(request: NextRequest) {
     }
 
     const db = await getDatabase();
+
     const deployments = db.collection("bots");
     const managedBots = db.collection("managed_bots");
 
@@ -152,7 +149,17 @@ export async function POST(request: NextRequest) {
       .update(ownerNumber)
       .digest("hex");
 
-    // Check the AIC worker's actual deployment record.
+    // Never replace a different owner already saved publicly.
+    if (
+      deployment.ownerNumberHash &&
+      deployment.ownerNumberHash !== ownerNumberHash
+    ) {
+      return json({
+        success: true,
+        accepted: false,
+      });
+    }
+
     const managed = await managedBots.findOne({
       deploymentId,
       hostingProvider: "aic",
@@ -165,61 +172,11 @@ export async function POST(request: NextRequest) {
       }, 503);
     }
 
-    // Never replace an owner number already stored for this deployment.
-    if (managed.encryptedOwnerNumberHash) {
-      if (
-        managed.encryptedOwnerNumberHash !== ownerNumberHash
-      ) {
-        return json({
-          success: true,
-          accepted: false,
-        });
-      }
-    } else {
-      const encryptedOwnerNumber =
-        encryptWorkerSecret(ownerNumber);
-
-      await managedBots.updateOne(
-        {
-          deploymentId,
-          hostingProvider: "aic",
-          encryptedOwnerNumberHash: { $exists: false },
-          status: { $ne: "deleted" },
-        },
-        {
-          $set: {
-            encryptedOwnerNumber,
-            encryptedOwnerNumberHash: ownerNumberHash,
-            ownerNumberSource: "whatsapp_socket",
-            ownerNumberDetectedAt: new Date(),
-            updatedAt: new Date(),
-          },
-        },
-      );
-
-      // Confirm the write, including concurrent callback attempts.
-      const confirmed = await managedBots.findOne({
-        deploymentId,
-        hostingProvider: "aic",
-      });
-
-      if (
-        !confirmed ||
-        confirmed.encryptedOwnerNumberHash !== ownerNumberHash
-      ) {
-        return json({
-          success: true,
-          accepted: false,
-        });
-      }
-    }
-
-    // Keep the public deployment record in sync.
-    // This also repairs a partial previous attempt where the worker
-    // record was saved but the public record was not.
+    // If an owner was already saved by another mechanism,
+    // do not overwrite it.
     if (
-      deployment.ownerNumberHash &&
-      deployment.ownerNumberHash !== ownerNumberHash
+      managed.encryptedOwnerNumber &&
+      !managed.encryptedOwnerNumberHash
     ) {
       return json({
         success: true,
@@ -227,6 +184,57 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (
+      managed.encryptedOwnerNumberHash &&
+      managed.encryptedOwnerNumberHash !== ownerNumberHash
+    ) {
+      return json({
+        success: true,
+        accepted: false,
+      });
+    }
+
+    // Save the owner number only if no owner has already won
+    // the first-detection race.
+    if (!managed.encryptedOwnerNumberHash) {
+      await managedBots.updateOne(
+        {
+          deploymentId,
+          hostingProvider: "aic",
+          encryptedOwnerNumberHash: { $exists: false },
+          encryptedOwnerNumber: { $exists: false },
+          status: { $ne: "deleted" },
+        },
+        {
+          $set: {
+            encryptedOwnerNumber:
+              encryptWorkerSecret(ownerNumber),
+            encryptedOwnerNumberHash: ownerNumberHash,
+            ownerNumberSource: "whatsapp_socket",
+            ownerNumberDetectedAt: new Date(),
+            updatedAt: new Date(),
+          },
+        },
+      );
+    }
+
+    // Verify the actual worker record before acknowledging success.
+    const confirmed = await managedBots.findOne({
+      deploymentId,
+      hostingProvider: "aic",
+    });
+
+    if (
+      !confirmed ||
+      confirmed.encryptedOwnerNumberHash !== ownerNumberHash
+    ) {
+      return json({
+        success: true,
+        accepted: false,
+      });
+    }
+
+    // Synchronize the public deployment record.
     await deployments.updateOne(
       {
         deploymentId,
