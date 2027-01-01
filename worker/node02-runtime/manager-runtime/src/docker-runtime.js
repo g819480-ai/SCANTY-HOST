@@ -250,13 +250,9 @@ async function prepareSource(record, template, directory) {
     { mode: 0o600 }
   );
 
-
-  
-
   const ownerAdapterSource = path.resolve(
     __dirname,
-    "../../../../lib/owner-number-adapter.cjs"
-   );
+    "../../../../lib/owner-number-
   const ownerAdapterTarget = path.join(
     directory,
     ".scanty-host-owner-adapter.cjs"
