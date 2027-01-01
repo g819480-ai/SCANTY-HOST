@@ -1,4 +1,3 @@
-
 const templates = {
   "keith-md": {
     name: "KEITH-MD",
@@ -19,25 +18,6 @@ const templates = {
       TIME_ZONE: "Africa/Accra"
     }
   },
-  "gaaju-md-ultra": {
-    name: "GAAJU-MD-ULTRA",
-    repository: "g819480-ai/GAAJU-MD-ULTRA",
-    branch: "main",
-    startCommand: ["node", "index.js"],
-    sessionVariable: "SESSION_ID",
-    extraEnv: {
-      MODE: "public",
-      TIME_ZONE: "Africa/Accra"
-    }
-  },
-  "dullah-xmd": {
-    name: "DULLAH-XMD",
-    repository: "g819480-ai/DULLAH-XMD",
-    branch: "main",
-    startCommand: ["node", "dullahxmd.js"],
-    sessionVariable: "SESSION",
-    extraEnv: {}
-  },
   "cypherx": {
     name: "CYPHERX",
     repository: "g819480-ai/CypherX",
@@ -55,14 +35,6 @@ const templates = {
     extraEnv: {
       DEVICE: "default"
     }
-  },
-  "shehbaz-md": {
-    name: "SHEHBAZ-MD",
-    repository: "g819480-ai/Shehbaz-MD",
-    branch: "main",
-    startCommand: ["node", "index.js"],
-    sessionVariable: "SESSION_ID",
-    extraEnv: {}
   },
   "atassa-md": {
     name: "ATASSA-MD",
@@ -108,7 +80,6 @@ const templates = {
     startCommand: ["node", "bot.js"],
     sessionVariable: "SESSION_ID",
     extraEnv: {},
-    // Not ready for customers: the worker refuses new deployments.
     maintenance: true
   },
   "malonex": {
@@ -117,7 +88,9 @@ const templates = {
     branch: "main",
     startCommand: ["npm", "start"],
     sessionVariable: "SESSION",
-    extraEnv: { DEVICE: "default" }
+    extraEnv: {
+      DEVICE: "default"
+    }
   },
   "wolf-bot": {
     name: "WOLF-BOT",
@@ -146,26 +119,6 @@ const templates = {
     sessionVariable: "SESSION_ID",
     extraEnv: {}
   },
-  "apex-md": {
-    name: "APEX MD",
-    repository: "g819480-ai/trashcore-system",
-    branch: "main",
-    buildCommand: "yarn install",
-    startCommand: ["yarn", "start"],
-    sessionVariable: "SESSION_ID",
-    extraEnv: {
-      SESSION_API: "https://pairing.drexapp.space"
-    }
-  },
-  "asena": {
-    name: "ASENA",
-    repository: "shellhaki/asena",
-    branch: "main",
-    buildCommand: "bun install",
-    startCommand: ["bun", "src/index.ts"],
-    sessionVariable: "SESSION_ID",
-    extraEnv: {}
-  },
   "bmedia-md": {
     name: "BMEDIA-MD",
     repository: "g819480-ai/BMEDIA-MD",
@@ -185,7 +138,6 @@ function getTemplate(id) {
   return templates[id] || null;
 }
 
-// Matches the bot ID or its repository, so a relabelled job is refused too.
 function isUnderMaintenance(botId, repository) {
   const source = String(repository || "").toLowerCase();
 
