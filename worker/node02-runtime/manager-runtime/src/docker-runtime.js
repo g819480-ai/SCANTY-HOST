@@ -10,15 +10,22 @@ const {
   decryptSession,
   decryptWorkerSecret
 } = require("./security");
-const OWNER_ENV_KEYS = ["OWNER_NUMBER", "OWNER_NUMBERS", "NUMERO_OWNER"];
 const { getTemplate } = require("./catalogue");
+
+const OWNER_ENV_KEYS = [
+  "OWNER_NUMBER",
+  "OWNER_NUMBERS",
+  "NUMERO_OWNER"
+];
 
 const execFileAsync = promisify(execFile);
 
 const ROOT = "/opt/scanty/bots";
 const ENV_ROOT = "/opt/scanty/worker/tmp-env";
 const SOCKET_HOOK_FILE = ".scanty-host-socket-hook.cjs";
-const PROVIDER = String(process.env.HOSTING_PROVIDER || "aic").toLowerCase();
+const PROVIDER = String(
+  process.env.HOSTING_PROVIDER || "aic"
+).toLowerCase();
 
 const starting = new Set();
 const stopping = new Set();
@@ -140,7 +147,9 @@ function getTemplateConfig(record) {
     !template.startCommand ||
     !(template.sessionVariable || template.sessionEnvVar)
   ) {
-    throw new Error("Bot deployment configuration is unavailable");
+    throw new Error(
+      "Bot deployment configuration is unavailable"
+    );
   }
 
   return template;
@@ -157,7 +166,9 @@ async function inspectContainer(id) {
 
     return result.stdout.trim();
   } catch (error) {
-    const message = String(error.stderr || error.message || "");
+    const message = String(
+      error.stderr || error.message || ""
+    );
 
     if (/No such (object|container)/i.test(message)) {
       return "missing";
@@ -174,7 +185,9 @@ async function removeContainer(id) {
       { timeout: 30000 }
     );
   } catch (error) {
-    const message = String(error.stderr || error.message || "");
+    const message = String(
+      error.stderr || error.message || ""
+    );
 
     if (/No such (object|container)/i.test(message)) {
       return;
@@ -206,7 +219,9 @@ async function prepareSource(record, template, directory) {
 
   if (
     typeof template.repository !== "string" ||
-    !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(template.repository)
+    !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(
+      template.repository
+    )
   ) {
     throw new Error("Invalid bot repository");
   }
@@ -231,7 +246,9 @@ async function prepareSource(record, template, directory) {
   ], { timeout: 300000 });
 
   if (!fs.existsSync(path.join(directory, "package.json"))) {
-    throw new Error("Bot repository has no package.json");
+    throw new Error(
+      "Bot repository has no package.json"
+    );
   }
 
   fs.writeFileSync(
@@ -252,27 +269,48 @@ async function prepareSource(record, template, directory) {
 
   const ownerAdapterSource = path.resolve(
     __dirname,
-    "../../../../lib/owner-number-
+    "../../../../lib/owner-number-adapter.cjs"
+  );
+
   const ownerAdapterTarget = path.join(
     directory,
     ".scanty-host-owner-adapter.cjs"
   );
-  if (!fs.existsSync(ownerAdapterSource)) {
-    throw new Error("Owner detection adapter is unavailable");
-  }
-  if (fs.existsSync(ownerAdapterTarget)) {
-    throw new Error("Bot source uses a reserved SCANTY HOST adapter path");
-  }
-  fs.copyFileSync(ownerAdapterSource, ownerAdapterTarget, {
-    mode: 0o600
-  });
 
-  const socketHookTarget = path.join(directory, SOCKET_HOOK_FILE);
-  if (fs.existsSync(socketHookTarget)) {
-    throw new Error("Bot source uses a reserved SCANTY HOST hook path");
+  if (!fs.existsSync(ownerAdapterSource)) {
+    throw new Error(
+      "Owner detection adapter is unavailable"
+    );
   }
+
+  if (fs.existsSync(ownerAdapterTarget)) {
+    throw new Error(
+      "Bot source uses a reserved SCANTY HOST adapter path"
+    );
+  }
+
   fs.copyFileSync(
-    path.resolve(__dirname, "../../../../lib/owner-socket-hook.cjs"),
+    ownerAdapterSource,
+    ownerAdapterTarget,
+    { mode: 0o600 }
+  );
+
+  const socketHookTarget = path.join(
+    directory,
+    SOCKET_HOOK_FILE
+  );
+
+  if (fs.existsSync(socketHookTarget)) {
+    throw new Error(
+      "Bot source uses a reserved SCANTY HOST hook path"
+    );
+  }
+
+  fs.copyFileSync(
+    path.resolve(
+      __dirname,
+      "../../../../lib/owner-socket-hook.cjs"
+    ),
     socketHookTarget
   );
 
@@ -286,9 +324,13 @@ function readPackageManifest(directory) {
   const filename = path.join(directory, "package.json");
 
   try {
-    return JSON.parse(fs.readFileSync(filename, "utf8"));
+    return JSON.parse(
+      fs.readFileSync(filename, "utf8")
+    );
   } catch {
-    throw new Error("Bot package.json could not be read");
+    throw new Error(
+      "Bot package.json could not be read"
+    );
   }
 }
 
@@ -303,7 +345,9 @@ function getPackageManager(template, manifest, buildCommand) {
   ).toLowerCase();
 
   if (!["npm", "yarn", "pnpm", "bun"].includes(configured)) {
-    throw new Error(`Unsupported package manager: ${configured}`);
+    throw new Error(
+      `Unsupported package manager: ${configured}`
+    );
   }
 
   if (configured !== buildCommand) {
@@ -342,24 +386,20 @@ function getNodeMajor(requirement) {
 
   const minimumMajor = Number(minimum[1]);
 
-  if (minimumMajor <= 20) {
-    return 24;
-  }
-
-  if (minimumMajor <= 22) {
-    return 22;
-  }
-
-  if (minimumMajor <= 24) {
-    return 24;
-  }
+  if (minimumMajor <= 20) return 24;
+  if (minimumMajor <= 22) return 22;
+  if (minimumMajor <= 24) return 24;
 
   throw new Error(
     `This worker does not support Node.js ${minimumMajor}`
   );
 }
 
-function detectBuildRuntime(directory, template, buildCommand) {
+function detectBuildRuntime(
+  directory,
+  template,
+  buildCommand
+) {
   const manifest = readPackageManifest(directory);
   const compatibility = template.compatibility || {};
 
@@ -378,11 +418,9 @@ function detectBuildRuntime(directory, template, buildCommand) {
       "1.4.0"
     );
 
-    const bunVersion = bunRequirement.match(
-      /(\d+\.\d+\.\d+)/
-    )?.[1] || bunRequirement.match(
-      /(\d+\.\d+)/
-    )?.[1];
+    const bunVersion =
+      bunRequirement.match(/(\d+\.\d+\.\d+)/)?.[1] ||
+      bunRequirement.match(/(\d+\.\d+)/)?.[1];
 
     if (!bunVersion) {
       throw new Error(
@@ -419,7 +457,9 @@ function getCorepackSetup(manager, manifest) {
     return [];
   }
 
-  const declared = String(manifest.packageManager || "");
+  const declared = String(
+    manifest.packageManager || ""
+  );
 
   const match = declared.match(
     /^(yarn|pnpm)@([0-9][A-Za-z0-9.+-]*)/
@@ -454,7 +494,9 @@ async function buildImage(id, directory, template) {
     );
   }
 
-  const [command, args] = parseCommand(template.startCommand);
+  const [command, args] = parseCommand(
+    template.startCommand
+  );
 
   const runtime = detectBuildRuntime(
     directory,
@@ -501,7 +543,6 @@ async function buildImage(id, directory, template) {
   const scripts = runtime.manifest.scripts || {};
 
   if (["npm", "yarn", "pnpm"].includes(command)) {
-    const packageScript = command;
     const scriptName =
       args[0] === "run" ? args[1] :
       args[0] === "start" ? "start" :
@@ -509,7 +550,10 @@ async function buildImage(id, directory, template) {
 
     if (
       !scriptName ||
-      !Object.prototype.hasOwnProperty.call(scripts, scriptName) ||
+      !Object.prototype.hasOwnProperty.call(
+        scripts,
+        scriptName
+      ) ||
       typeof scripts[scriptName] !== "string" ||
       !scripts[scriptName].trim()
     ) {
@@ -518,9 +562,9 @@ async function buildImage(id, directory, template) {
       );
     }
 
-    if (packageScript !== runtime.manager) {
+    if (command !== runtime.manager) {
       throw new Error(
-        `Start command uses ${packageScript}, but this application is configured for ${runtime.manager}`
+        `Start command uses ${command}, but this application is configured for ${runtime.manager}`
       );
     }
   } else if (command === "node" || command === "bun") {
@@ -531,11 +575,20 @@ async function buildImage(id, directory, template) {
       entryFile.startsWith("-") ||
       path.isAbsolute(entryFile)
     ) {
-      throw new Error("Invalid bot entry file in start command");
+      throw new Error(
+        "Invalid bot entry file in start command"
+      );
     }
 
-    const resolvedEntry = path.resolve(directory, entryFile);
-    const relativeEntry = path.relative(directory, resolvedEntry);
+    const resolvedEntry = path.resolve(
+      directory,
+      entryFile
+    );
+
+    const relativeEntry = path.relative(
+      directory,
+      resolvedEntry
+    );
 
     if (
       relativeEntry.startsWith("..") ||
@@ -562,7 +615,10 @@ async function buildImage(id, directory, template) {
     "RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*",
     ...setup,
     `RUN ${JSON.stringify(installCommand)}`,
-    `RUN ${JSON.stringify([runtime.manager === "bun" ? "bun" : "node", SOCKET_HOOK_FILE])}`,
+    `RUN ${JSON.stringify([
+      runtime.manager === "bun" ? "bun" : "node",
+      SOCKET_HOOK_FILE
+    ])}`,
     `CMD ${JSON.stringify([command, ...args])}`,
     ""
   ].join("\n");
@@ -580,12 +636,7 @@ async function buildImage(id, directory, template) {
 
   try {
     const result = await docker(
-      [
-        "build",
-        "--tag",
-        imageName(id),
-        directory
-      ],
+      ["build", "--tag", imageName(id), directory],
       { timeout: 1200000 }
     );
 
@@ -600,7 +651,10 @@ async function buildImage(id, directory, template) {
       `${error.stdout || ""}\n${error.stderr || ""}`;
 
     if (output.trim()) {
-      await log(id, `Docker build error:\n${output.slice(-10000)}`);
+      await log(
+        id,
+        `Docker build error:\n${output.slice(-10000)}`
+      );
     }
 
     throw new Error(
@@ -613,189 +667,12 @@ async function buildImage(id, directory, template) {
   await log(id, "Docker image build completed");
 }
 
-function buildContainerEnvironment(id, record, template, session) {
-  const sessionVariable =
-    template.sessionVariable || template.sessionEnvVar;
-
-  const env = {
-    NODE_ENV: "production",
-    TZ: "Africa/Accra",
-    ...(template.extraEnv || {}),
-    [sessionVariable]: session,
-    SCANTY_HOST_DEPLOYMENT_ID: safeId(id)
-  };
-
-  if (record.encryptedOwnerCallbackToken) {
-    const websiteUrl = String(process.env.WEBSITE_URL || "")
-      .replace(/\/+$/, "");
-    if (!websiteUrl.startsWith("https://")) {
-      throw new Error("WEBSITE_URL must use HTTPS for owner callbacks");
-    }
-
-    env.SCANTY_HOST_OWNER_DEPLOYMENT_ID = safeId(id);
-    env.SCANTY_HOST_OWNER_CALLBACK_URL =
-      `${websiteUrl}/api/aic/owner-number`;
-    env.SCANTY_HOST_OWNER_CALLBACK_TOKEN =
-      decryptWorkerSecret(record.encryptedOwnerCallbackToken);
-  }
-
-  applyDetectedOwner(env, record);
-
-  for (const [key, value] of Object.entries(env)) {
-    if (
-      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
-      typeof value !== "string" ||
-      /[\0\r\n]/.test(value) ||
-      value.length > 20000
-    ) {
-      throw new Error(`Invalid environment variable: ${key}`);
-    }
-  }
-
-  return env;
-}
-
-// On rebuild or restart, give the bot the owner number detected earlier, unless
-// an owner is already configured. Bots read it at startup.
 function applyDetectedOwner(env, record) {
   if (
     !record.encryptedOwnerNumber ||
-    OWNER_ENV_KEYS.some((key) => String(env[key] || "").trim())
-  ) {
-    return env;
-  }
-
-  const ownerNumber = decryptWorkerSecret(record.encryptedOwnerNumber);
-  if (!/^[0-9]{7,15}$/.test(ownerNumber)) return env;
-
-  for (const key of OWNER_ENV_KEYS) env[key] = ownerNumber;
-  return env;
-}
-
-function createEnvironmentFile(id, record, template, session) {
-  fs.mkdirSync(ENV_ROOT, {
-    recursive: true,
-    mode: 0o700
-  });
-
-  const env = buildContainerEnvironment(
-    id,
-    record,
-    template,
-    session
-  );
-  const lines = Object.entries(env).map(
-    ([key, value]) => `${key}=${value}`
-  );
-  const filename = path.join(
-    ENV_ROOT,
-    `${crypto.randomBytes(24).toString("hex")}.env`
-  );
-
-  fs.writeFileSync(
-    filename,
-    lines.join("\n") + "\n",
-    {
-      mode: 0o600,
-      flag: "wx"
-    }
-  );
-
-  return filename;
-}
-
-  const dockerfile = [
-    `FROM ${runtime.image}`,
-    "WORKDIR /app",
-    "COPY . .",
-    "ENV NODE_ENV=production",
-    "ENV TZ=Africa/Accra",
-    "RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*",
-    ...setup,
-    `RUN ${JSON.stringify(installCommand)}`,
-    `RUN ${JSON.stringify([runtime.manager === "bun" ? "bun" : "node", SOCKET_HOOK_FILE])}`,
-    `CMD ${JSON.stringify([command, ...args])}`,
-    ""
-  ].join("\n");
-
-  fs.writeFileSync(
-    path.join(directory, "Dockerfile"),
-    dockerfile,
-    { mode: 0o600 }
-  );
-
-  await log(
-    id,
-    `Building with ${runtime.manager} on ${runtime.image}`
-  );
-
-  const result = await docker(
-    [
-      "build",
-      "--tag",
-      imageName(id),
-      directory
-    ],
-    { timeout: 1200000 }
-  );
-
-  const output =
-    `${result.stdout || ""}\n${result.stderr || ""}`;
-
-  if (output.trim()) {
-    await log(id, output.slice(-10000));
-  }
-
-  await log(id, "Docker image build completed");
-}
-
-function buildContainerEnvironment(id, record, template, session) {
-  const sessionVariable =
-    template.sessionVariable || template.sessionEnvVar;
-
-  const env = {
-    NODE_ENV: "production",
-    TZ: "Africa/Accra",
-    ...(template.extraEnv || {}),
-    [sessionVariable]: session,
-    SCANTY_HOST_DEPLOYMENT_ID: safeId(id)
-  };
-
-  if (record.encryptedOwnerCallbackToken) {
-    const websiteUrl = String(process.env.WEBSITE_URL || "")
-      .replace(/\/+$/, "");
-
-    if (!websiteUrl.startsWith("https://")) {
-      throw new Error("WEBSITE_URL must use HTTPS for owner callbacks");
-    }
-
-    env.SCANTY_HOST_OWNER_DEPLOYMENT_ID = safeId(id);
-    env.SCANTY_HOST_OWNER_CALLBACK_URL =
-      `${websiteUrl}/api/aic/owner-number`;
-    env.SCANTY_HOST_OWNER_CALLBACK_TOKEN =
-      decryptWorkerSecret(record.encryptedOwnerCallbackToken);
-  }
-
-  applyDetectedOwner(env, record);
-
-  for (const [key, value] of Object.entries(env)) {
-    if (
-      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
-      typeof value !== "string" ||
-      /[\0\r\n]/.test(value) ||
-      value.length > 20000
-    ) {
-      throw new Error(`Invalid environment variable: ${key}`);
-    }
-  }
-
-  return env;
-}
-
-function applyDetectedOwner(env, record) {
-  if (
-    !record.encryptedOwnerNumber ||
-    OWNER_ENV_KEYS.some(key => String(env[key] || "").trim())
+    OWNER_ENV_KEYS.some(
+      key => String(env[key] || "").trim()
+    )
   ) {
     return env;
   }
@@ -815,7 +692,67 @@ function applyDetectedOwner(env, record) {
   return env;
 }
 
-function createEnvironmentFile(id, record, template, session) {
+function buildContainerEnvironment(
+  id,
+  record,
+  template,
+  session
+) {
+  const sessionVariable =
+    template.sessionVariable || template.sessionEnvVar;
+
+  const env = {
+    NODE_ENV: "production",
+    TZ: "Africa/Accra",
+    ...(template.extraEnv || {}),
+    [sessionVariable]: session,
+    SCANTY_HOST_DEPLOYMENT_ID: safeId(id)
+  };
+
+  if (record.encryptedOwnerCallbackToken) {
+    const websiteUrl = String(
+      process.env.WEBSITE_URL || ""
+    ).replace(/\/+$/, "");
+
+    if (!websiteUrl.startsWith("https://")) {
+      throw new Error(
+        "WEBSITE_URL must use HTTPS for owner callbacks"
+      );
+    }
+
+    env.SCANTY_HOST_OWNER_DEPLOYMENT_ID = safeId(id);
+    env.SCANTY_HOST_OWNER_CALLBACK_URL =
+      `${websiteUrl}/api/aic/owner-number`;
+    env.SCANTY_HOST_OWNER_CALLBACK_TOKEN =
+      decryptWorkerSecret(
+        record.encryptedOwnerCallbackToken
+      );
+  }
+
+  applyDetectedOwner(env, record);
+
+  for (const [key, value] of Object.entries(env)) {
+    if (
+      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
+      typeof value !== "string" ||
+      /[\0\r\n]/.test(value) ||
+      value.length > 20000
+    ) {
+      throw new Error(
+        `Invalid environment variable: ${key}`
+      );
+    }
+  }
+
+  return env;
+}
+
+function createEnvironmentFile(
+  id,
+  record,
+  template,
+  session
+) {
   fs.mkdirSync(ENV_ROOT, {
     recursive: true,
     mode: 0o700
@@ -849,7 +786,12 @@ function createEnvironmentFile(id, record, template, session) {
   return filename;
 }
 
-async function createAndStartContainer(id, record, template, session) {
+async function createAndStartContainer(
+  id,
+  record,
+  template,
+  session
+) {
   const envFile = createEnvironmentFile(
     id,
     record,
@@ -946,7 +888,11 @@ async function startBotTask(id) {
 
     const directory = path.join(ROOT, id);
 
-    await prepareSource(record, template, directory);
+    await prepareSource(
+      record,
+      template,
+      directory
+    );
 
     await setStatus(id, "building", {
       progress: 45,
@@ -954,7 +900,11 @@ async function startBotTask(id) {
       progressUpdatedAt: new Date()
     });
 
-    await buildImage(id, directory, template);
+    await buildImage(
+      id,
+      directory,
+      template
+    );
 
     await setStatus(id, "building", {
       progress: 75,
@@ -975,7 +925,9 @@ async function startBotTask(id) {
     }
 
     if (!latest.encryptedSession) {
-      throw new Error("Encrypted bot session is missing");
+      throw new Error(
+        "Encrypted bot session is missing"
+      );
     }
 
     const session = decryptSession(
@@ -1143,7 +1095,9 @@ async function deleteBot(id) {
   id = safeId(id);
 
   if (deleting.has(id)) {
-    throw new Error("Deployment deletion is already in progress");
+    throw new Error(
+      "Deployment deletion is already in progress"
+    );
   }
 
   deleting.add(id);
@@ -1223,9 +1177,13 @@ async function getBotStatus(id) {
 
   if (containerState === "running") {
     status = "running";
-  } else if (["exited", "dead"].includes(containerState)) {
+  } else if (
+    ["exited", "dead"].includes(containerState)
+  ) {
     status = "stopped";
-  } else if (["created", "restarting"].includes(containerState)) {
+  } else if (
+    ["created", "restarting"].includes(containerState)
+  ) {
     status = "building";
   } else if (containerState === "missing") {
     if (record.status === "deleted") {
@@ -1236,7 +1194,12 @@ async function getBotStatus(id) {
           ? "stopping"
           : "stopped";
     } else if (
-      !["queued", "building", "starting", "restarting"].includes(record.status)
+      ![
+        "queued",
+        "building",
+        "starting",
+        "restarting"
+      ].includes(record.status)
     ) {
       status = "building";
     }
@@ -1249,7 +1212,8 @@ async function getBotStatus(id) {
     progress: Number.isFinite(Number(record.progress))
       ? Number(record.progress)
       : 0,
-    progressStage: record.progressStage || "Request received",
+    progressStage:
+      record.progressStage || "Request received",
     progressUpdatedAt:
       record.progressUpdatedAt ||
       record.updatedAt ||
@@ -1264,7 +1228,9 @@ async function getBotLogs(id, tail = 200) {
     "logs",
     "--timestamps",
     "--tail",
-    String(Math.min(Math.max(Number(tail) || 200, 1), 500)),
+    String(
+      Math.min(Math.max(Number(tail) || 200, 1), 500)
+    ),
     containerName(id)
   ], { timeout: 30000 }).catch(error => ({
     stdout: "",
@@ -1278,7 +1244,8 @@ async function getBotLogs(id, tail = 200) {
 }
 
 async function recoverBots() {
-  const collection = getDatabase().collection("managed_bots");
+  const collection =
+    getDatabase().collection("managed_bots");
 
   const cursor = collection.find({
     hostingProvider: PROVIDER,
@@ -1303,7 +1270,9 @@ async function stopAllProcesses() {
 
   // Customer containers deliberately remain running.
   // Docker's restart policy keeps them alive across manager restarts.
-  await Promise.allSettled([...startTasks.values()]);
+  await Promise.allSettled([
+    ...startTasks.values()
+  ]);
 }
 
 module.exports = {
