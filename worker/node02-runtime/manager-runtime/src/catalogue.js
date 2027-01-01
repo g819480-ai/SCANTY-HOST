@@ -93,9 +93,13 @@ const templates = {
     repository: "GuruhTech/ULTRA-GURU",
     branch: "main",
     startCommand: ["node", "index.js"],
-    sessionVariable: "SESSION_ID",
-    extraEnv: {},
-    enabled: false
+    sessionVariable: "SESSION",
+    buildCommand: "yarn install",
+    extraEnv: {
+      MODE: "public",
+      TIME_ZONE: "Africa/Accra",
+      DEVICE: "default"
+    }
   },
   "black-panther-md": {
     name: "BLACK PANTHER MD",
@@ -113,6 +117,74 @@ const templates = {
     startCommand: ["node", "bot.js"],
     sessionVariable: "SESSION_ID",
     extraEnv: {}
+  },
+  "malonex": {
+    name: "MALONEX",
+    repository: "g819480-ai/MaloneX-",
+    branch: "main",
+    startCommand: ["node", "index.js"],
+    sessionVariable: "SESSION",
+    extraEnv: { DEVICE: "default" }
+  },
+  "wolf-bot": {
+    name: "WOLF-BOT",
+    repository: "g819480-ai/WOLF-BOT",
+    branch: "main",
+    buildCommand: "yarn install",
+    startCommand: ["yarn", "start"],
+    sessionVariable: "SESSION_ID",
+    extraEnv: {}
+  },
+  "tesla-md": {
+    name: "TESLA-MD",
+    repository: "g819480-ai/Tesla-bot",
+    branch: "main",
+    buildCommand: "yarn install",
+    startCommand: ["yarn", "start"],
+    sessionVariable: "SESSION",
+    extraEnv: {}
+  },
+  "light-md": {
+    name: "LIGHT-MD",
+    repository: "g819480-ai/LIGHT-MD",
+    branch: "main",
+    buildCommand: "npm install",
+    startCommand: ["npm", "start"],
+    sessionVariable: "SESSION_ID",
+    extraEnv: {}
+  },
+  "apex-md": {
+    name: "APEX MD",
+    repository: "g819480-ai/trashcore-system",
+    branch: "main",
+    buildCommand: "yarn install",
+    startCommand: ["yarn", "start"],
+    sessionVariable: "SESSION_ID",
+    extraEnv: {
+      SESSION_API: "https://pairing.drexapp.space"
+    }
+  },
+  "asena": {
+    name: "ASENA",
+    repository: "shellhaki/asena",
+    branch: "main",
+    buildCommand: "bun install",
+    startCommand: ["bun", "src/index.ts"],
+    sessionVariable: "SESSION_ID",
+    extraEnv: {}
+  },
+  "bmedia-md": {
+    name: "BMEDIA-MD",
+    repository: "g819480-ai/BMEDIA-MD",
+    branch: "main",
+    buildCommand: "npm install",
+    startCommand: ["npm", "start"],
+    sessionVariable: "SESSION_ID",
+    extraEnv: {
+      SESSION_DB_NAME: "bmedia_sessions",
+      SESSION_COLLECTION: "sessions",
+      TIMEZONE: "Africa/Accra"
+    }
   }
 };
 

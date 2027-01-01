@@ -9,7 +9,8 @@ const {
 
 const {
   encryptSession,
-  decryptSession
+  decryptSession,
+  encryptWorkerSecret
 } = require("./manager-runtime/src/security");
 
 const {
@@ -324,7 +325,8 @@ async function createDeployment(payload) {
     userId,
     botId,
     sessionId,
-    botConfig
+    botConfig,
+    ownerCallbackToken
   } = payload || {};
 
   if (
@@ -344,6 +346,14 @@ async function createDeployment(payload) {
     botConfig,
     botId
   );
+
+  if (
+    ownerCallbackToken !== undefined &&
+    (typeof ownerCallbackToken !== "string" ||
+      !/^[A-Za-z0-9_-]{40,60}$/.test(ownerCallbackToken))
+  ) {
+    throw new Error("Invalid owner callback configuration");
+  }
 
   if (!template.repository) {
     throw new Error("Bot template is unavailable");
@@ -366,6 +376,27 @@ async function createDeployment(payload) {
 
     if (existing.status === "deleted") {
       throw new Error("This deployment has already been deleted");
+    }
+
+    if (
+      ownerCallbackToken &&
+      !existing.encryptedOwnerCallbackToken
+    ) {
+      await collection.updateOne(
+        {
+          deploymentId,
+          hostingProvider: PROVIDER,
+          userId,
+          botId
+        },
+        {
+          $set: {
+            encryptedOwnerCallbackToken:
+              encryptWorkerSecret(ownerCallbackToken),
+            updatedAt: new Date()
+          }
+        }
+      );
     }
 
     if (existing.desiredState === "running") {
@@ -413,6 +444,12 @@ async function createDeployment(payload) {
     },
 
     encryptedSession: encryptSession(sessionId.trim()),
+    ...(ownerCallbackToken
+      ? {
+          encryptedOwnerCallbackToken:
+            encryptWorkerSecret(ownerCallbackToken)
+        }
+      : {}),
 
     desiredState: "running",
     status: "queued",
@@ -559,6 +596,28 @@ async function manageUpdate(deploymentId, payload) {
         updatedAt: new Date()
       }
     }
+  );
+
+  const configuredOwner = extraEnv.OWNER_NUMBER;
+  await getDatabase().collection("bots").updateOne(
+    {
+      deploymentId,
+      provider: "scanty-manager",
+      managerProvider: "aic"
+    },
+    configuredOwner
+      ? {
+          $set: {
+            ownerNumberExplicit: true,
+            updatedAt: new Date()
+          }
+        }
+      : {
+          $set: {
+            ownerNumberExplicit: false,
+            updatedAt: new Date()
+          }
+        }
   );
 
   const started = await runtime.startBot(deploymentId);

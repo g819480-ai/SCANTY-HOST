@@ -1,6 +1,35 @@
-# NODE-02 shared KEITH-MD template
+# NODE-02 shared deployment worker
 
-This directory contains an opt-in worker component for `g819480-ai/Keith`. It is not called by the SCANTY HOST web application and does not alter the live NODE-02 worker until an operator integrates it there. Existing deployment routing, encrypted job claims, heartbeat/lease renewal, payment code, and NODE-01 are outside this component.
+The active AIC queue processor is `node02-runtime/queue-processor.js`. It provisions every bot through the same Docker runtime in `node02-runtime/manager-runtime/src/docker-runtime.js`; bot-specific repository, branch, session variable, install/start commands, runtime versions, and additional environment are supplied by the deployment catalogue. The worker keeps one isolated container and encrypted session per deployment. It does not depend on Keith's repository or source conventions.
+
+The runtime catalogue includes KEITH-MD and the other currently deployable bots. `SESSION` and `SESSION_ID` are passed exactly as configured. Node/Bun runtime versions are selected from the bot's compatibility settings and package manifest; package manager, install command, and start command remain bot-specific. Add a bot's runtime values to the catalogue rather than creating another worker.
+
+## Authenticated WhatsApp owner detection
+
+For new deployments, the worker provides a deployment-scoped callback URL and random bearer token to the container. The token is stored encrypted in the worker's deployment record; the website stores only its SHA-256 hash. A successful callback stores the normalized phone number encrypted on that deployment's `bots` record. Repeated callbacks for the same number reuse the existing value, and an explicitly configured `OWNER_NUMBER` takes precedence. The callback never logs the JID, number, token, session, or encryption key.
+
+`lib/owner-number-adapter.cjs` is copied into each newly built container as `.scanty-host-owner-adapter.cjs`. A bot must call the adapter from its own connection lifecycle because only that process can see its authenticated socket. For Baileys-compatible socket events:
+
+```js
+const {
+  attachOwnerNumberDetection,
+} = require("./.scanty-host-owner-adapter.cjs");
+
+attachOwnerNumberDetection(sock, {
+  onOwnerNumber(number) {
+    // Update the bot's mutable owner configuration here.
+    config.ownerNumber = number;
+  },
+});
+```
+
+Attach after creating the socket. The adapter waits for `connection.update` with `connection === "open"`, reads `sock.user.id`, strips the JID suffix/device, and ignores non-phone identities such as LIDs. Detection failures are non-fatal and can be retried after reconnect. The callback updates `process.env.OWNER_NUMBER` only as a convenience; bots whose owner value was loaded into a constant must update their live owner config in `onOwnerNumber`, and owner-command authorization must read that live config. Existing bots without this small adapter call retain their manual owner configuration; the host cannot safely detect identity by inspecting a session string or by changing a running container's environment.
+
+The adapter contract is Baileys-independent: custom socket implementations can call `detectOwnerNumber(sock, { onOwnerNumber })` after authentication. No existing bot repository is patched by this host repository, so the integrations that need this call remain bot-side compatibility work.
+
+## Legacy Keith template helper
+
+`shared-keith-template.mjs` is a separate, opt-in component for the Keith source repository. It is not the active universal deployment worker and must not be used to route other bots.
 
 ## Keith facts verified from source
 

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build && mkdir -p .next/standalone/.next && cp -R .next/static .next/standalone/.next/static && if [ -d public ]; then cp -R public .next/standalone/public; fi",
     "start": "node .next/standalone/server.js",
-    "test:keith-template": "node --test worker/shared-keith-template.test.mjs"
+    "test:keith-template": "node --test worker/shared-keith-template.test.mjs",
+    "test:owner-detection": "node --test lib/owner-number-adapter.test.cjs worker/node02-runtime/manager-runtime/src/catalogue.test.js"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^7.3.0",

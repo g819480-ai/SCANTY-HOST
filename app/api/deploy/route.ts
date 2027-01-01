@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   SESSION_COOKIE,
@@ -396,6 +396,10 @@ export async function POST(request: NextRequest) {
     }
 
     const createdAt = new Date();
+    const ownerCallbackToken = randomBytes(32).toString("base64url");
+    const ownerCallbackTokenHash = createHash("sha256")
+      .update(ownerCallbackToken)
+      .digest("hex");
 
     const expiresAt = new Date(
       createdAt.getTime() +
@@ -429,6 +433,10 @@ export async function POST(request: NextRequest) {
         managerDeploymentId: deploymentId,
         appName: serviceName,
         templateId: bot.id,
+        ownerCallbackTokenHash,
+        ownerNumberExplicit: Boolean(
+          bot.extraEnvVars?.OWNER_NUMBER?.trim()
+        ),
         sessionEnvVar: compatibility.sessionEnvVar,
         supportedSessionEnvVars:
           compatibility.supportedSessionEnvVars,
@@ -574,6 +582,7 @@ export async function POST(request: NextRequest) {
       sessionEnvVar: compatibility.sessionEnvVar,
       nodeId: NEW_DEPLOYMENT_NODE_ID,
       botConfig,
+      ownerCallbackToken,
     });
 
     providerRequestStarted = true;

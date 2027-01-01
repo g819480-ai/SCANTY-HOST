@@ -6,7 +6,10 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 
 const { getDatabase } = require("./database");
-const { decryptSession } = require("./security");
+const {
+  decryptSession,
+  decryptWorkerSecret
+} = require("./security");
 const { getTemplate } = require("./catalogue");
 
 const execFileAsync = promisify(execFile);
@@ -244,6 +247,24 @@ async function prepareSource(record, template, directory) {
     ].join("\n"),
     { mode: 0o600 }
   );
+
+  const ownerAdapterSource = path.resolve(
+    __dirname,
+    "../../../../lib/owner-number-adapter.cjs"
+  );
+  const ownerAdapterTarget = path.join(
+    directory,
+    ".scanty-host-owner-adapter.cjs"
+  );
+  if (!fs.existsSync(ownerAdapterSource)) {
+    throw new Error("Owner detection adapter is unavailable");
+  }
+  if (fs.existsSync(ownerAdapterTarget)) {
+    throw new Error("Bot source uses a reserved SCANTY HOST adapter path");
+  }
+  fs.copyFileSync(ownerAdapterSource, ownerAdapterTarget, {
+    mode: 0o600
+  });
 
   await log(
     record.deploymentId,
@@ -510,12 +531,7 @@ async function buildImage(id, directory, template) {
   await log(id, "Docker image build completed");
 }
 
-function createEnvironmentFile(id, record, template, session) {
-  fs.mkdirSync(ENV_ROOT, {
-    recursive: true,
-    mode: 0o700
-  });
-
+function buildContainerEnvironment(id, record, template, session) {
   const sessionVariable =
     template.sessionVariable || template.sessionEnvVar;
 
@@ -527,7 +543,19 @@ function createEnvironmentFile(id, record, template, session) {
     SCANTY_HOST_DEPLOYMENT_ID: safeId(id)
   };
 
-  const lines = [];
+  if (record.encryptedOwnerCallbackToken) {
+    const websiteUrl = String(process.env.WEBSITE_URL || "")
+      .replace(/\/+$/, "");
+    if (!websiteUrl.startsWith("https://")) {
+      throw new Error("WEBSITE_URL must use HTTPS for owner callbacks");
+    }
+
+    env.SCANTY_HOST_OWNER_DEPLOYMENT_ID = safeId(id);
+    env.SCANTY_HOST_OWNER_CALLBACK_URL =
+      `${websiteUrl}/api/aic/owner-number`;
+    env.SCANTY_HOST_OWNER_CALLBACK_TOKEN =
+      decryptWorkerSecret(record.encryptedOwnerCallbackToken);
+  }
 
   for (const [key, value] of Object.entries(env)) {
     if (
@@ -538,10 +566,26 @@ function createEnvironmentFile(id, record, template, session) {
     ) {
       throw new Error(`Invalid environment variable: ${key}`);
     }
-
-    lines.push(`${key}=${value}`);
   }
 
+  return env;
+}
+
+function createEnvironmentFile(id, record, template, session) {
+  fs.mkdirSync(ENV_ROOT, {
+    recursive: true,
+    mode: 0o700
+  });
+
+  const env = buildContainerEnvironment(
+    id,
+    record,
+    template,
+    session
+  );
+  const lines = Object.entries(env).map(
+    ([key, value]) => `${key}=${value}`
+  );
   const filename = path.join(
     ENV_ROOT,
     `${crypto.randomBytes(24).toString("hex")}.env`
@@ -908,6 +952,7 @@ async function deleteBot(id) {
         },
         $unset: {
           encryptedSession: "",
+          encryptedOwnerCallbackToken: "",
           containerName: ""
         }
       }
@@ -1018,6 +1063,7 @@ async function stopAllProcesses() {
 }
 
 module.exports = {
+  buildContainerEnvironment,
   startBot,
   stopBot,
   restartBot,
