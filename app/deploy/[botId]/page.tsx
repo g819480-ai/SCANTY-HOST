@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { BOTS } from "@/lib/bots";
-import { isBotDeployable } from "@/lib/deployment-config";
+import { isBotDeployable, isListedForCustomers } from "@/lib/deployment-config";
 
 type MessageType = "error" | "success" | "info";
 
@@ -75,7 +75,9 @@ export default function BotDeploymentPage() {
   const params = useParams<{ botId: string }>();
   const router = useRouter();
 
-  const selected = BOTS.find((bot) => bot.id === params.botId);
+  const selected = BOTS.find(
+    (bot) => bot.id === params.botId && isListedForCustomers(bot),
+  );
   const isScantyBot = selected?.id === "scanty-md";
 
   const [botName, setBotName] = useState("");

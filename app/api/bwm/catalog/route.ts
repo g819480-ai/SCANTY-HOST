@@ -14,7 +14,7 @@ import {
 } from "@/lib/users";
 
 import { BOTS } from "@/lib/bots";
-import { isBotDeployable } from "@/lib/deployment-config";
+import { isBotDeployable, isListedForCustomers } from "@/lib/deployment-config";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const catalogue = BOTS.map((bot) => ({
+    const catalogue = BOTS.filter(isListedForCustomers).map((bot) => ({
       id: bot.id,
       name: bot.name,
       developer: bot.developer,

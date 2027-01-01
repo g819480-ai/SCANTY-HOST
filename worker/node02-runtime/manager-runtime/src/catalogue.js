@@ -107,7 +107,9 @@ const templates = {
     branch: "master",
     startCommand: ["node", "bot.js"],
     sessionVariable: "SESSION_ID",
-    extraEnv: {}
+    extraEnv: {},
+    // Not ready for customers: the worker refuses new deployments.
+    maintenance: true
   },
   "malonex": {
     name: "MALONEX",
@@ -183,4 +185,15 @@ function getTemplate(id) {
   return templates[id] || null;
 }
 
-module.exports = { templates, getTemplate };
+// Matches the bot ID or its repository, so a relabelled job is refused too.
+function isUnderMaintenance(botId, repository) {
+  const source = String(repository || "").toLowerCase();
+
+  return Object.entries(templates).some(
+    ([id, template]) =>
+      template.maintenance === true &&
+      (id === botId || template.repository.toLowerCase() === source)
+  );
+}
+
+module.exports = { templates, getTemplate, isUnderMaintenance };

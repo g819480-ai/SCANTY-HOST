@@ -8,7 +8,7 @@
     "start": "node .next/standalone/server.js",
     "test:keith-template": "node --test worker/shared-keith-template.test.mjs",
     "test:owner-detection": "node --test lib/owner-number-adapter.test.cjs worker/node02-runtime/manager-runtime/src/catalogue.test.js",
-    "test:platform": "node --test tests/platform.test.mjs tests/owner-hook.test.mjs",
+    "test:platform": "node --test tests/platform.test.mjs tests/owner-hook.test.mjs tests/worker-maintenance.test.mjs",
     "test": "npm run test:platform && npm run test:owner-detection && npm run test:keith-template"
   },
   "dependencies": {

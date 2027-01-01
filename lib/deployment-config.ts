@@ -3,9 +3,19 @@ import type { Bot } from "./bots";
 // One set of rules for the dashboard, the developer API and variable management.
 
 export class DeploymentConfigError extends Error {}
+export class BotMaintenanceError extends Error {}
 
 export function isBotDeployable(bot: Bot | undefined): boolean {
   return Boolean(bot && bot.status === "available" && bot.repository);
+}
+
+// SCANTY MD is not ready: while it is in maintenance, customers do not see it.
+export function isListedForCustomers(bot: Bot): boolean {
+  return bot.id !== "scanty-md" || bot.status === "available";
+}
+
+export function maintenanceMessage(bot: Bot): string {
+  return `${bot.name} is under maintenance and cannot be deployed yet.`;
 }
 
 // Values supplied by SCANTY HOST. Customers must never see or edit them.
@@ -25,7 +35,7 @@ function hostEnv(botId: string, sessionId: string, env: Env): Record<string, str
     }
     const uri = env.MONGO_URI?.trim();
     if (!uri) {
-      throw new DeploymentConfigError("MONGO_URI is not configured for SCANTY MD deployments.");
+      throw new DeploymentConfigError("SCANTY MD is under maintenance. Please try again later.");
     }
     return {
       MONGO_URI: uri,

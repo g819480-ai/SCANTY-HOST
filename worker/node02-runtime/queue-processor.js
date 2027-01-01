@@ -14,7 +14,8 @@ const {
 } = require("./manager-runtime/src/security");
 
 const {
-  getTemplate
+  getTemplate,
+  isUnderMaintenance
 } = require("./manager-runtime/src/catalogue");
 
 const runtime = require("./manager-runtime/src/docker-runtime");
@@ -420,6 +421,13 @@ async function createDeployment(payload) {
       status: existing.status || "stopped",
       message: "Existing deployment is not configured to run"
     };
+  }
+
+  // Checked after the existing-deployment path, which stays as it was.
+  if (isUnderMaintenance(botId, template.repository)) {
+    throw new Error(
+      "This bot is under maintenance and cannot be deployed"
+    );
   }
 
   const now = new Date();
@@ -1074,6 +1082,7 @@ async function stopQueueProcessor() {
 }
 
 module.exports = {
+  createDeployment,
   startQueueProcessor,
   stopQueueProcessor
 };

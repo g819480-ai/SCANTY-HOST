@@ -16,13 +16,17 @@ const rules = await load("lib/deployment-config.ts");
 const deploy = await load("app/api/deploy/route.ts");
 const catalogue = await load("app/api/bwm/catalog/route.ts");
 const developer = await load("lib/developer-api.ts");
+const developerRoute = await load("app/api/v1/deployments/route.ts");
 const owner = await load("app/api/aic/owner-number/route.ts");
 
 const INTENDED = ["keith-md", "bwm-xmd", "gaaju-md-ultra", "dullah-xmd", "cypherx", "toxic-md", "shehbaz-md",
   "atassa-md", "mega-md", "ultra-guru", "scanty-md", "malonex", "wolf-bot", "tesla-md", "light-md", "apex-md",
   "asena", "bmedia-md"];
-const BROKEN = ["dullah-xmd", "shehbaz-md"];
+const MAINTENANCE = ["dullah-xmd", "scanty-md", "shehbaz-md"];
 await collection("users").insertOne({ _id: "user-1" });
+await collection("developer_api_keys").insertOne({
+  _id: "key-1", userId: "user-1", keyHash: createHash("sha256").update("test-key").digest("hex"),
+});
 const session = (id) => (id === "scanty-md" ? `SCANTY-MD~${"a".repeat(43)}` : "test-session");
 const request = (url, body, token) => new NextRequest(url, {
   method: body ? "POST" : "GET",
@@ -44,36 +48,56 @@ test("app and worker list exactly the same 18 bots with the same configuration",
   }
 });
 
-test("BLACK-PANTHER is gone and SCANTY-MD is available", () => {
+test("BLACK-PANTHER is gone and only the known bots are in maintenance", () => {
   assert.equal(getTemplate("black-panther-md"), null);
   assert.ok(!BOTS.some((b) => b.id.includes("panther")));
-  assert.equal(rules.isBotDeployable(BOTS.find((b) => b.id === "scanty-md")), true);
+  assert.deepEqual(BOTS.filter((b) => !rules.isBotDeployable(b)).map((b) => b.id).sort(), MAINTENANCE);
 });
 
 test("catalogue API, dashboard API and developer API agree for every bot", async () => {
   const listed = (await (await catalogue.GET(request("https://x.test/api/bwm/catalog"))).json()).templates;
   for (const id of INTENDED) {
-    const expected = !BROKEN.includes(id);
-    assert.equal(listed.find((b) => b.id === id).availableForDeployment, expected, id);
+    const expected = !MAINTENANCE.includes(id);
+    assert.equal(listed.find((b) => b.id === id)?.availableForDeployment ?? false, expected, id);
+    assert.equal(listed.some((b) => b.id === id), id !== "scanty-md", `listed ${id}`);
 
     const response = await deploy.POST(request("https://x.test/api/deploy",
       { bot_id: id, project_name: "demo", session_id: session(id), request_id: randomUUID() }));
-    assert.equal(response.status, expected ? 200 : 400, `dashboard ${id}`);
+    assert.equal(response.status, expected ? 200 : 503, `dashboard ${id}`);
 
     const create = developer.createDeveloperDeployment(globalThis.__scantyFake.db, "user-1",
       { botId: id, projectName: "demo", sessionId: session(id), idempotencyKey: randomUUID() });
     if (expected) assert.ok((await create).ownerCallbackTokenHash, `developer ${id}`);
-    else await assert.rejects(create, /BOT_UNAVAILABLE/, id);
+    else await assert.rejects(create, /under maintenance/, id);
   }
-  assert.equal(store.aic_jobs.length, 32);
+  assert.equal(store.aic_jobs.length, 30);
 });
 
-test("missing bot requirements are rejected before any charge", async () => {
-  const before = (store.wallet_transactions || []).length;
+test("SCANTY-MD is refused by both APIs without a charge, job or MONGO_URI requirement", async () => {
+  const saved = process.env.MONGO_URI;
+  delete process.env.MONGO_URI;
+  const count = () => [store.wallet_transactions.length, store.aic_jobs.length, store.bots.length];
+  const before = count();
+
   const response = await deploy.POST(request("https://x.test/api/deploy",
-    { bot_id: "scanty-md", project_name: "demo", session_id: "wrong", request_id: randomUUID() }));
-  assert.equal(response.status, 400);
-  assert.equal(store.wallet_transactions.length, before);
+    { bot_id: "scanty-md", project_name: "demo", session_id: session("scanty-md"), request_id: randomUUID() }));
+  const dashboard = await response.json();
+  const api = await developerRoute.POST(new NextRequest("https://x.test/api/v1/deployments", {
+    method: "POST",
+    headers: { authorization: "Bearer test-key", "idempotency-key": randomUUID() },
+    body: JSON.stringify({ botId: "scanty-md", projectName: "demo", sessionId: session("scanty-md") }),
+  }));
+  const developerBody = await api.json();
+
+  assert.equal(response.status, 503);
+  assert.equal(api.status, 503);
+  assert.equal(developerBody.error.code, "bot_maintenance");
+  for (const message of [dashboard.error, developerBody.error.message]) {
+    assert.match(message, /under maintenance/);
+    assert.doesNotMatch(message, /MONGO/);
+  }
+  assert.deepEqual(count(), before);
+  process.env.MONGO_URI = saved;
 });
 
 test("host database values are hidden from customers and restored on save", () => {

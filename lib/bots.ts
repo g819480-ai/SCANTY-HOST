@@ -393,7 +393,7 @@ export const BOTS: Bot[] = [
     priceGhs: HOST_PRICE_GHS,
     durationDays: HOST_DURATION_DAYS,
     deployedCount: 0,
-    status: "available",
+    status: "maintenance",
     repository: "g819480-ai/Mizuki",
     branch: "master",
     pairingUrl: process.env.NEXT_PUBLIC_SCANTY_MD_PAIRING_URL || "",

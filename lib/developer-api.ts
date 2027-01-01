@@ -9,7 +9,7 @@ import type { NextRequest } from "next/server";
 import { getDatabase, getMongoClient } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
 import { encryptAicPayload } from "@/lib/aic-queue";
-import { buildDeploymentExtraEnv, isBotDeployable } from "@/lib/deployment-config";
+import { BotMaintenanceError, buildDeploymentExtraEnv, isBotDeployable, maintenanceMessage } from "@/lib/deployment-config";
 
 export const API_VERSION = "2026-01-01";
 export const API_RATE_LIMIT = 120;
@@ -109,6 +109,7 @@ export async function createDeveloperDeployment(
   input: { botId: string; projectName: string; sessionId: string; idempotencyKey: string }
 ) {
   const bot = BOTS.find((item) => item.id === input.botId);
+  if (bot?.status === "maintenance") throw new BotMaintenanceError(maintenanceMessage(bot));
   if (!bot || !isBotDeployable(bot)) throw new Error("BOT_UNAVAILABLE");
   const repository = getBotRepository(bot);
   if (!repository) throw new Error("BOT_UNAVAILABLE");

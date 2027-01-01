@@ -6,6 +6,7 @@ import { verifySession } from "@/lib/auth";
 import { getUserById } from "@/lib/users";
 import { getDashboardData } from "@/lib/dashboard";
 import { BOTS } from "@/lib/bots";
+import { isListedForCustomers } from "@/lib/deployment-config";
 import DashboardLatency from "@/components/dashboard-latency";
 import MobileSidebar from "@/components/mobile-sidebar";
 import CommunityLinks from "@/components/community-links";
@@ -302,7 +303,7 @@ export default async function DashboardPage() {
           </p>
 
           <div className="bot-grid">
-            {BOTS.map((bot) => {
+            {BOTS.filter(isListedForCustomers).map((bot) => {
               const available =
                 bot.status === "available";
 

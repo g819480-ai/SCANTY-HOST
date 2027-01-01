@@ -10,6 +10,7 @@ import { BOTS, getBotRepository } from "@/lib/bots";
 import {
   buildDeploymentExtraEnv,
   DeploymentConfigError,
+  maintenanceMessage,
 } from "@/lib/deployment-config";
 import { encryptAicPayload } from "@/lib/aic-queue";
 
@@ -260,6 +261,13 @@ export async function POST(request: NextRequest) {
     }
 
     const bot = BOTS.find((item) => item.id === botId);
+
+    if (bot?.status === "maintenance") {
+      return NextResponse.json(
+        { success: false, error: maintenanceMessage(bot) },
+        { status: 503 },
+      );
+    }
 
     if (!bot || bot.status !== "available") {
       return NextResponse.json(

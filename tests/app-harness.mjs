@@ -14,6 +14,7 @@ const matches = (doc, filter) => Object.entries(filter).every(([key, value]) => 
 export function collection(name) {
   const docs = (store[name] ||= []);
   return {
+    countDocuments: async () => 0,
     findOne: async (filter) => docs.find((doc) => matches(doc, filter)) || null,
     insertOne: async (doc) => { docs.push({ ...doc }); return { acknowledged: true }; },
     updateOne: async (filter, update) => {
