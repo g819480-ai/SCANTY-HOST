@@ -7,7 +7,9 @@
     "build": "next build && mkdir -p .next/standalone/.next && cp -R .next/static .next/standalone/.next/static && if [ -d public ]; then cp -R public .next/standalone/public; fi",
     "start": "node .next/standalone/server.js",
     "test:keith-template": "node --test worker/shared-keith-template.test.mjs",
-    "test:owner-detection": "node --test lib/owner-number-adapter.test.cjs worker/node02-runtime/manager-runtime/src/catalogue.test.js"
+    "test:owner-detection": "node --test lib/owner-number-adapter.test.cjs worker/node02-runtime/manager-runtime/src/catalogue.test.js",
+    "test:platform": "node --test tests/platform.test.mjs tests/owner-hook.test.mjs",
+    "test": "npm run test:platform && npm run test:owner-detection && npm run test:keith-template"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^7.3.0",

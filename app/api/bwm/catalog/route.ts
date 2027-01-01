@@ -13,10 +13,8 @@ import {
   getUserById,
 } from "@/lib/users";
 
-import {
-  BOTS,
-  getBotRepository,
-} from "@/lib/bots";
+import { BOTS } from "@/lib/bots";
+import { isBotDeployable } from "@/lib/deployment-config";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -53,9 +51,7 @@ export async function GET(request: NextRequest) {
       deployedCount: bot.deployedCount,
       status: bot.status,
       pairingUrl: bot.pairingUrl ?? null,
-      availableForDeployment:
-        bot.status === "available" &&
-        Boolean(getBotRepository(bot)),
+      availableForDeployment: isBotDeployable(bot),
     }));
 
     return NextResponse.json(

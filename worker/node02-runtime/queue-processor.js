@@ -342,6 +342,10 @@ async function createDeployment(payload) {
     throw new Error("Invalid deployment details");
   }
 
+  if (!getTemplate(botId)) {
+    throw new Error("Unsupported bot");
+  }
+
   const template = normalizeBotConfig(
     botConfig,
     botId
@@ -580,6 +584,16 @@ async function manageUpdate(deploymentId, payload) {
 
   await runtime.stopBot(deploymentId);
 
+  // A different session can belong to a different number.
+  const sessionChanged =
+    !record.encryptedSession ||
+    decryptSession(record.encryptedSession) !== sessionEntry.value.trim();
+
+  await collection.updateOne(
+    { deploymentId, hostingProvider: PROVIDER },
+    ownerNumberUpdate(sessionChanged ? null : payload.ownerNumber)
+  );
+
   await collection.updateOne(
     {
       deploymentId,
@@ -598,7 +612,8 @@ async function manageUpdate(deploymentId, payload) {
     }
   );
 
-  const configuredOwner = extraEnv.OWNER_NUMBER;
+  const configuredOwner =
+    extraEnv.OWNER_NUMBER || extraEnv.OWNER_NUMBERS || extraEnv.NUMERO_OWNER;
   await getDatabase().collection("bots").updateOne(
     {
       deploymentId,
@@ -627,6 +642,13 @@ async function manageUpdate(deploymentId, payload) {
     deploymentId,
     status: started.status || "restarting"
   };
+}
+
+// Update operator for the owner number sent by the website.
+function ownerNumberUpdate(ownerNumber) {
+  return typeof ownerNumber === "string" && /^[0-9]{7,15}$/.test(ownerNumber)
+    ? { $set: { encryptedOwnerNumber: encryptWorkerSecret(ownerNumber) } }
+    : { $unset: { encryptedOwnerNumber: "" } };
 }
 
 async function runCommand(command) {
@@ -685,6 +707,14 @@ async function runCommand(command) {
       };
 
     case "restart": {
+      // Commands queued before this change carry no ownerNumber field.
+      if (Object.hasOwn(payload, "ownerNumber")) {
+        await collection.updateOne(
+          { deploymentId, hostingProvider: PROVIDER },
+          ownerNumberUpdate(payload.ownerNumber)
+        );
+      }
+
       const restarted = await runtime.restartBot(deploymentId);
 
       return {

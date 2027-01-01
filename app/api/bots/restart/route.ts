@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { managerRequest } from "@/lib/scanty-manager";
 import { enqueueAicCommand } from "@/lib/aic-queue";
+import { detectedOwnerPayload } from "@/lib/detected-owner";
 import { getDatabase } from "@/lib/mongodb";
 import { getUserById } from "@/lib/users";
 import {
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
     // SCANTY HOST shared manager.
     if (bot.provider === "scanty-manager") {
       if (bot.managerProvider === "aic") {
-        await enqueueAicCommand(db, deploymentId, "restart");
+        await enqueueAicCommand(db, deploymentId, "restart", detectedOwnerPayload(bot));
 
         await db.collection("bots").updateOne(
           { _id: bot._id, userId: user.id, deploymentId },

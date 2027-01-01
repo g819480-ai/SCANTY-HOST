@@ -7,6 +7,8 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import { BOTS } from "@/lib/bots";
+import { detectedOwnerPayload } from "@/lib/detected-owner";
+import { hideHostEnv, restoreHostEnv } from "@/lib/deployment-config";
 import { managerRequest } from "@/lib/scanty-manager";
 import { enqueueAicCommand, waitForAicCommandResult } from "@/lib/aic-queue";
 import {
@@ -92,7 +94,7 @@ export async function GET(request: NextRequest) {
         name: result.name || bot.name,
         sessionKey: result.sessionKey || template?.sessionEnvVar || "SESSION_ID",
         pairingUrl: template?.pairingUrl || "",
-        envVars: Array.isArray(result.envVars) ? result.envVars : [],
+        envVars: hideHostEnv(String(bot.botId), Array.isArray(result.envVars) ? result.envVars : []),
       });
     }
 
@@ -112,7 +114,7 @@ export async function GET(request: NextRequest) {
         name: result.name || bot.name,
         sessionKey: result.sessionKey || template?.sessionEnvVar || "SESSION_ID",
         pairingUrl: template?.pairingUrl || "",
-        envVars: Array.isArray(result.envVars) ? result.envVars : [],
+        envVars: hideHostEnv(String(bot.botId), Array.isArray(result.envVars) ? result.envVars : []),
       });
     }
 
@@ -129,7 +131,7 @@ export async function GET(request: NextRequest) {
         name: bot.name,
         sessionKey: template?.sessionEnvVar || "SESSION_ID",
         pairingUrl: template?.pairingUrl || "",
-        envVars,
+        envVars: hideHostEnv(String(bot.botId), envVars),
       });
     }
 
@@ -156,7 +158,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const { db, user, bot } = await getOwnedBot(request, deploymentId);
-    const envVars = body.envVars;
+    let envVars = body.envVars;
 
     if (
       envVars.length > 100 ||
@@ -197,8 +199,20 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    // Put back the host-supplied values the customer never received.
+    envVars = restoreHostEnv(String(bot.botId), envVars, sessionKey);
+
     if (bot.provider === "scanty-manager" && bot.managerProvider === "aic") {
-      await enqueueAicCommand(db, deploymentId, "manage_update", { envVars });
+      const ownerNumberExplicit = envVars.some(
+        (item: any) =>
+          ["OWNER_NUMBER", "OWNER_NUMBERS", "NUMERO_OWNER"].includes(item.key) &&
+          item.value.trim()
+      );
+
+      await enqueueAicCommand(db, deploymentId, "manage_update", {
+        envVars,
+        ...detectedOwnerPayload({ ...bot, ownerNumberExplicit }),
+      });
 
       await db.collection("bots").updateOne(
         { _id: bot._id, userId: user.id, deploymentId },
@@ -206,7 +220,14 @@ export async function PUT(request: NextRequest) {
           $set: {
             status: "building",
             providerStatus: "restarting",
+            ownerNumberExplicit,
             updatedAt: new Date(),
+          },
+          // The session may belong to another number: detect it again.
+          $unset: {
+            ownerNumberHash: "",
+            ownerNumberEncrypted: "",
+            ownerNumberDetectedAt: "",
           },
         }
       );

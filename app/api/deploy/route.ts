@@ -7,6 +7,10 @@ import {
 import { getUserById } from "@/lib/users";
 import { getDatabase, getMongoClient } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
+import {
+  buildDeploymentExtraEnv,
+  DeploymentConfigError,
+} from "@/lib/deployment-config";
 import { encryptAicPayload } from "@/lib/aic-queue";
 
 export const dynamic = "force-dynamic";
@@ -336,6 +340,18 @@ export async function POST(request: NextRequest) {
       detectedFrom: ["SCANTY HOST bot catalogue"],
     };
 
+    // Check bot-specific requirements before any wallet charge.
+    let extraEnv: Record<string, string>;
+    try {
+      extraEnv = buildDeploymentExtraEnv(bot, sessionId);
+    } catch (error) {
+      if (!(error instanceof DeploymentConfigError)) throw error;
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 400 },
+      );
+    }
+
     db = await getDatabase();
     deploymentId = requestId;
 
@@ -518,48 +534,6 @@ export async function POST(request: NextRequest) {
 
     reservationMade = true;
     deploymentRecordCreated = true;
-
-    const extraEnv: Record<string, string> = {
-      ...(bot.extraEnvVars || {}),
-    };
-
-    if (bot.id === "scanty-md") {
-      if (!/^SCANTY-MD~[A-Za-z0-9_-]{40,}$/.test(sessionId)) {
-        throw new Error(
-          "Invalid SCANTY MD Session ID. Generate a new one from the pairing site."
-        );
-      }
-
-      const mongoUri = process.env.MONGO_URI?.trim();
-
-      if (!mongoUri) {
-        throw new Error(
-          "MONGO_URI is not configured for SCANTY MD deployments."
-        );
-      }
-
-      extraEnv.MONGO_URI = mongoUri;
-      extraEnv.MONGO_DB_NAME =
-        process.env.MONGO_DB_NAME?.trim() || "scanty_md_bot";
-      extraEnv.MONGO_SESSION_ID = sessionId;
-    }
-
-    if (bot.id === "keith-md") {
-      const mongoUri = process.env.MONGODB_URI?.trim();
-      const mongoDb = process.env.MONGODB_DB?.trim();
-
-      if (!mongoUri) {
-        throw new Error(
-          "SCANTY HOST MONGODB_URI is not configured for KEITH deployment."
-        );
-      }
-
-      extraEnv.MONGODB_URI = mongoUri;
-
-      if (mongoDb) {
-        extraEnv.MONGODB_DB = mongoDb;
-      }
-    }
 
     const botConfig = {
       name: bot.name,

@@ -8,24 +8,22 @@ The runtime catalogue includes KEITH-MD and the other currently deployable bots.
 
 For new deployments, the worker provides a deployment-scoped callback URL and random bearer token to the container. The token is stored encrypted in the worker's deployment record; the website stores only its SHA-256 hash. A successful callback stores the normalized phone number encrypted on that deployment's `bots` record. Repeated callbacks for the same number reuse the existing value, and an explicitly configured `OWNER_NUMBER` takes precedence. The callback never logs the JID, number, token, session, or encryption key.
 
-`lib/owner-number-adapter.cjs` is copied into each newly built container as `.scanty-host-owner-adapter.cjs`. A bot must call the adapter from its own connection lifecycle because only that process can see its authenticated socket. For Baileys-compatible socket events:
+`lib/owner-number-adapter.cjs` and `lib/owner-socket-hook.cjs` are copied into each newly built image. After dependencies install, the hook wraps the `makeWASocket` factory in every Baileys-family package (`lib/Socket/index.js`), so no bot source is edited. On `connection: "open"` the adapter reports the authenticated number once.
 
-```js
-const {
-  attachOwnerNumberDetection,
-} = require("./.scanty-host-owner-adapter.cjs");
+The adapter sets `OWNER_NUMBER`, `OWNER_NUMBERS` and `NUMERO_OWNER` in the running process only if none is configured. Bots that read their owner once at startup pick the number up on the next restart from the dashboard: the website sends it in the encrypted restart command.
 
-attachOwnerNumberDetection(sock, {
-  onOwnerNumber(number) {
-    // Update the bot's mutable owner configuration here.
-    config.ownerNumber = number;
-  },
-});
-```
+Manual fallback (set `OWNER_NUMBER` in the bot's variables):
 
-Attach after creating the socket. The adapter waits for `connection.update` with `connection === "open"`, reads `sock.user.id`, strips the JID suffix/device, and ignores non-phone identities such as LIDs. Detection failures are non-fatal and can be retried after reconnect. The callback updates `process.env.OWNER_NUMBER` only as a convenience; bots whose owner value was loaded into a constant must update their live owner config in `onOwnerNumber`, and owner-command authorization must read that live config. Existing bots without this small adapter call retain their manual owner configuration; the host cannot safely detect identity by inspecting a session string or by changing a running container's environment.
+- ASENA uses `zapo-js`, not Baileys. It already treats the paired phone as owner.
+- Any bot whose build log says owner detection is unavailable.
 
-The adapter contract is Baileys-independent: custom socket implementations can call `detectOwnerNumber(sock, { onOwnerNumber })` after authentication. No existing bot repository is patched by this host repository, so the integrations that need this call remain bot-side compatibility work.
+Several upstream bots ship a developer's number as the default owner until one is configured, so customers should check the owner setting after their first connection.
+
+Nothing here has been verified against a real WhatsApp login.
+
+## Rollout
+
+Update the worker checkout (the whole repository, since it reads `lib/`) and restart the worker before relying on the website changes. Running containers are not rebuilt.
 
 ## Legacy Keith template helper
 

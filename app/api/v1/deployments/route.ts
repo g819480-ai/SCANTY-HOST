@@ -1,3 +1,4 @@
+import { DeploymentConfigError } from "@/lib/deployment-config";
 import { NextRequest } from "next/server";
 import { authenticateApiKey, apiError, apiResponse, enforceApiRateLimit, createDeveloperDeployment, publicDeployment, dispatchDeploymentEvent } from "@/lib/developer-api";
 export const runtime = "nodejs";
@@ -28,6 +29,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     if (code === "INSUFFICIENT_BALANCE") return apiError("Insufficient wallet balance. GHS 10 is required.", 402, "insufficient_balance");
+    if (error instanceof DeploymentConfigError) return apiError(code, 400, "invalid_deployment_config");
     if (code === "BOT_UNAVAILABLE") return apiError("The requested bot is unavailable.", 400, "bot_unavailable");
     if (/^(Unsupported repository structure|Missing start command|Unable to determine the bot's required session variable|Unable to inspect bot)/.test(code)) return apiError(code, 422, "bot_compatibility_error");
     if (code.includes("duplicate")) return apiError("This Idempotency-Key was already used.", 409, "idempotency_conflict");

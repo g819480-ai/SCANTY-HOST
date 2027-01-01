@@ -9,7 +9,7 @@ import type { NextRequest } from "next/server";
 import { getDatabase, getMongoClient } from "@/lib/mongodb";
 import { BOTS, getBotRepository } from "@/lib/bots";
 import { encryptAicPayload } from "@/lib/aic-queue";
-import { inspectBotCompatibility } from "@/lib/bot-compatibility";
+import { buildDeploymentExtraEnv, isBotDeployable } from "@/lib/deployment-config";
 
 export const API_VERSION = "2026-01-01";
 export const API_RATE_LIMIT = 120;
@@ -109,7 +109,7 @@ export async function createDeveloperDeployment(
   input: { botId: string; projectName: string; sessionId: string; idempotencyKey: string }
 ) {
   const bot = BOTS.find((item) => item.id === input.botId);
-  if (!bot || bot.status !== "available") throw new Error("BOT_UNAVAILABLE");
+  if (!bot || !isBotDeployable(bot)) throw new Error("BOT_UNAVAILABLE");
   const repository = getBotRepository(bot);
   if (!repository) throw new Error("BOT_UNAVAILABLE");
 
@@ -122,7 +122,18 @@ export async function createDeveloperDeployment(
     return db.collection("bots").findOne({ deploymentId: existing.deploymentId, userId });
   }
 
-  const compatibility = await inspectBotCompatibility(bot, repository);
+  // Same catalogue configuration as the dashboard, checked before any charge.
+  const sessionEnvVar = String(bot.sessionEnvVar);
+  const installCommand = bot.buildCommand || "npm install";
+  const startCommand = String(bot.startCommand);
+  const packageManager = installCommand.split(" ", 1)[0] as "npm" | "yarn" | "pnpm" | "bun";
+  const compatibility = {
+    version: 1 as const, repository, branch: bot.branch || "main", sessionEnvVar,
+    supportedSessionEnvVars: [sessionEnvVar], nodeVersion: null, bunVersion: null,
+    packageManager, installCommand, startCommand, detectedFrom: ["SCANTY HOST bot catalogue"],
+  };
+  const extraEnv = buildDeploymentExtraEnv(bot, input.sessionId);
+  const ownerCallbackToken = randomBytes(32).toString("base64url");
 
   const deploymentId = randomUUID();
   const createdAt = new Date();
@@ -143,6 +154,8 @@ export async function createDeveloperDeployment(
     managerDeploymentId: deploymentId,
     appName,
     templateId: bot.id,
+    ownerCallbackTokenHash: createHash("sha256").update(ownerCallbackToken).digest("hex"),
+    ownerNumberExplicit: Boolean(extraEnv.OWNER_NUMBER?.trim()),
     sessionEnvVar: compatibility.sessionEnvVar,
     supportedSessionEnvVars: compatibility.supportedSessionEnvVars,
     runtimeNodeVersion: compatibility.nodeVersion,
@@ -187,8 +200,9 @@ export async function createDeveloperDeployment(
             name: bot.name, repository, branch: bot.branch || "main",
             buildCommand: compatibility.installCommand, startCommand: compatibility.startCommand,
             sessionEnvVar: compatibility.sessionEnvVar, compatibility,
-            extraEnv: bot.extraEnvVars || {},
+            extraEnv,
           },
+          ownerCallbackToken,
         }), attempts: 0, createdAt, updatedAt: createdAt,
       }, { session });
       await db.collection("developer_idempotency").insertOne({

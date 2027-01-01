@@ -10,12 +10,14 @@ const {
   decryptSession,
   decryptWorkerSecret
 } = require("./security");
+const OWNER_ENV_KEYS = ["OWNER_NUMBER", "OWNER_NUMBERS", "NUMERO_OWNER"];
 const { getTemplate } = require("./catalogue");
 
 const execFileAsync = promisify(execFile);
 
 const ROOT = "/opt/scanty/bots";
 const ENV_ROOT = "/opt/scanty/worker/tmp-env";
+const SOCKET_HOOK_FILE = ".scanty-host-socket-hook.cjs";
 const PROVIDER = String(process.env.HOSTING_PROVIDER || "aic").toLowerCase();
 
 const starting = new Set();
@@ -266,6 +268,15 @@ async function prepareSource(record, template, directory) {
     mode: 0o600
   });
 
+  const socketHookTarget = path.join(directory, SOCKET_HOOK_FILE);
+  if (fs.existsSync(socketHookTarget)) {
+    throw new Error("Bot source uses a reserved SCANTY HOST hook path");
+  }
+  fs.copyFileSync(
+    path.resolve(__dirname, "../../../../lib/owner-socket-hook.cjs"),
+    socketHookTarget
+  );
+
   await log(
     record.deploymentId,
     "Repository downloaded for container build"
@@ -494,8 +505,11 @@ async function buildImage(id, directory, template) {
     "COPY . .",
     "ENV NODE_ENV=production",
     "ENV TZ=Africa/Accra",
+    // Several bot dependencies are fetched from GitHub, which needs git.
+    "RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*",
     ...setup,
     `RUN ${JSON.stringify(installCommand)}`,
+    `RUN ${JSON.stringify([runtime.manager === "bun" ? "bun" : "node", SOCKET_HOOK_FILE])}`,
     `CMD ${JSON.stringify([command, ...args])}`,
     ""
   ].join("\n");
@@ -557,6 +571,8 @@ function buildContainerEnvironment(id, record, template, session) {
       decryptWorkerSecret(record.encryptedOwnerCallbackToken);
   }
 
+  applyDetectedOwner(env, record);
+
   for (const [key, value] of Object.entries(env)) {
     if (
       !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
@@ -568,6 +584,23 @@ function buildContainerEnvironment(id, record, template, session) {
     }
   }
 
+  return env;
+}
+
+// On rebuild or restart, give the bot the owner number detected earlier, unless
+// an owner is already configured. Bots read it at startup.
+function applyDetectedOwner(env, record) {
+  if (
+    !record.encryptedOwnerNumber ||
+    OWNER_ENV_KEYS.some((key) => String(env[key] || "").trim())
+  ) {
+    return env;
+  }
+
+  const ownerNumber = decryptWorkerSecret(record.encryptedOwnerNumber);
+  if (!/^[0-9]{7,15}$/.test(ownerNumber)) return env;
+
+  for (const key of OWNER_ENV_KEYS) env[key] = ownerNumber;
   return env;
 }
 
@@ -953,6 +986,7 @@ async function deleteBot(id) {
         $unset: {
           encryptedSession: "",
           encryptedOwnerCallbackToken: "",
+          encryptedOwnerNumber: "",
           containerName: ""
         }
       }
@@ -1063,6 +1097,7 @@ async function stopAllProcesses() {
 }
 
 module.exports = {
+  applyDetectedOwner,
   buildContainerEnvironment,
   startBot,
   stopBot,

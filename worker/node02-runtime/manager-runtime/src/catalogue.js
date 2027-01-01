@@ -50,7 +50,7 @@ const templates = {
     name: "TOXIC-MD",
     repository: "g819480-ai/Toxic-MD",
     branch: "main",
-    startCommand: ["node", "index.js"],
+    startCommand: ["npm", "start"],
     sessionVariable: "SESSION",
     extraEnv: {
       DEVICE: "default"
@@ -101,15 +101,6 @@ const templates = {
       DEVICE: "default"
     }
   },
-  "black-panther-md": {
-    name: "BLACK PANTHER MD",
-    repository: null,
-    branch: "main",
-    startCommand: ["node", "index.js"],
-    sessionVariable: "SESSION_ID",
-    extraEnv: {},
-    enabled: false
-  },
   "scanty-md": {
     name: "SCANTY MD BOT",
     repository: "g819480-ai/Mizuki",
@@ -122,7 +113,7 @@ const templates = {
     name: "MALONEX",
     repository: "g819480-ai/MaloneX-",
     branch: "main",
-    startCommand: ["node", "index.js"],
+    startCommand: ["npm", "start"],
     sessionVariable: "SESSION",
     extraEnv: { DEVICE: "default" }
   },

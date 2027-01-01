@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { BOTS } from "@/lib/bots";
+import { isBotDeployable } from "@/lib/deployment-config";
 
 type MessageType = "error" | "success" | "info";
 
@@ -93,9 +94,7 @@ export default function BotDeploymentPage() {
   const [deploymentUrl, setDeploymentUrl] = useState("");
   const [progress, setProgress] = useState(0);
 
-  const available =
-    selected?.status === "available" &&
-    Boolean(selected.repository);
+  const available = isBotDeployable(selected);
 
   const hasExternalPairing = Boolean(selected?.pairingUrl);
 
